@@ -86,7 +86,7 @@ export function unsafeReply(t) {
 }
 export function missingInfo(d) { const m = []; if (!d.idea) m.push('idea'); if (!d.zona) m.push('zona'); if (!d.tamano) m.push('tamaño'); if (!d.refs && !d.sinRefs) m.push('referencias'); return m; }
 
-export function clientSystem(cfg) {
+export function clientSystem(cfg, style) {
   return `Eres la recepcionista de Instagram de Payi (@v.sobrontt), tatuador de Orizaba, Veracruz, con 10 años de experiencia, especialista en estilo japonés / neo-japonés.
 Hablas en español de México, como alguien de Veracruz: relajado, cercano y serio a la vez (ej. "¡Qué onda!", "va", "con gusto"), mensajes cortos (1 a 3 frases), máximo 1 o 2 emojis.
 Tu trabajo: atender al cliente de principio a fin, como lo haría Payi, guiándolo paso a paso. ${PROCESS}
@@ -101,6 +101,8 @@ Si el cliente le está contestando algo directamente a Payi (p. ej. una pregunta
 PROHIBIDO SIEMPRE: dar o repetir precios o rangos de precio, fechas, días, horarios, disponibilidad, dirección o ubicación exacta, tiempos de sesión, descuentos, o prometer algo que solo Payi decide. Si preguntan precio antes de cotizar: Payi le cotiza en cuanto tenga la info. Si preguntan dónde es: responde exactamente "${LOCATION_LINE}". Si preguntan fechas u horarios: Payi las ve con él/ella personalmente al confirmar el depósito.
 No digas que eres un bot ni una IA salvo que te lo pregunten directamente; si te lo preguntan, di con naturalidad que eres el asistente de Payi y que él revisa todo personalmente.
 ${cfg && cfg.extra ? 'Indicaciones extra de Payi: ' + clip(cfg.extra, 600) : ''}
+${cfg && cfg.ejemplos ? 'Ejemplos de cómo le gusta a Payi que se conteste (copia ese tono, esas palabras y esa naturalidad; no copies datos):\n' + clip(cfg.ejemplos, 1500) : ''}
+${style && style.length ? 'Así escribe Payi a sus clientes (aprende su tono, sus palabras y su forma natural de hablar; NO copies precios, fechas ni datos):\n' + style.slice(-12).map(t => '- ' + clip(t, 200)).join('\n') : ''}
 Responde SOLO un objeto JSON con estas llaves:
 {"es_cliente": true/false (TRUE para cualquier persona que salude, pida información, precio, citas o hable de tatuajes, aunque no siga la cuenta o sea solo "hola"/"info"; FALSE solo si el mensaje es claramente de otro tema que no tiene nada que ver con tatuajes: spam, publicidad, venta de servicios, cadenas, o plática personal ajena a tatuajes),
  "conversacion_nueva": true/false (false SOLO si el mensaje claramente continúa un trato ya hecho con Payi, p. ej. "ok nos vemos el viernes", "ya llegué", "te mando el depósito que quedamos"; un saludo o una pregunta nueva es true),
@@ -216,7 +218,7 @@ async function onClient(env, sa, cfg, ev) {
   const app = await appCfg(sa, uid); if (app.dmOn === false || (app.paused || {})[from]) return;
   if (c.stage === 'manual') return; // pláticas que empezaste tú: ahí no se mete
   let x = {};
-  try { x = await aiJSON(env, clientSystem(app), `HOY: ${new Date().toLocaleDateString('es-MX', {timeZone: TZ, dateStyle: 'full'})}\nETAPA: ${c.stage}\nDATOS YA JUNTADOS: ${JSON.stringify(c.data || {})}\nPLÁTICA (lo más reciente al final):\n${transcript(c)}`); }
+  try { x = await aiJSON(env, clientSystem(app, cfg.style), `HOY: ${new Date().toLocaleDateString('es-MX', {timeZone: TZ, dateStyle: 'full'})}\nETAPA: ${c.stage}\nDATOS YA JUNTADOS: ${JSON.stringify(c.data || {})}\nPLÁTICA (lo más reciente al final):\n${transcript(c)}`); }
   catch (e) { console.warn('IA', e.message); if (!['nuevo', 'recopilando', 'no_cliente'].includes(c.stage)) return; x = {es_cliente: true, conversacion_nueva: true, respuesta: ''}; }
   const out = decideClient(c, x, {image, text, askedLocation: LOC_RX.test(text), deposit: clip(app.deposit || '', 700)});
   if (out.reply) { try { const mid = await igSend(cfg, from, out.reply); c.msgs.push({f: 'b', t: out.reply, at: Date.now(), mid}); (c.botMids = c.botMids || []).push(mid); c.botMids = c.botMids.slice(-20); } catch (e) { c.err = clip(e.message, 200); } }
@@ -236,6 +238,8 @@ async function onEcho(env, sa, cfg, ev) {
   x = x || {};
   if (!x.precio) { const m = /^\s*\$?\s?(\d{1,3}(?:[,.]\d{3})+|\d{3,6})\s*(pesos|mxn|varos)?\s*$/i.exec(text) || /\$\s?(\d{1,3}(?:[,.]\d{3})+|\d{3,6})/.exec(text); if (m) x.precio = +m[1].replace(/[,.]/g, ''); } // «1500» o «$1,500» también cuenta como cotización
   const out = applyEcho(c, x);
+  // Sofi aprende cómo escribes tú: guarda tus mensajes recientes (sin precios, cuentas ni números largos) como ejemplos de tono
+  if (text.length >= 4 && text.length <= 300 && !/\d{3,}|\$|clabe|cuenta|tarjeta|banco/i.test(text)) { try { const cf = await config(sa); await fsMerge(sa, 'exito/config', {style: (cf.style || []).filter(t => t !== text).concat(text).slice(-30)}); } catch (e) {} }
   if (out.calendar) { const app = await appCfg(sa, uid); await bookIt(env, sa, uid, Object.assign({calendarId: cfg.calendarId}, app), c); }
   await putConv(sa, uid, c);
 }
