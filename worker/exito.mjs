@@ -7,13 +7,13 @@
    · Conexión de Instagram (inicio de sesión de empresa) y renovación del token cada día.
    · Bodega de videos/fotos ya editados (KV, prefijo «exm:»): la Sala los muestra para aprobar e Instagram los toma de aquí al publicar.
    Secretos: FB_SA (cuenta de servicio de Firebase), GROQ_KEY (IA gratis), IG_APP_SECRET (clave secreta de la app de Instagram),
-             BOT_PUSH_KEY (avisos al celular por vortex-push), MEDIA_KEY (firma de la bodega). */
+             MEDIA_KEY (firma de la bodega y de los avisos que manda el servidor de contenido). Avisos al celular: propios (webpush.mjs). */
 
-import {verifyIdToken, saOf, fsGet, fsMerge, encode, b64u} from './fbauth.mjs';
+import {verifyIdToken, saOf, fsGet, fsMerge, b64u} from './fbauth.mjs';
+import {pushAll, addSub, vapidKeys} from './webpush.mjs';
 
 export const SALA = 'https://soobroon-beep.github.io/sala-de-agentes/';
 const GRAPH = 'https://graph.instagram.com/v25.0';
-const PUSH = 'https://vortex-push.soobroon.workers.dev/bot-push';
 const TZ = 'America/Mexico_City';
 const enc = new TextEncoder();
 const clip = (s, n) => { s = String(s == null ? '' : s).trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
@@ -53,8 +53,7 @@ async function putConv(sa, uid, c) {
 
 /* ───────── avisos al celular ───────── */
 async function notify(env, uid, title, body, tag) {
-  if (!env.BOT_PUSH_KEY || !uid) return;
-  try { await fetch(PUSH, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({key: env.BOT_PUSH_KEY, uid, msgs: [{title: clip(title, 80), body: clip(body, 300), tag: tag || 'exito', url: SALA + '#/exito/clientes'}]})}); } catch (e) { console.warn('aviso', e.message); }
+  try { await pushAll(env, [{title: clip(title, 80), body: clip(body, 300), tag: tag || 'exito', url: SALA + '#/exito/clientes'}]); } catch (e) { console.warn('aviso', e.message); }
 }
 
 /* ───────── IA (Groq, gratis) en JSON ───────── */
@@ -320,6 +319,19 @@ export default {
       if (path === '/info') {
         const sa = saOf(env), cfg = sa ? await config(sa).catch(() => ({})) : {};
         return new Response(JSON.stringify({ok: true, sa: sa ? sa.client_email : '', ig: {connected: !!cfg.igToken, username: cfg.igUsername || '', exp: cfg.igExp || 0}, secret: !!env.IG_APP_SECRET, ai: !!env.GROQ_KEY}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
+      }
+      if (path === '/push/key') return new Response(JSON.stringify({key: (await vapidKeys(env)).pub}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
+      if (path === '/push/sub' && req.method === 'POST') { // la Sala registra este celular para avisos (solo tu cuenta)
+        const b = await req.json().catch(() => ({})), who = await verifyIdToken(b.t || ''), sa = saOf(env), cfg = sa ? await config(sa) : {};
+        if (!who || (cfg.uid && cfg.uid !== who.uid)) return new Response(JSON.stringify({ok: false}), {status: 401, headers: cors(req)});
+        if (!cfg.uid) await fsMerge(sa, 'exito/config', {uid: who.uid});
+        const ok = await addSub(env, b.sub); if (ok && b.test) await pushAll(env, [{title: '🔔 Avisos de la Sala listos', body: 'Aquí te llegan clientes por cotizar, piezas para revisar y publicaciones.', tag: 'sala-test', url: SALA + '#/exito'}]);
+        return new Response(JSON.stringify({ok}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
+      }
+      if (path === '/push/send' && req.method === 'POST') { // el servidor de contenido (GitHub Actions de la Sala) manda sus avisos por aquí
+        if (!env.MEDIA_KEY || !sameStr(req.headers.get('x-key') || '', env.MEDIA_KEY)) return new Response('No autorizado', {status: 401});
+        const b = await req.json().catch(() => ({})); const msgs = (Array.isArray(b.msgs) ? b.msgs : []).map(m => ({title: clip(m.title, 80), body: clip(m.body, 300), tag: clip(m.tag || 'exito', 30), url: SALA + '#/exito' + (/^\/[a-z]+$/.test(m.path || '') ? m.path : '')}));
+        return new Response(JSON.stringify({ok: true, sent: await pushAll(env, msgs)}), {headers: {'content-type': 'application/json'}});
       }
       if (path === '/privacidad') return new Response(PRIVACY, {headers: {'content-type': 'text/html; charset=utf-8'}});
       return new Response('Agentes del Éxito · Sala de agentes', {status: path === '/' ? 200 : 404});

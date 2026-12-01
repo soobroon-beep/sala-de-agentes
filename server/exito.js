@@ -9,10 +9,17 @@
    · Vera (Analista): cada semana revisa vistas, alcance, guardados y compartidos; dice qué funcionó, qué no y por qué,
      y sus aprendizajes los usa Kai en lo siguiente. · Tito (Cazatendencias): novedades del tatuaje japonés.
    Documentos: users/<tú>/data/exito (lo escribe la app: material, aprobaciones, ajustes) · exito_srv (lo escribe este servidor)
-   · exito/config (token de Instagram, solo servidor). Medios editados: Worker «sala-exito» (/m/…). */
+   · exito/config (token de Instagram, solo servidor). Medios editados: Worker «sala-exito» (/m/…).
+   Lo corre .github/workflows/exito.yml de ESTE repo (sala-de-agentes), con sus propios secretos: nada depende del repo de VORTEX. */
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), {execFileSync} = require('child_process');
-const {log, clip, account, getDoc, setDoc, push} = require('./lib');
+const {log, clip, account, getDoc, setDoc} = require('./lib');
+
+/* Avisos al celular: los manda el servidor propio de la Sala («sala-exito»), a los celulares donde activaste los avisos */
+async function push(msgs) {
+  try { const r = await fetch(`${WORKER}/push/send`, {method: 'POST', headers: {'content-type': 'application/json', 'x-key': mediaKey()}, body: JSON.stringify({msgs})}); const j = await r.json().catch(() => ({})); log(`aviso al celular: ${j.sent || 0} enviado(s)`); }
+  catch (e) { log('aviso al celular: ' + clip(e.message, 100)); }
+}
 
 const WORKER = process.env.EXITO_URL || 'https://sala-exito.soobroon.workers.dev';
 const GRAPH = 'https://graph.instagram.com/v25.0';
@@ -229,7 +236,7 @@ async function main() {
         }
         Object.assign(st, {plan: p, media, engine, status: 'revisar', readyAt: Date.now(), err: '', tries: 0});
         if (!st.when || st.when < Date.now()) { st.when = nextSlot(p.kind, taken, app.cfg); taken.add(st.when); }
-        notes.push({title: '🎬 Listo para revisar', body: `${p.kind === 'reel' ? 'Reel' : 'Publicación'}: «${p.hook.replace(/\*/g, '')}». Dale Sí, No o pide cambios.`, tag: 'exito-rev'});
+        notes.push({title: '🎬 Listo para revisar', body: `${p.kind === 'reel' ? 'Reel' : 'Publicación'}: «${p.hook.replace(/\*/g, '')}». Dale Sí, No o pide cambios.`, tag: 'exito-rev', path: '/revisar'});
         await save();
       }
       if (st.status === 'revisar' && item.ok === true) { st.status = 'aprobado'; if (!st.when || st.when < Date.now()) { st.when = nextSlot(st.plan.kind, taken, app.cfg); taken.add(st.when); } }

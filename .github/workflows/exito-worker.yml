@@ -1,0 +1,46 @@
+name: Agentes del Éxito · publicar servidor 24/7
+# Publica worker/exito.mjs como el Worker «sala-exito» (recepcionista de Instagram, conexión de Instagram, citas en tu calendario
+# y bodega de videos editados). Secretos de ESTE repo: CLOUDFLARE_API_TOKEN (y CLOUDFLARE_ACCOUNT_ID si tienes varias cuentas),
+# FIREBASE_SERVICE_ACCOUNT, GROQ_KEY e IG_APP_SECRET (clave secreta de la app de Instagram «Victor Tattoo Bot»).
+on:
+  push:
+    branches: [main]
+    paths: ['worker/**', 'tests/exito.test.js', '.github/workflows/exito-worker.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: {group: exito-worker, cancel-in-progress: false}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Pruebas de la recepcionista
+        run: node --test tests/exito.test.js
+      - name: Publicar en Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GROQ_KEY: ${{ secrets.GROQ_KEY }}
+          IG_APP_SECRET: ${{ secrets.IG_APP_SECRET }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "Falta el secreto CLOUDFLARE_API_TOKEN en este repo: no se publica."; exit 0; fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then unset CLOUDFLARE_ACCOUNT_ID; fi
+          cd worker
+          W="npx --yes wrangler@4"
+          ID=$($W kv namespace list 2>/dev/null | jq -r '.[] | select(.title=="sala-exito-media") | .id' | head -1)
+          if [ -z "$ID" ]; then $W kv namespace create sala-exito-media >/dev/null 2>&1 || true; ID=$($W kv namespace list | jq -r '.[] | select(.title=="sala-exito-media") | .id' | head -1); fi
+          [ -z "$ID" ] && { echo "No pude crear el KV sala-exito-media"; exit 1; }
+          sed -i "s/__KV_ID__/$ID/" wrangler-exito.toml
+          $W deploy --config wrangler-exito.toml
+          put() { if [ -n "$2" ]; then printf '%s' "$2" | $W secret put "$1" --config wrangler-exito.toml >/dev/null && echo "secreto $1 ✓"; else echo "secreto $1: falta"; fi; }
+          put FB_SA "$FIREBASE_SERVICE_ACCOUNT"
+          put GROQ_KEY "$GROQ_KEY"
+          put IG_APP_SECRET "$IG_APP_SECRET"
+          K() { node -e "const s=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);console.log(require('crypto').createHmac('sha256',String(s.private_key)).update('$1'+s.private_key_id+':'+(s.client_email||'')).digest('hex'))"; }
+          if [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then put MEDIA_KEY "$(K sala-exito-media-v1:)"; fi
+          curl -s https://sala-exito.soobroon.workers.dev/info; echo

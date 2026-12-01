@@ -1,5 +1,5 @@
 # Agentes del Éxito (Sala de agentes) · recepcionista de Instagram, conexión de Instagram y bodega de videos editados.
-# Lo publica el flujo «Sala · Publicar Agentes del Éxito» (repo Vortex-By-Nova-Nexus, solo porque ahí están guardadas las llaves).
+# Lo publica .github/workflows/exito-worker.yml de este repo (sala-de-agentes), con sus propios secretos.
 name = "sala-exito"
 main = "exito.mjs"
 compatibility_date = "2026-10-01"

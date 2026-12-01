@@ -172,6 +172,8 @@
   function vAjustes() {
     const c = D.cfg, ig = SRV.ig || {}, inf = INFO || {}, q = new URLSearchParams((location.hash.split('?')[1] || '')), back = q.get('ig');
     return `${back ? `<p class="ex-alert glass">${back === 'ok' ? '✅ Instagram conectado' : '⚠️ No se conectó Instagram: ' + esc(back)}</p>` : ''}
+      <div class="ex-card glass"><h3>🔔 Avisos en este celular</h3><p class="muted small">Te avisa cuando hay clientes por cotizar, alguien dice que depositó, algo está listo para revisar o ya se publicó. Son avisos propios de la Sala.</p>
+        <button class="btn" data-a="exPush">${'Notification' in window && Notification.permission === 'granted' ? 'Volver a activar y mandar prueba' : 'Activar avisos'}</button></div>
       <div class="ex-card glass"><h3>📸 Instagram</h3><p>${(inf.ig && inf.ig.connected) || ig.connected ? `Conectado como <b>@${esc((inf.ig && inf.ig.username) || ig.username || 'v.sobrontt')}</b>.` : 'Sin conectar.'} ${inf.secret === false ? '<br><span class="bad small">El servidor aún no tiene la clave secreta de la app de Instagram.</span>' : ''}</p>
         <button class="btn pri" data-a="exIG">${(inf.ig && inf.ig.connected) ? 'Volver a conectar' : 'Conectar Instagram'}</button>
         <label class="ex-row"><input type="checkbox" data-c="reelsInFeed" ${c.reelsInFeed ? 'checked' : ''}> Que los Reels también salgan en mi cuadrícula</label></div>
@@ -221,6 +223,7 @@
       else if (a === 'exCopyTxt') { await navigator.clipboard.writeText(b.dataset.t); toast('Copiado'); }
       else if (a === 'exTikTok') await tiktok(id);
       else if (a === 'exPause') { D.cfg.paused = D.cfg.paused || {}; if (D.cfg.paused[id]) delete D.cfg.paused[id]; else D.cfg.paused[id] = Date.now(); await save(); paint(); }
+      else if (a === 'exPush') await pushOn();
       else if (a === 'exIG') { const t = await window.firebase.auth().currentUser.getIdToken(); location.href = W + '/ig/start?t=' + encodeURIComponent(t); }
     } catch (err) { toast('⚠ ' + (err.message || err)); }
   });
@@ -242,6 +245,16 @@
       D.items = D.items.filter(i => !i.deleted || Date.now() - i.deleted < 30 * 864e5).slice(-150);
       await save(); upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; toast('🚀 Enviado. Te aviso cuando esté listo para revisar.'); location.hash = '#/exito/revisar';
     } catch (err) { upl.busy = false; paint(); toast('⚠ ' + (err.message || err)); }
+  }
+  async function pushOn() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('Este navegador no permite avisos. Instala la Sala en tu pantalla de inicio desde Chrome.');
+    if (await Notification.requestPermission() !== 'granted') throw new Error('No diste permiso de avisos');
+    const reg = await navigator.serviceWorker.ready, {key} = await (await fetch(W + '/push/key')).json();
+    const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4)), c => c.charCodeAt(0));
+    let sub = await reg.pushManager.getSubscription(); if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: raw});
+    const t = await window.firebase.auth().currentUser.getIdToken();
+    const r = await (await fetch(W + '/push/sub', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t, sub: sub.toJSON(), test: true})})).json();
+    if (!r.ok) throw new Error('El servidor no aceptó este celular'); toast('🔔 Avisos activados: te mandé uno de prueba');
   }
   async function tiktok(id) {
     const s = srvOf(id), p = s.plan, m = s.media[0]; toast('Preparando el video…');
