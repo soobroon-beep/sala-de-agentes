@@ -43,7 +43,7 @@ async function gToken(sa, scope, now = Date.now()) {
 
 /* ───────── estado: exito/config (solo servidor) · users/<uid>/data/exito (lo escribe la app) · users/<uid>/data/exito_dm (clientes) ───────── */
 async function config(sa) { return (await fsGet(sa, 'exito/config')) || {}; }
-async function appCfg(sa, uid) { const d = await fsGet(sa, `users/${uid}/data/exito`); try { return d && d.s ? (JSON.parse(d.s).cfg || {}) : {}; } catch { return {}; } }
+async function appCfg(sa, uid) { const d = await fsGet(sa, `users/${uid}/data/exito`); let c = {}; try { c = d && d.s ? (JSON.parse(d.s).cfg || {}) : {}; } catch {} if (!c.calendarId) delete c.calendarId; return c; }
 const convKey = id => 'c_' + String(id).replace(/[^0-9A-Za-z_]/g, '');
 async function getConv(sa, uid, id) { const d = await fsGet(sa, `users/${uid}/data/exito_dm`); const c = d && d[convKey(id)]; return c && typeof c === 'object' ? c : null; }
 async function putConv(sa, uid, c) {
@@ -213,7 +213,7 @@ async function onClient(env, sa, cfg, ev) {
   catch (e) { console.warn('IA', e.message); if (c.stage !== 'nuevo' && c.stage !== 'recopilando') return; x = {es_cliente: true, conversacion_nueva: true, respuesta: ''}; }
   const out = decideClient(c, x, {image, text, askedLocation: LOC_RX.test(text), deposit: clip(app.deposit || '', 700)});
   if (out.reply) { try { const mid = await igSend(cfg, from, out.reply); c.msgs.push({f: 'b', t: out.reply, at: Date.now(), mid}); (c.botMids = c.botMids || []).push(mid); c.botMids = c.botMids.slice(-20); } catch (e) { c.err = clip(e.message, 200); } }
-  if (out.calendar) await bookIt(env, sa, uid, app, c);
+  if (out.calendar) await bookIt(env, sa, uid, Object.assign({calendarId: cfg.calendarId}, app), c);
   await putConv(sa, uid, c);
   if (out.notify) await notify(env, uid, out.notify[0], out.notify[1]);
 }
@@ -227,7 +227,7 @@ async function onEcho(env, sa, cfg, ev) {
   c.msgs.push({f: 'p', t: text, at: ev.timestamp || Date.now(), mid: m.mid}); c.unread = false;
   let x = {}; try { x = await aiJSON(env, ECHO_SYSTEM, `HOY: ${new Date().toLocaleDateString('en-CA', {timeZone: TZ})}\nPLÁTICA PREVIA:\n${transcript(c)}\n\nMENSAJE DE PAYI:\n${text}`); } catch (e) { console.warn('IA eco', e.message); }
   const out = applyEcho(c, x || {});
-  if (out.calendar) { const app = await appCfg(sa, uid); await bookIt(env, sa, uid, app, c); }
+  if (out.calendar) { const app = await appCfg(sa, uid); await bookIt(env, sa, uid, Object.assign({calendarId: cfg.calendarId}, app), c); }
   await putConv(sa, uid, c);
 }
 async function bookIt(env, sa, uid, app, c) {
