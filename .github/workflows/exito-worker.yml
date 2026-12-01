@@ -1,7 +1,8 @@
 name: Agentes del Éxito · publicar servidor 24/7
 # Publica worker/exito.mjs como el Worker «sala-exito» (recepcionista de Instagram, conexión de Instagram, citas en tu calendario
 # y bodega de videos editados). Secretos de ESTE repo: CLOUDFLARE_API_TOKEN (y CLOUDFLARE_ACCOUNT_ID si tienes varias cuentas),
-# FIREBASE_SERVICE_ACCOUNT, GROQ_KEY e IG_APP_SECRET (clave secreta de la app de Instagram «Victor Tattoo Bot»).
+# GROQ_KEY e IG_APP_SECRET (clave secreta de la app de Instagram «Victor Tattoo Bot»). El acceso a Firebase (FB_SA) ya está guardado
+# dentro del Worker y se conserva en cada publicación; FIREBASE_SERVICE_ACCOUNT solo hace falta si algún día quieres cambiarlo.
 on:
   push:
     branches: [main]

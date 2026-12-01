@@ -11,6 +11,7 @@
 
 import {verifyIdToken, saOf, fsGet, fsMerge, b64u} from './fbauth.mjs';
 import {pushAll, addSub, vapidKeys} from './webpush.mjs';
+import {verifyGitHub} from './ghoidc.mjs';
 
 export const SALA = 'https://soobroon-beep.github.io/sala-de-agentes/';
 const GRAPH = 'https://graph.instagram.com/v25.0';
@@ -288,7 +289,7 @@ async function refreshToken(env) {
 async function media(req, env, path) {
   const id = path.split('/')[2] || ''; if (!/^[A-Za-z0-9_.-]{4,80}$/.test(id)) return new Response('id', {status: 400});
   if (req.method === 'PUT' || req.method === 'DELETE') {
-    if (!env.MEDIA_KEY || !sameStr(req.headers.get('x-key') || '', env.MEDIA_KEY)) return new Response('No autorizado', {status: 401});
+    if (!await trusted(req, env)) return new Response('No autorizado', {status: 401});
     if (req.method === 'DELETE') { await env.KV.delete('exm:' + id); return new Response('ok'); }
     const buf = await req.arrayBuffer(); if (buf.byteLength > 25 * 1024 * 1024) return new Response('Muy grande', {status: 413});
     await env.KV.put('exm:' + id, buf, {expirationTtl: 40 * 864e5, metadata: {type: req.headers.get('content-type') || 'application/octet-stream', size: buf.byteLength}});
@@ -300,6 +301,34 @@ async function media(req, env, path) {
   const rg = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') || '');
   if (rg) { const n = value.byteLength, a = rg[1] ? +rg[1] : n - +rg[2], z = rg[1] && rg[2] ? Math.min(+rg[2], n - 1) : n - 1; if (a >= n || a < 0) return new Response('', {status: 416, headers: {'content-range': 'bytes */' + n}}); return new Response(value.slice(a, z + 1), {status: 206, headers: Object.assign(h, {'content-range': `bytes ${a}-${z}/${n}`})}); }
   return new Response(value, {headers: h});
+}
+
+/* ───────── puerta para el trabajo de contenido (GitHub Actions de la Sala, sin llaves en el repo) ───────── */
+async function trusted(req, env) {
+  const a = req.headers.get('authorization') || ''; if (/^Bearer /.test(a) && await verifyGitHub(a.slice(7))) return true;
+  return !!(env.MEDIA_KEY && sameStr(req.headers.get('x-key') || '', env.MEDIA_KEY));
+}
+const SRV_DOCS = new Set(['exito', 'exito_srv']);
+async function srv(req, env, path) {
+  if (!await trusted(req, env)) return new Response('No autorizado', {status: 401});
+  const sa = saOf(env); if (!sa) return new Response('Falta FB_SA', {status: 500});
+  const cfg = await config(sa), J = o => new Response(JSON.stringify(o), {headers: {'content-type': 'application/json'}});
+  if (path === '/srv/state') { // lee tu material/ajustes y lo que ya hizo el servidor, más la conexión de Instagram
+    if (!cfg.uid) return J({ok: true, uid: '', docs: {}, ig: {}});
+    const docs = {}; for (const n of SRV_DOCS) docs[n] = await fsGet(sa, `users/${cfg.uid}/data/${n}`);
+    return J({ok: true, uid: cfg.uid, docs, ig: {token: cfg.igToken || '', userId: cfg.igUserId || '', username: cfg.igUsername || ''}});
+  }
+  if (path === '/srv/save' && req.method === 'POST') { // solo puede escribir exito_srv (lo de la app no lo toca)
+    if (!cfg.uid) return J({ok: false}); const b = await req.json(); if (typeof b.s !== 'string' || b.s.length > 900000) return new Response('Muy grande', {status: 413});
+    await fsMerge(sa, `users/${cfg.uid}/data/exito_srv`, {s: b.s, at: Date.now()}); return J({ok: true});
+  }
+  if (path === '/srv/config' && req.method === 'POST') { const b = await req.json(); const o = {}; if (typeof b.calendarId === 'string' && b.calendarId.length < 200) o.calendarId = b.calendarId; if (Object.keys(o).length) await fsMerge(sa, 'exito/config', o); return J({ok: true}); }
+  if (path.startsWith('/srv/drive/')) { // baja tu material de Google Drive (la carpeta que la Sala compartió con el servidor), sin guardarlo
+    const id = path.split('/')[3]; if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) return new Response('id', {status: 400});
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {headers: {authorization: 'Bearer ' + await gToken(sa, 'https://www.googleapis.com/auth/drive.readonly')}});
+    return new Response(r.body, {status: r.status, headers: {'content-type': r.headers.get('content-type') || 'application/octet-stream'}});
+  }
+  return new Response('No existe', {status: 404});
 }
 
 /* ───────── rutas ───────── */
@@ -320,6 +349,13 @@ export default {
         const sa = saOf(env), cfg = sa ? await config(sa).catch(() => ({})) : {};
         return new Response(JSON.stringify({ok: true, sa: sa ? sa.client_email : '', ig: {connected: !!cfg.igToken, username: cfg.igUsername || '', exp: cfg.igExp || 0}, secret: !!env.IG_APP_SECRET, ai: !!env.GROQ_KEY}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
+      if (path.startsWith('/srv/')) return srv(req, env, path);
+      if (path === '/hello' && req.method === 'POST') { // la Sala avisa quién es el dueño (la primera vez que abres Agentes del Éxito)
+        const b = await req.json().catch(() => ({})), who = await verifyIdToken(b.t || ''), sa = saOf(env), cfg = sa ? await config(sa) : {};
+        if (!who || (cfg.uid && cfg.uid !== who.uid)) return new Response(JSON.stringify({ok: false}), {status: 401, headers: cors(req)});
+        if (!cfg.uid) await fsMerge(sa, 'exito/config', {uid: who.uid});
+        return new Response(JSON.stringify({ok: true}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
+      }
       if (path === '/push/key') return new Response(JSON.stringify({key: (await vapidKeys(env)).pub}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       if (path === '/push/sub' && req.method === 'POST') { // la Sala registra este celular para avisos (solo tu cuenta)
         const b = await req.json().catch(() => ({})), who = await verifyIdToken(b.t || ''), sa = saOf(env), cfg = sa ? await config(sa) : {};
@@ -329,7 +365,7 @@ export default {
         return new Response(JSON.stringify({ok}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
       if (path === '/push/send' && req.method === 'POST') { // el servidor de contenido (GitHub Actions de la Sala) manda sus avisos por aquí
-        if (!env.MEDIA_KEY || !sameStr(req.headers.get('x-key') || '', env.MEDIA_KEY)) return new Response('No autorizado', {status: 401});
+        if (!await trusted(req, env)) return new Response('No autorizado', {status: 401});
         const b = await req.json().catch(() => ({})); const msgs = (Array.isArray(b.msgs) ? b.msgs : []).map(m => ({title: clip(m.title, 80), body: clip(m.body, 300), tag: clip(m.tag || 'exito', 30), url: SALA + '#/exito' + (/^\/[a-z]+$/.test(m.path || '') ? m.path : '')}));
         return new Response(JSON.stringify({ok: true, sent: await pushAll(env, msgs)}), {headers: {'content-type': 'application/json'}});
       }

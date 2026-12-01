@@ -29,7 +29,7 @@
     por_confirmar: ['💸 Dice que depositó', 'tu'], agendando: ['Agendando fecha', 'tu'], agendado: ['📅 Agendado', 'ok'], manual: ['Lo llevas tú', ''], no_cliente: ['No es cliente', 'mute']};
   const ST = {nuevo: ['En fila', ''], editando: ['Editando…', 'run'], revisar: ['Para revisar', 'tu'], aprobado: ['Programado', 'ok'], publicado: ['Publicado', 'ok'], descartado: ['Descartado', 'mute'], error: ['Con error', 'bad']};
 
-  let D = {items: [], cfg: {}}, SRV = {items: {}}, DM = {}, INFO = null, loaded = 0, timer = null, view = null, sub = '', upl = null, drive = {tok: '', exp: 0};
+  let hello = 0, D = {items: [], cfg: {}}, SRV = {items: {}}, DM = {}, INFO = null, loaded = 0, timer = null, view = null, sub = '', upl = null, drive = {tok: '', exp: 0};
   const srvOf = id => (SRV.items || {})[id] || {status: 'nuevo'};
 
   async function load(force) {
@@ -39,6 +39,7 @@
     try { if (a && a.s) D = Object.assign({items: [], cfg: {}}, JSON.parse(a.s)); } catch {}
     try { if (s && s.s) SRV = Object.assign({items: {}}, JSON.parse(s.s)); } catch {}
     DM = d || {};
+    if (!hello) { hello = 1; window.firebase.auth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {}); }
     if (!INFO) fetch(W + '/info').then(r => r.json()).then(j => { INFO = j; if (view && sub === 'ajustes') paint(); }).catch(() => { INFO = {ok: false}; });
   }
   async function save() { D.at = Date.now(); await C.set('exito', {s: JSON.stringify(D), at: Date.now()}); }

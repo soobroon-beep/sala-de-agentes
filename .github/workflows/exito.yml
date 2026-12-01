@@ -1,7 +1,8 @@
 name: Agentes del Éxito · contenido 24/7
 # Cada hora el equipo de contenido (server/exito.js) revisa lo que subiste desde la Sala: lo planea, lo edita con el motor de Reels
 # de INKBOT (Chrome invisible; ffmpeg de respaldo), te avisa para que lo apruebes y a su hora lo publica en Instagram.
-# Secretos de ESTE repo (Settings → Secrets and variables → Actions): FIREBASE_SERVICE_ACCOUNT y GROQ_KEY.
+# No guarda llaves de Firebase: se identifica con el token firmado de GitHub (id-token) y el servidor «sala-exito» lee/escribe por él.
+# Secreto de ESTE repo: GROQ_KEY (IA gratis).
 on:
   schedule: [{cron: '23 * * * *'}]
   workflow_dispatch:
@@ -9,6 +10,7 @@ on:
       calendario: {description: 'ID del calendario «🔥Tatuajes🔥» para guardar citas (opcional, solo una vez)', required: false, default: ''}
 permissions:
   contents: read
+  id-token: write
 concurrency: {group: exito, cancel-in-progress: false}
 jobs:
   exito:
@@ -16,27 +18,13 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
-      - name: ¿Están las llaves?
-        id: llaves
-        env: {SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'}
-        run: if [ -z "$SA" ]; then echo "Falta el secreto FIREBASE_SERVICE_ACCOUNT en este repo"; echo "ok=no" >> $GITHUB_OUTPUT; else echo "ok=si" >> $GITHUB_OUTPUT; fi
       - uses: actions/setup-node@v4
-        if: steps.llaves.outputs.ok == 'si'
         with: {node-version: 22}
-      - if: steps.llaves.outputs.ok == 'si'
-        run: npm install --no-save --no-audit --no-fund firebase-admin@12 playwright-core@1 >/dev/null 2>&1
+      - run: npm install --no-save --no-audit --no-fund playwright-core@1 >/dev/null 2>&1
       - name: ffmpeg
-        if: steps.llaves.outputs.ok == 'si'
         run: which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null)
-      - name: Calendario de citas
-        if: steps.llaves.outputs.ok == 'si' && inputs.calendario != ''
-        run: node -e "const a=require('firebase-admin');a.initializeApp({credential:a.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT))});a.firestore().doc('exito/config').set({calendarId:process.env.CAL},{merge:true}).then(()=>console.log('calendario guardado'))"
-        env:
-          CAL: ${{ inputs.calendario }}
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       - name: Agentes del Éxito
-        if: steps.llaves.outputs.ok == 'si'
         run: node server/exito.js
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GROQ_KEY: ${{ secrets.GROQ_KEY }}
+          CALENDARIO: ${{ inputs.calendario }}

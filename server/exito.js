@@ -10,16 +10,12 @@
      y sus aprendizajes los usa Kai en lo siguiente. · Tito (Cazatendencias): novedades del tatuaje japonés.
    Documentos: users/<tú>/data/exito (lo escribe la app: material, aprobaciones, ajustes) · exito_srv (lo escribe este servidor)
    · exito/config (token de Instagram, solo servidor). Medios editados: Worker «sala-exito» (/m/…).
-   Lo corre .github/workflows/exito.yml de ESTE repo (sala-de-agentes), con sus propios secretos: nada depende del repo de VORTEX. */
+   Lo corre .github/workflows/exito.yml de ESTE repo (sala-de-agentes). No guarda llaves de Firebase: se identifica con el token
+   firmado de GitHub y el servidor «sala-exito» hace las lecturas/escrituras. Solo necesita el secreto GROQ_KEY. */
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), {execFileSync} = require('child_process');
-const {log, clip, account, getDoc, setDoc} = require('./lib');
-
-/* Avisos al celular: los manda el servidor propio de la Sala («sala-exito»), a los celulares donde activaste los avisos */
-async function push(msgs) {
-  try { const r = await fetch(`${WORKER}/push/send`, {method: 'POST', headers: {'content-type': 'application/json', 'x-key': mediaKey()}, body: JSON.stringify({msgs})}); const j = await r.json().catch(() => ({})); log(`aviso al celular: ${j.sent || 0} enviado(s)`); }
-  catch (e) { log('aviso al celular: ' + clip(e.message, 100)); }
-}
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const clip = (s, n) => { s = String(s == null ? '' : s).trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 const WORKER = process.env.EXITO_URL || 'https://sala-exito.soobroon.workers.dev';
 const GRAPH = 'https://graph.instagram.com/v25.0';
@@ -28,17 +24,35 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'exito-'));
 const DRY = process.argv.includes('--dry');
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
 
-/* ───────── llaves ───────── */
-function sa() { return JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT); }
-function mediaKey() { const s = sa(); return crypto.createHmac('sha256', String(s.private_key)).update('sala-exito-media-v1:' + s.private_key_id + ':' + s.client_email).digest('hex'); }
-const tokCache = {};
-async function gToken(scope) {
-  const c = tokCache[scope]; if (c && c.exp - 120 > Date.now() / 1000) return c.tok;
-  const s = sa(), iat = Math.floor(Date.now() / 1000), exp = iat + 3600, b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const unsigned = b64({alg: 'RS256', typ: 'JWT'}) + '.' + b64({iss: s.client_email, scope, aud: 'https://oauth2.googleapis.com/token', iat, exp});
-  const jwt = unsigned + '.' + crypto.createSign('RSA-SHA256').update(unsigned).sign(s.private_key, 'base64url');
-  const r = await fetch('https://oauth2.googleapis.com/token', {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body: 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=' + jwt});
-  const j = await r.json(); if (!j.access_token) throw new Error('Google: ' + (j.error_description || j.error)); tokCache[scope] = {tok: j.access_token, exp}; return j.access_token;
+/* ───────── identidad SIN llaves: GitHub firma un token para esta corrida y el servidor de la Sala lo revisa ─────────
+   Así este repo no guarda ninguna llave de Firebase: el servidor «sala-exito» hace las lecturas y escrituras por nosotros. */
+let gh = {tok: '', exp: 0};
+async function ghToken() {
+  if (gh.tok && gh.exp > Date.now()) return gh.tok;
+  const u = process.env.ACTIONS_ID_TOKEN_REQUEST_URL, t = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  if (!u || !t) throw new Error('Este trabajo solo corre en GitHub Actions (permiso id-token: write)');
+  const j = await (await fetch(u + '&audience=sala-exito', {headers: {authorization: 'bearer ' + t}})).json();
+  if (!j.value) throw new Error('GitHub no dio identidad'); gh = {tok: j.value, exp: Date.now() + 4 * 6e4}; return gh.tok;
+}
+async function W(p, opt = {}) {
+  const r = await fetch(WORKER + p, Object.assign({}, opt, {headers: Object.assign({authorization: 'Bearer ' + await ghToken()}, opt.headers || {})}));
+  if (!r.ok) throw new Error(`Servidor de la Sala ${p.split('/').slice(0, 3).join('/')}: ${r.status} ${clip(await r.text().catch(() => ''), 120)}`); return r;
+}
+async function push(msgs) {
+  try { const j = await (await W('/push/send', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({msgs})})).json(); log(`aviso al celular: ${j.sent || 0} enviado(s)`); }
+  catch (e) { log('aviso al celular: ' + clip(e.message, 100)); }
+}
+
+/* ───────── Drive: bajar tu material (a través del servidor de la Sala) ───────── */
+async function driveGet(id, out) {
+  const r = await W('/srv/drive/' + id).catch(e => { throw new Error(e.message + ' (¿la carpeta de Drive está compartida con el servidor?)'); });
+  fs.writeFileSync(out, Buffer.from(await r.arrayBuffer())); return out;
+}
+
+/* ───────── bodega del Worker ───────── */
+async function putMedia(id, file, type) {
+  const buf = fs.readFileSync(file); if (buf.length > 25 * 1024 * 1024) throw new Error('El archivo editado pesa más de 25 MB');
+  const j = await (await W(`/media/${id}`, {method: 'PUT', headers: {'content-type': type}, body: buf})).json(); if (!j.url) throw new Error('Bodega sin URL'); return j.url;
 }
 
 /* ───────── IA (la gratis de siempre: Groq) en JSON ───────── */
@@ -66,21 +80,6 @@ function nextSlot(kind, taken, cfg, now = Date.now()) {
     for (const s of slots) { if (s.d !== dow || (strict && s.k !== kind)) continue; const at = mxTime(date, hh, mm || 0); if (at > now + 20 * 6e4 && !taken.has(at)) return at; }
   }
   return now + 864e5;
-}
-
-/* ───────── Drive: bajar tu material ───────── */
-async function driveGet(id, out) {
-  const tok = await gToken('https://www.googleapis.com/auth/drive.readonly');
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {headers: {authorization: 'Bearer ' + tok}});
-  if (!r.ok) throw new Error('Drive ' + r.status + ' (¿la carpeta está compartida con el servidor?)');
-  fs.writeFileSync(out, Buffer.from(await r.arrayBuffer())); return out;
-}
-
-/* ───────── bodega del Worker ───────── */
-async function putMedia(id, file, type) {
-  const buf = fs.readFileSync(file); if (buf.length > 25 * 1024 * 1024) throw new Error('El archivo editado pesa más de 25 MB');
-  const r = await fetch(`${WORKER}/media/${id}`, {method: 'PUT', headers: {'x-key': mediaKey(), 'content-type': type}, body: buf});
-  const j = await r.json().catch(() => ({})); if (!r.ok || !j.url) throw new Error('Bodega ' + r.status); return j.url;
 }
 
 /* ───────── ffmpeg ───────── */
@@ -199,12 +198,14 @@ async function trends(srv) {
 /* ───────── ciclo ───────── */
 const parse = d => { try { return d && d.s ? JSON.parse(d.s) : null; } catch { return null; } };
 async function main() {
-  const {db} = await account();
-  const app = parse(await getDoc('exito')) || {items: [], cfg: {}}; app.items = app.items || []; app.cfg = app.cfg || {};
-  const srv = parse(await getDoc('exito_srv')) || {items: {}}; srv.items = srv.items || {};
-  const cfgDoc = await db.doc('exito/config').get(), cfg = cfgDoc.exists ? cfgDoc.data() : {};
+  if (process.env.CALENDARIO) { await W('/srv/config', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({calendarId: process.env.CALENDARIO.trim()})}); log('calendario de citas guardado'); }
+  const st0 = await (await W('/srv/state')).json();
+  if (!st0.uid) { log('Todavía no abres Agentes del Éxito en la Sala con tu cuenta: nada que hacer'); return; }
+  const app = parse(st0.docs.exito) || {items: [], cfg: {}}; app.items = app.items || []; app.cfg = app.cfg || {};
+  const srv = parse(st0.docs.exito_srv) || {items: {}}; srv.items = srv.items || {};
+  const cfg = {igToken: st0.ig.token, igUserId: st0.ig.userId, igUsername: st0.ig.username};
   if (app.cfg.on === false) { log('Agentes del Éxito en pausa'); return; }
-  const notes = [], save = async () => { srv.at = Date.now(); if (!DRY) await setDoc('exito_srv', {s: JSON.stringify(srv), at: Date.now()}); };
+  const notes = [], save = async () => { srv.at = Date.now(); if (!DRY) await W('/srv/save', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({s: JSON.stringify(srv)})}); };
   const live = app.items.filter(i => i && i.id && !i.deleted);
   const taken = new Set(live.map(i => srv.items[i.id] && srv.items[i.id].when).filter(Boolean));
   const recent = live.map(i => srv.items[i.id] && srv.items[i.id].plan && srv.items[i.id].plan.hook).filter(Boolean).slice(-12);

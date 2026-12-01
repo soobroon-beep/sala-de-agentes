@@ -52,3 +52,16 @@ test('si preguntan la ubicación: solo «soy de Orizaba»', async () => {
   const W = await load(), c = {id: '8', stage: 'por_cotizar'};
   const o = W.decideClient(c, {}, {text: 'dónde estás?', askedLocation: true}); assert.equal(o.reply, W.LOCATION_LINE);
 });
+
+test('el servidor solo acepta tokens de GitHub de la rama main de sala-de-agentes', async () => {
+  const {verifyGitHub} = await import('../worker/ghoidc.mjs');
+  const kp = await crypto.subtle.generateKey({name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256'}, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey), b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url'), now = Date.now(), t = Math.floor(now / 1000);
+  const mk = async p => { const h = b64({alg: 'RS256', kid: 'k1'}) + '.' + b64(p); return h + '.' + Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, Buffer.from(h))).toString('base64url'); };
+  const fetchFn = async () => ({ok: true, json: async () => ({keys: [Object.assign({kid: 'k1'}, jwk)]})});
+  const base = {iss: 'https://token.actions.githubusercontent.com', aud: 'sala-exito', exp: t + 300, repository: 'soobroon-beep/sala-de-agentes', ref: 'refs/heads/main', run_id: '1'};
+  assert.ok(await verifyGitHub(await mk(base), {fetchFn, now}));
+  assert.equal(await verifyGitHub(await mk(Object.assign({}, base, {repository: 'otro/repo'})), {fetchFn, now}), null);
+  assert.equal(await verifyGitHub(await mk(Object.assign({}, base, {ref: 'refs/heads/dev'})), {fetchFn, now}), null);
+  assert.equal(await verifyGitHub(await mk(Object.assign({}, base, {exp: t - 600})), {fetchFn, now}), null);
+});
