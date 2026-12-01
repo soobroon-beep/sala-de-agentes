@@ -1,0 +1,259 @@
+/* SALA DE AGENTES · «Agentes del Éxito» — el equipo de contenido que trabaja solo (GitHub Actions, cada hora).
+   Lo que subes en la Sala (fotos y videos a tu carpeta de Google Drive) pasa por:
+   · Kai (Estratega): decide si es Reel o publicación, escribe gancho, textos en pantalla, caption y hashtags (enfocado en tu estilo japonés)
+     y le toca un lugar en tu semana (3 Reels + 2 publicaciones).
+   · Rex (Editor): edita el Reel con el motor de INKBOT (Chrome invisible) o, de respaldo, con ffmpeg; recorta las fotos a 4:5.
+   · Luna (Revisora): te manda aviso para que digas Sí / No o pidas cambios en la caja de IA (los cambios se rehacen aquí).
+   · Max (Publicador): a su hora sube a Instagram (los Reels sin salir en tu cuadrícula si así lo pides) y deja el video listo
+     para TikTok (en la Sala: botón «Abrir en TikTok»).
+   · Vera (Analista): cada semana revisa vistas, alcance, guardados y compartidos; dice qué funcionó, qué no y por qué,
+     y sus aprendizajes los usa Kai en lo siguiente. · Tito (Cazatendencias): novedades del tatuaje japonés.
+   Documentos: users/<tú>/data/exito (lo escribe la app: material, aprobaciones, ajustes) · exito_srv (lo escribe este servidor)
+   · exito/config (token de Instagram, solo servidor). Medios editados: Worker «sala-exito» (/m/…). */
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), {execFileSync} = require('child_process');
+const {log, clip, account, getDoc, setDoc, push} = require('./lib');
+
+const WORKER = process.env.EXITO_URL || 'https://sala-exito.soobroon.workers.dev';
+const GRAPH = 'https://graph.instagram.com/v25.0';
+const TZ = 'America/Mexico_City';
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'exito-'));
+const DRY = process.argv.includes('--dry');
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+
+/* ───────── llaves ───────── */
+function sa() { return JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT); }
+function mediaKey() { const s = sa(); return crypto.createHmac('sha256', String(s.private_key)).update('sala-exito-media-v1:' + s.private_key_id + ':' + s.client_email).digest('hex'); }
+const tokCache = {};
+async function gToken(scope) {
+  const c = tokCache[scope]; if (c && c.exp - 120 > Date.now() / 1000) return c.tok;
+  const s = sa(), iat = Math.floor(Date.now() / 1000), exp = iat + 3600, b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const unsigned = b64({alg: 'RS256', typ: 'JWT'}) + '.' + b64({iss: s.client_email, scope, aud: 'https://oauth2.googleapis.com/token', iat, exp});
+  const jwt = unsigned + '.' + crypto.createSign('RSA-SHA256').update(unsigned).sign(s.private_key, 'base64url');
+  const r = await fetch('https://oauth2.googleapis.com/token', {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body: 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=' + jwt});
+  const j = await r.json(); if (!j.access_token) throw new Error('Google: ' + (j.error_description || j.error)); tokCache[scope] = {tok: j.access_token, exp}; return j.access_token;
+}
+
+/* ───────── IA (la gratis de siempre: Groq) en JSON ───────── */
+async function aiJSON(system, user) {
+  const key = process.env.GROQ_KEY; if (!key) throw new Error('Falta GROQ_KEY'); let last = '';
+  for (const model of ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b']) for (let t = 0; t < 2; t++) {
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key},
+        body: JSON.stringify({model, temperature: .6, max_tokens: 2200, response_format: {type: 'json_object'}, messages: [{role: 'system', content: system}, {role: 'user', content: user}]})});
+      if (r.status === 429) { await sleep(9000); continue; } if (!r.ok) { last = model + ' ' + r.status; break; }
+      const j = await r.json(); return JSON.parse(j.choices[0].message.content);
+    } catch (e) { last = model + ': ' + e.message; break; }
+  }
+  throw new Error('IA sin respuesta: ' + last);
+}
+
+/* ───────── semana: 3 Reels + 2 publicaciones (L Reel · M Post · Mi Reel · V Post · S Reel, 7 p. m.) ───────── */
+const DEF_SLOTS = [{d: 1, k: 'reel'}, {d: 2, k: 'post'}, {d: 3, k: 'reel'}, {d: 5, k: 'post'}, {d: 6, k: 'reel'}];
+function mxParts(t) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', hour12: false}).formatToParts(new Date(t)).map(x => [x.type, x.value])); return p; }
+function mxTime(dateStr, hh, mm) { return Date.parse(`${dateStr}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00-06:00`); } // Ciudad de México: UTC−6 todo el año
+function nextSlot(kind, taken, cfg, now = Date.now()) {
+  const slots = (Array.isArray(cfg.slots) && cfg.slots.length ? cfg.slots : DEF_SLOTS), [hh, mm] = String(cfg.hour || '19:00').split(':').map(Number);
+  for (const strict of [true, false]) for (let i = 0; i < 28; i++) {
+    const t = now + i * 864e5, p = mxParts(t), dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday), date = `${p.year}-${p.month}-${p.day}`;
+    for (const s of slots) { if (s.d !== dow || (strict && s.k !== kind)) continue; const at = mxTime(date, hh, mm || 0); if (at > now + 20 * 6e4 && !taken.has(at)) return at; }
+  }
+  return now + 864e5;
+}
+
+/* ───────── Drive: bajar tu material ───────── */
+async function driveGet(id, out) {
+  const tok = await gToken('https://www.googleapis.com/auth/drive.readonly');
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {headers: {authorization: 'Bearer ' + tok}});
+  if (!r.ok) throw new Error('Drive ' + r.status + ' (¿la carpeta está compartida con el servidor?)');
+  fs.writeFileSync(out, Buffer.from(await r.arrayBuffer())); return out;
+}
+
+/* ───────── bodega del Worker ───────── */
+async function putMedia(id, file, type) {
+  const buf = fs.readFileSync(file); if (buf.length > 25 * 1024 * 1024) throw new Error('El archivo editado pesa más de 25 MB');
+  const r = await fetch(`${WORKER}/media/${id}`, {method: 'PUT', headers: {'x-key': mediaKey(), 'content-type': type}, body: buf});
+  const j = await r.json().catch(() => ({})); if (!r.ok || !j.url) throw new Error('Bodega ' + r.status); return j.url;
+}
+
+/* ───────── ffmpeg ───────── */
+const ff = args => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], {stdio: ['ignore', 'ignore', 'pipe'], maxBuffer: 64e6});
+const probe = f => { try { return JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height', '-of', 'json', f]).toString()); } catch { return {}; } };
+const durOf = f => +((probe(f).format || {}).duration || 0);
+/* Video para Instagram: H.264 + AAC, 1080×1920, inicio rápido, < 25 MB */
+function igVideo(src, out) {
+  const d = Math.max(1, durOf(src)), kbps = Math.max(1500, Math.min(6000, Math.floor((23 * 8192) / d) - 160));
+  ff(['-i', src, '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', kbps + 'k', '-maxrate', Math.round(kbps * 1.4) + 'k', '-bufsize', kbps * 2 + 'k',
+    '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', '-shortest', out]);
+  if (!probe(out).streams || !probe(out).streams.some(s => s.codec_type === 'audio')) { // Instagram pide pista de audio: se agrega silencio
+    const t = out.replace(/\.mp4$/, '-a.mp4'); ff(['-i', out, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-c:v', 'copy', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', t]); fs.renameSync(t, out);
+  }
+  return out;
+}
+function igPhoto(src, out) { ff(['-i', src, '-vf', 'scale=1080:1350:force_original_aspect_ratio=increase,crop=1080:1350', '-frames:v', '1', '-q:v', '2', out]); return out; }
+function thumb(src, out) { ff(['-ss', '1', '-i', src, '-vf', 'scale=360:-2', '-frames:v', '1', '-q:v', '4', out]); return out; }
+
+/* Editor de respaldo (si InkBot no puede): los mejores momentos de cada clip (más movimiento), en tu orden, con el gancho arriba */
+function motionWindows(f, win = 2) {
+  let out = ''; try { out = execFileSync('ffmpeg', ['-hide_banner', '-i', f, '-vf', 'fps=4,scale=96:-2,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG', '-f', 'null', '-'], {stdio: ['ignore', 'ignore', 'pipe']}).toString(); } catch (e) { out = String(e.stderr || ''); }
+  const vals = [...out.matchAll(/YAVG=([\d.]+)/g)].map(m => +m[1]), per = win * 4, w = [];
+  for (let i = 0; i + per <= vals.length; i += per) w.push({t: i / 4, s: vals.slice(i, i + per).reduce((a, b) => a + b, 0) / per});
+  return w;
+}
+function fallbackEdit(clips, hook, outFile, target = 30) {
+  const vids = clips.filter(c => /^video/.test(c.type)), parts = [], per = Math.max(2, target / Math.max(1, vids.length));
+  const font = ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'].find(f => fs.existsSync(f));
+  vids.forEach((c, i) => {
+    const w = motionWindows(c.file), d = durOf(c.file), n = Math.max(1, Math.min(3, Math.round(per / 2.5)));
+    const pick = w.length ? w.slice().sort((a, b) => b.s - a.s).slice(0, n).sort((a, b) => a.t - b.t) : [{t: Math.max(0, d / 2 - 1)}];
+    pick.forEach((p, k) => { const o = path.join(TMP, `fb-${i}-${k}.mp4`); const len = Math.min(per / n + .5, Math.max(1, d - p.t));
+      ff(['-ss', String(p.t), '-t', String(len), '-i', c.file, '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,format=yuv420p', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', o]); parts.push(o); });
+  });
+  clips.filter(c => /^image/.test(c.type)).slice(-1).forEach((c, i) => { const o = path.join(TMP, `fb-img-${i}.mp4`); ff(['-i', c.file, '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z=\'min(zoom+0.0015,1.12)\':d=90:s=1080x1920:fps=30,format=yuv420p', '-frames:v', '90', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', o]); parts.push(o); });
+  if (!parts.length) throw new Error('No hay clips de video');
+  const list = path.join(TMP, 'fb-list.txt'); fs.writeFileSync(list, parts.map(p => `file '${p}'`).join('\n'));
+  const raw = path.join(TMP, 'fb-raw.mp4'); ff(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', raw]);
+  const txt = path.join(TMP, 'hook.txt'); fs.writeFileSync(txt, wrap(String(hook || '').replace(/\*/g, ''), 22));
+  const end = path.join(TMP, 'end.txt'); fs.writeFileSync(end, '@v.sobrontt · Orizaba\nAgenda por DM');
+  const vf = font ? `drawtext=fontfile=${font}:textfile=${txt}:fontsize=74:fontcolor=white:borderw=6:bordercolor=black:line_spacing=12:x=(w-text_w)/2:y=h*0.18:enable='lt(t,3.2)',drawtext=fontfile=${font}:textfile=${end}:fontsize=50:fontcolor=0xE8B64A:borderw=5:bordercolor=black:line_spacing=10:x=(w-text_w)/2:y=h*0.78:enable='gt(t,${Math.max(1, durOf(raw) - 3)})'` : 'null';
+  ff(['-i', raw, '-vf', vf, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', outFile]); return outFile;
+}
+function wrap(t, n) { const w = t.split(/\s+/), L = []; let cur = ''; for (const x of w) { if ((cur + ' ' + x).trim().length > n) { if (cur) L.push(cur); cur = x; } else cur = (cur + ' ' + x).trim(); } if (cur) L.push(cur); return L.slice(0, 4).join('\n'); }
+
+/* ───────── Kai · Estratega ───────── */
+const KAI = `Eres Kai, estratega de redes de Payi (@v.sobrontt): tatuador de Orizaba, Veracruz, 10 años de experiencia, especialista en tatuaje japonés / neo-japonés (paleta carmesí, oro, jade y negro, contraste extremo).
+Meta: más seguidores y más clientes en Instagram y TikTok, sobre todo para tatuajes japoneses (koi, dragones, hannya, tigres, peonías, olas, samuráis, kitsune…), sin cerrarse a otros clientes.
+Reglas: el gancho de los primeros 2 segundos es lo más importante (curiosidad, resultado, dato llamativo, orgullo de Orizaba / Veracruz); nada de introducciones lentas.
+Español de México, natural, cercano, sin sonar a anuncio. Caption con gancho + 1-2 frases de contexto/historia + llamado a la acción («Agenda por DM 📩»). 12 a 18 hashtags mezclando grandes y de nicho (japanese tattoo, neo japanese, tatuajes México, Veracruz, Orizaba).
+NUNCA pongas precios ni promesas. No inventes datos del cliente.`;
+async function plan(item, ctx) {
+  const vids = item.files.filter(f => /^video/.test(f.type)).length, pics = item.files.length - vids;
+  const kind = item.kind || (vids ? 'reel' : 'post');
+  const u = `MATERIAL: ${vids} video(s) y ${pics} foto(s). Formato: ${kind === 'reel' ? 'REEL vertical' : pics > 1 ? 'CARRUSEL de fotos' : 'PUBLICACIÓN con foto'}.
+Lo que Payi dice del material: ${clip(item.about || '(no explicó)', 600)}
+Qué es cada archivo: ${item.files.map((f, i) => `${i + 1}. ${f.note || (/^video/.test(f.type) ? 'video' : 'foto')}`).join(' · ')}
+${item.redo ? 'CAMBIOS QUE PIDIÓ PAYI A LA VERSIÓN ANTERIOR (PRIORIDAD): ' + clip(item.redo, 500) + '\nVersión anterior: ' + clip(JSON.stringify(ctx.prev || {}), 700) : ''}
+${ctx.learn ? 'APRENDIZAJES DE LA ANALISTA (qué le funciona a esta cuenta): ' + clip(ctx.learn, 900) : ''}
+${ctx.trends ? 'TENDENCIAS RECIENTES: ' + clip(ctx.trends, 500) : ''}
+Ganchos recientes (NO repetir): ${ctx.recent.join(' | ') || '—'}
+Responde SOLO JSON: {"gancho": "texto del gancho en pantalla (máx 9 palabras; puedes marcar la palabra clave con *asteriscos*)", "lineas": ["3 a 5 textos cortos en pantalla, en orden"],
+"caption": "caption completo", "hashtags": ["#..."], "formato": "uno de: revelacion, pov, etapas, narrado, significado, encuesta, asmr, marca, antesdespues, timelapse, local, tendencia, mitos", "audio": "qué tipo de audio en tendencia ponerle al publicar", "porque": "en 1 frase por qué este enfoque"}`;
+  const j = await aiJSON(KAI, u);
+  const tags = (Array.isArray(j.hashtags) ? j.hashtags : String(j.hashtags || '').split(/\s+/)).map(x => String(x).trim().replace(/^#?/, '#').normalize('NFD').replace(/[̀-ͯ]/g, '')).filter(x => x.length > 2).slice(0, 18);
+  return {kind, hook: clip(j.gancho, 90) || 'Así quedó este tatuaje', lines: (Array.isArray(j.lineas) ? j.lineas : []).map(x => clip(x, 60)).slice(0, 5), caption: clip(String(j.caption || '').replace(/\$\s?\d[\d,.]*/g, ''), 2000), hashtags: tags, tpl: String(j.formato || ''), audio: clip(j.audio, 140), why: clip(j.porque, 200)};
+}
+const inkPlan = p => ({hook: p.hook, lines: p.lines.length ? p.lines : ['Resultado final ✨'], narration: '', question: p.tpl === 'encuesta' ? p.hook : '', seconds: 0, caption: p.caption, hashtags: p.hashtags, day: '', time: '', audioTip: p.audio, endText: 'Agenda por DM 📩', ai: true});
+
+/* ───────── Instagram ───────── */
+async function ig(cfg, pathq, method = 'GET', params) {
+  const u = new URL(GRAPH + pathq); let body; if (params) { if (method === 'GET') Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v)); else body = new URLSearchParams(params); }
+  const r = await fetch(u, {method, headers: {authorization: 'Bearer ' + cfg.igToken}, body}); const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('Instagram: ' + ((j.error && (j.error.error_user_msg || j.error.message)) || r.status)); return j;
+}
+async function waitReady(cfg, id) { for (let i = 0; i < 60; i++) { const s = await ig(cfg, `/${id}?fields=status_code,status`); if (s.status_code === 'FINISHED') return; if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error('Instagram no pudo procesar el archivo: ' + (s.status || s.status_code)); await sleep(10000); } throw new Error('Instagram tardó demasiado en procesar'); }
+async function publishIG(cfg, st, app) {
+  const caption = clip(st.plan.caption + '\n.\n' + st.plan.hashtags.join(' '), 2200), me = cfg.igUserId; let cid;
+  if (st.plan.kind === 'reel') { const c = await ig(cfg, `/${me}/media`, 'POST', {media_type: 'REELS', video_url: st.media[0].url, caption, share_to_feed: app.cfg.reelsInFeed ? 'true' : 'false'}); cid = c.id; await waitReady(cfg, cid); }
+  else if (st.media.length === 1) { const c = await ig(cfg, `/${me}/media`, 'POST', {image_url: st.media[0].url, caption}); cid = c.id; await waitReady(cfg, cid); }
+  else { const kids = []; for (const m of st.media.slice(0, 10)) { const c = await ig(cfg, `/${me}/media`, 'POST', m.type === 'video' ? {media_type: 'VIDEO', video_url: m.url, is_carousel_item: 'true'} : {image_url: m.url, is_carousel_item: 'true'}); kids.push(c.id); } for (const k of kids) await waitReady(cfg, k);
+    const c = await ig(cfg, `/${me}/media`, 'POST', {media_type: 'CAROUSEL', children: kids.join(','), caption}); cid = c.id; await waitReady(cfg, cid); }
+  const p = await ig(cfg, `/${me}/media_publish`, 'POST', {creation_id: cid});
+  const info = await ig(cfg, `/${p.id}?fields=permalink,timestamp`).catch(() => ({}));
+  return {id: p.id, permalink: info.permalink || '', at: Date.now()};
+}
+async function insights(cfg, st) {
+  const reel = st.plan.kind === 'reel', metrics = reel ? 'views,reach,likes,comments,shares,saved,total_interactions' : 'views,reach,likes,comments,shares,saved,total_interactions';
+  try { const j = await ig(cfg, `/${st.ig.id}/insights`, 'GET', {metric: metrics}); const m = {}; for (const x of j.data || []) m[x.name] = (x.values && x.values[0] && x.values[0].value) || x.total_value && x.total_value.value || 0; return m; }
+  catch (e) { const j = await ig(cfg, `/${st.ig.id}?fields=like_count,comments_count`).catch(() => ({})); return {likes: j.like_count || 0, comments: j.comments_count || 0, err: clip(e.message, 100)}; }
+}
+
+/* ───────── Vera · Analista y Tito · Cazatendencias ───────── */
+async function analyst(srv, items) {
+  const pub = items.map(i => ({i, s: srv.items[i.id]})).filter(x => x.s && x.s.ig && x.s.metrics).slice(-30);
+  if (pub.length < 2) return;
+  const rows = pub.map(({i, s}) => ({tipo: s.plan.kind, formato: s.plan.tpl, gancho: s.plan.hook, dia: new Date(s.ig.at).toLocaleString('es-MX', {timeZone: TZ, weekday: 'long', hour: 'numeric'}), ...s.metrics}));
+  const j = await aiJSON('Eres Vera, analista de redes de un tatuador (@v.sobrontt, estilo japonés, Orizaba). Eres honesta y concreta: comparas números reales, no inventas.',
+    `Resultados de sus publicaciones (views = reproducciones, reach = cuentas alcanzadas, saved = guardados, shares = compartidos):\n${JSON.stringify(rows)}
+Responde SOLO JSON: {"resumen": "3-4 frases: qué funcionó mejor y peor y POR QUÉ (gancho, formato, día, tipo)", "funciono": ["..."], "no_funciono": ["..."], "aprendizajes": ["4-6 reglas cortas para los próximos videos"], "siguiente": ["3 ideas concretas de contenido para la próxima semana"]}`);
+  srv.report = {at: Date.now(), resumen: clip(j.resumen, 900), funciono: (j.funciono || []).slice(0, 5).map(x => clip(x, 200)), no_funciono: (j.no_funciono || []).slice(0, 5).map(x => clip(x, 200)), siguiente: (j.siguiente || []).slice(0, 4).map(x => clip(x, 200))};
+  srv.learn = (j.aprendizajes || []).slice(0, 6).map(x => clip(x, 160)).join(' · ');
+}
+async function trends(srv) {
+  const heads = [];
+  for (const q of ['tatuaje japonés', 'japanese tattoo trend', 'tatuajes tendencia 2026']) {
+    try { const x = await (await fetch('https://news.google.com/rss/search?hl=es-419&gl=MX&ceid=MX:es-419&q=' + encodeURIComponent(q))).text(); heads.push(...[...x.matchAll(/<item><title>(.*?)<\/title>/g)].slice(0, 6).map(m => m[1].replace(/<!\[CDATA\[|\]\]>/g, ''))); } catch {}
+  }
+  if (!heads.length) return;
+  const j = await aiJSON('Eres Tito, cazatendencias del mundo del tatuaje para un tatuador de estilo japonés en México. Solo usas los titulares dados; no inventes.',
+    `Titulares recientes:\n${heads.join('\n')}\nResponde SOLO JSON: {"tendencias": ["3-5 ideas o temas aprovechables para su contenido, en una línea cada uno"]}`).catch(() => null);
+  if (j && Array.isArray(j.tendencias)) srv.trends = {at: Date.now(), list: j.tendencias.slice(0, 5).map(x => clip(x, 180))};
+}
+
+/* ───────── ciclo ───────── */
+const parse = d => { try { return d && d.s ? JSON.parse(d.s) : null; } catch { return null; } };
+async function main() {
+  const {db} = await account();
+  const app = parse(await getDoc('exito')) || {items: [], cfg: {}}; app.items = app.items || []; app.cfg = app.cfg || {};
+  const srv = parse(await getDoc('exito_srv')) || {items: {}}; srv.items = srv.items || {};
+  const cfgDoc = await db.doc('exito/config').get(), cfg = cfgDoc.exists ? cfgDoc.data() : {};
+  if (app.cfg.on === false) { log('Agentes del Éxito en pausa'); return; }
+  const notes = [], save = async () => { srv.at = Date.now(); if (!DRY) await setDoc('exito_srv', {s: JSON.stringify(srv), at: Date.now()}); };
+  const live = app.items.filter(i => i && i.id && !i.deleted);
+  const taken = new Set(live.map(i => srv.items[i.id] && srv.items[i.id].when).filter(Boolean));
+  const recent = live.map(i => srv.items[i.id] && srv.items[i.id].plan && srv.items[i.id].plan.hook).filter(Boolean).slice(-12);
+  let rendered = 0;
+
+  for (const item of live) {
+    const st = srv.items[item.id] = srv.items[item.id] || {status: 'nuevo', created: Date.now()};
+    try {
+      if (item.redo && item.redoAt && item.redoAt !== st.redoDone && ['revisar', 'aprobado', 'error'].includes(st.status)) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = item.redoAt; }
+      if (st.status === 'nuevo' || (st.status === 'error' && (st.tries || 0) < 3 && Date.now() - (st.errAt || 0) > 2 * 3600e3)) {
+        if (rendered >= 2) continue; rendered++; st.status = 'editando'; await save();
+        log(`Kai planea «${clip(item.about || item.id, 40)}»`);
+        const p = await plan(item, {learn: srv.learn, trends: srv.trends && srv.trends.list.join(' · '), recent, prev: st.prev});
+        const dir = fs.mkdtempSync(path.join(TMP, item.id + '-'));
+        const clips = []; for (const [k, f] of item.files.entries()) { const ext = (f.name.match(/\.[a-z0-9]+$/i) || [/^video/.test(f.type) ? '.mp4' : '.jpg'])[0]; clips.push(Object.assign({}, f, {file: await driveGet(f.driveId, path.join(dir, k + ext))})); }
+        const media = []; let engine = '';
+        if (p.kind === 'reel') {
+          const raw = path.join(dir, 'reel-raw.mp4'), out = path.join(dir, 'reel.mp4');
+          try { const {renderWithInkBot} = require('./inkbot-render'); const r = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: item.about, desc: item.about, outFile: raw, log}); engine = 'InkBot · ' + (r.tplName || r.tpl); p.tpl = r.tpl; }
+          catch (e) { log('  InkBot no pudo (' + clip(e.message, 120) + '): editor de respaldo'); fallbackEdit(clips, p.hook, raw, +app.cfg.reelSecs || 30); engine = 'respaldo (ffmpeg)'; }
+          igVideo(raw, out); const th = thumb(out, path.join(dir, 'th.jpg'));
+          media.push({type: 'video', url: await putMedia(item.id + '-v' + Date.now().toString(36) + '.mp4', out, 'video/mp4'), secs: Math.round(durOf(out)), thumb: await putMedia(item.id + '-t' + Date.now().toString(36) + '.jpg', th, 'image/jpeg')});
+        } else {
+          for (const [k, c] of clips.entries()) {
+            if (/^image/.test(c.type)) { const o = igPhoto(c.file, path.join(dir, `p${k}.jpg`)); media.push({type: 'image', url: await putMedia(`${item.id}-p${k}-${Date.now().toString(36)}.jpg`, o, 'image/jpeg')}); }
+            else { const o = igVideo(c.file, path.join(dir, `v${k}.mp4`)); media.push({type: 'video', url: await putMedia(`${item.id}-v${k}-${Date.now().toString(36)}.mp4`, o, 'video/mp4')}); }
+          }
+          engine = 'fotos 4:5';
+        }
+        Object.assign(st, {plan: p, media, engine, status: 'revisar', readyAt: Date.now(), err: '', tries: 0});
+        if (!st.when || st.when < Date.now()) { st.when = nextSlot(p.kind, taken, app.cfg); taken.add(st.when); }
+        notes.push({title: '🎬 Listo para revisar', body: `${p.kind === 'reel' ? 'Reel' : 'Publicación'}: «${p.hook.replace(/\*/g, '')}». Dale Sí, No o pide cambios.`, tag: 'exito-rev'});
+        await save();
+      }
+      if (st.status === 'revisar' && item.ok === true) { st.status = 'aprobado'; if (!st.when || st.when < Date.now()) { st.when = nextSlot(st.plan.kind, taken, app.cfg); taken.add(st.when); } }
+      if (['revisar', 'aprobado'].includes(st.status) && item.ok === false) st.status = 'descartado';
+      if (item.when && item.when !== st.whenSet) { st.when = item.when; st.whenSet = item.when; } // la fecha que tú le pongas manda
+      if (st.status === 'aprobado' && item.now) st.when = Math.min(st.when || Date.now(), Date.now());
+      if (st.status === 'aprobado' && st.when <= Date.now() + 5 * 6e4) {
+        if (!cfg.igToken) { if (!st.warned) { st.warned = 1; notes.push({title: '⚠️ Falta conectar Instagram', body: 'Tienes publicaciones aprobadas. Entra a Éxito › Ajustes y conecta Instagram.'}); } continue; }
+        log(`Max publica «${clip(st.plan.hook, 40)}»`);
+        st.ig = DRY ? {id: 'dry', at: Date.now()} : await publishIG(cfg, st, app); st.status = 'publicado';
+        notes.push({title: '✅ Publicado en Instagram', body: `«${st.plan.hook.replace(/\*/g, '')}»${st.plan.kind === 'reel' ? ' · el video para TikTok te espera en la Sala' : ''}`, tag: 'exito-pub'});
+        await save();
+      }
+      if (st.status === 'publicado' && st.ig && st.ig.id !== 'dry' && Date.now() - st.ig.at < 30 * 864e5 && Date.now() - (st.mAt || 0) > 6 * 3600e3) { st.metrics = await insights(cfg, st); st.mAt = Date.now(); }
+    } catch (e) { st.status = 'error'; st.err = clip(e.message, 300); st.errAt = Date.now(); st.tries = (st.tries || 0) + 1; log('  ✗ ' + st.err); if (st.tries === 1) notes.push({title: '⚠️ Algo falló en Agentes del Éxito', body: st.err}); }
+  }
+  for (const id of Object.keys(srv.items)) if (!live.some(i => i.id === id)) delete srv.items[id];
+  if (Date.now() - ((srv.report && srv.report.at) || 0) > 7 * 864e5) { try { await analyst(srv, live); } catch (e) { log('Vera: ' + e.message); } }
+  if (Date.now() - ((srv.trends && srv.trends.at) || 0) > 3 * 864e5) { try { await trends(srv); } catch (e) { log('Tito: ' + e.message); } }
+  srv.ig = {connected: !!cfg.igToken, username: cfg.igUsername || ''};
+  await save();
+  if (notes.length && !DRY) await push(notes.map(n => Object.assign({tag: 'exito'}, n)));
+  log(`Listo: ${live.length} piezas · ${rendered} editadas · ${notes.length} aviso(s)`);
+}
+
+if (require.main === module) main().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
+module.exports = {nextSlot, DEF_SLOTS, wrap, mxParts, fallbackEdit, igVideo, igPhoto, thumb};

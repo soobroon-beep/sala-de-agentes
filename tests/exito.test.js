@@ -1,0 +1,54 @@
+/* Agentes del Éxito · reglas fijas de la recepcionista de Instagram (sin red) */
+const test = require('node:test'), assert = require('node:assert');
+const load = () => import('../worker/exito.mjs');
+
+test('junta idea, zona, tamaño y referencias y luego dice «en un momento te cotizo»', async () => {
+  const W = await load(), c = {id: '1', stage: 'nuevo', msgs: []};
+  let o = W.decideClient(c, {es_cliente: true, conversacion_nueva: true, respuesta: '¡Qué onda! ¿Qué te gustaría tatuarte?'}, {text: 'hola quiero un tatuaje'});
+  assert.equal(c.stage, 'recopilando'); assert.match(o.reply, /tatuarte/);
+  o = W.decideClient(c, {idea: 'koi japonés', zona: 'antebrazo', respuesta: '¿De qué tamaño?'}, {text: 'un koi en el antebrazo'});
+  assert.equal(c.stage, 'recopilando');
+  o = W.decideClient(c, {tamano: '15 cm', respuesta: 'Va'}, {text: '15 cm', image: true});
+  assert.equal(c.stage, 'por_cotizar'); assert.equal(o.reply, W.QUOTE_LINE); assert.ok(o.notify);
+});
+
+test('nunca manda precios, fechas, horarios ni direcciones', async () => {
+  const W = await load();
+  for (const t of ['Sale en $1500', 'Te queda en 2 mil pesos', 'Puedo el viernes', 'A las 4 pm', 'Estoy en calle Madero 12', 'el 12 de diciembre']) assert.ok(W.unsafeReply(t), t);
+  assert.ok(!W.unsafeReply('¿En qué parte del cuerpo te lo quieres hacer?'));
+  const c = {id: '2', stage: 'recopilando', data: {idea: 'dragón'}};
+  const o = W.decideClient(c, {respuesta: 'Ese diseño sale en $2000'}, {text: 'cuanto cuesta'});
+  assert.ok(!/\$/.test(o.reply)); assert.ok(o.reply.length > 0);
+});
+
+test('amigos, spam o pláticas ya empezadas no se contestan', async () => {
+  const W = await load();
+  const a = {id: '3', stage: 'nuevo'}; W.decideClient(a, {es_cliente: false, respuesta: 'hola'}, {text: 'qué onda wey'}); assert.equal(a.stage, 'no_cliente');
+  const b = {id: '4', stage: 'nuevo'}; const o = W.decideClient(b, {es_cliente: true, conversacion_nueva: false, respuesta: 'Va'}, {text: 'ok nos vemos el viernes'}); assert.equal(b.stage, 'manual'); assert.equal(o.reply, '');
+});
+
+test('después de cotizar: da los datos del depósito solo si los pide, y avisa cuando dice que depositó', async () => {
+  const W = await load(), c = {id: '5', stage: 'por_cotizar', data: {idea: 'x', zona: 'y', tamano: 'z', refs: true}};
+  W.applyEcho(c, {precio: 2500}); assert.equal(c.stage, 'cotizado'); assert.equal(c.price, 2500);
+  let o = W.decideClient(c, {pide_cuenta: false, respuesta: 'lo pienso'}, {text: 'lo voy a pensar', deposit: 'BBVA 1234'}); assert.equal(o.reply, ''); assert.equal(c.stage, 'cotizado');
+  o = W.decideClient(c, {pide_cuenta: true}, {text: 'pásame tu cuenta', deposit: 'Banco: BBVA · Titular: Víctor'}); assert.equal(c.stage, 'espera_deposito'); assert.match(o.reply, /BBVA/);
+  o = W.decideClient(c, {dice_que_deposito: true, monto_deposito: 500}, {text: 'ya deposité', image: true}); assert.equal(c.stage, 'por_confirmar'); assert.equal(c.deposit, 500); assert.ok(o.notify);
+});
+
+test('Payi confirma depósito y fecha → al aceptar el cliente se guarda la cita con lo que resta', async () => {
+  const W = await load(), c = {id: '6', user: 'cliente1', stage: 'por_confirmar', price: 3000, deposit: 500, data: {idea: 'hannya', zona: 'espalda', tamano: '30 cm'}};
+  W.applyEcho(c, {confirma_deposito: true, fecha: '2026-12-12', hora: '11:00'}); assert.equal(c.stage, 'agendando');
+  const o = W.decideClient(c, {acepta_fecha: true}, {text: 'sí perfecto'}); assert.ok(o.calendar); assert.equal(c.stage, 'agendado');
+  const ev = W.eventBody(c); assert.match(ev.summary, /@cliente1/); assert.match(ev.description, /Resta: \$2500/); assert.equal(ev.start.dateTime, '2026-12-12T11:00:00'); assert.equal(ev.end.dateTime, '2026-12-12T14:00:00');
+});
+
+test('si Payi escribe «queda agendado» la cita se guarda sin esperar al cliente', async () => {
+  const W = await load(), c = {id: '7', stage: 'agendando', price: 1800};
+  const o = W.applyEcho(c, {fecha: '2026-12-20', cita_confirmada: true, anticipo: 300}); assert.ok(o.calendar); assert.equal(c.stage, 'agendado'); assert.equal(c.deposit, 300);
+  assert.deepEqual(W.eventBody(c).start, {date: '2026-12-20'});
+});
+
+test('si preguntan la ubicación: solo «soy de Orizaba»', async () => {
+  const W = await load(), c = {id: '8', stage: 'por_cotizar'};
+  const o = W.decideClient(c, {}, {text: 'dónde estás?', askedLocation: true}); assert.equal(o.reply, W.LOCATION_LINE);
+});

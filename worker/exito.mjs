@@ -1,0 +1,338 @@
+/* SALA DE AGENTES · «Agentes del Éxito» — servidor 24/7 (Cloudflare Worker «sala-exito»).
+   · Recepcionista de Instagram: recibe los mensajes de @v.sobrontt (webhook de la app de Meta «Victor Tattoo Bot») y lleva la
+     conversación con el cliente HASTA el punto en que Payi entra: pregunta idea, zona, tamaño y referencias → «en un momento te cotizo».
+     NUNCA da precios, fechas, horarios ni ubicación. Solo da los datos para el depósito cuando el cliente ya tiene cotización y los pide.
+     Lee también los mensajes que escribe Payi (ecos) para saber el precio, si confirmó el depósito y la fecha; cuando el cliente
+     acepta la fecha, guarda la cita en el calendario «🔥Tatuajes🔥» con el depósito y lo que resta.
+   · Conexión de Instagram (inicio de sesión de empresa) y renovación del token cada día.
+   · Bodega de videos/fotos ya editados (KV, prefijo «exm:»): la Sala los muestra para aprobar e Instagram los toma de aquí al publicar.
+   Secretos: FB_SA (cuenta de servicio de Firebase), GROQ_KEY (IA gratis), IG_APP_SECRET (clave secreta de la app de Instagram),
+             BOT_PUSH_KEY (avisos al celular por vortex-push), MEDIA_KEY (firma de la bodega). */
+
+import {verifyIdToken, saOf, fsGet, fsMerge, encode, b64u} from './fbauth.mjs';
+
+export const SALA = 'https://soobroon-beep.github.io/sala-de-agentes/';
+const GRAPH = 'https://graph.instagram.com/v25.0';
+const PUSH = 'https://vortex-push.soobroon.workers.dev/bot-push';
+const TZ = 'America/Mexico_City';
+const enc = new TextEncoder();
+const clip = (s, n) => { s = String(s == null ? '' : s).trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+
+/* ───────── firmas ───────── */
+async function hmacHex(key, msg) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(String(key)), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(String(msg))))].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+export const mediaSig = async (key, id) => (await hmacHex(key, 'm:' + id)).slice(0, 32);
+function sameStr(a, b) { a = String(a); b = String(b); if (a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
+
+/* ───────── Google (Firestore / Calendar) con la cuenta de servicio, con el alcance que haga falta ───────── */
+const gTok = new Map();
+async function gToken(sa, scope, now = Date.now()) {
+  const c = gTok.get(scope); if (c && c.exp - 120 > now / 1000) return c.tok;
+  const pem = sa.private_key.replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''), der = Uint8Array.from(atob(pem), ch => ch.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, {name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256'}, false, ['sign']);
+  const iat = Math.floor(now / 1000), exp = iat + 3600;
+  const unsigned = b64u(enc.encode(JSON.stringify({alg: 'RS256', typ: 'JWT'}))) + '.' + b64u(enc.encode(JSON.stringify({iss: sa.client_email, scope, aud: 'https://oauth2.googleapis.com/token', iat, exp})));
+  const jwt = unsigned + '.' + b64u(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(unsigned)));
+  const r = await fetch('https://oauth2.googleapis.com/token', {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body: 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=' + jwt});
+  const j = await r.json(); if (!r.ok || !j.access_token) throw new Error('Google OAuth: ' + (j.error_description || j.error || r.status));
+  gTok.set(scope, {tok: j.access_token, exp}); return j.access_token;
+}
+
+/* ───────── estado: exito/config (solo servidor) · users/<uid>/data/exito (lo escribe la app) · users/<uid>/data/exito_dm (clientes) ───────── */
+async function config(sa) { return (await fsGet(sa, 'exito/config')) || {}; }
+async function appCfg(sa, uid) { const d = await fsGet(sa, `users/${uid}/data/exito`); try { return d && d.s ? (JSON.parse(d.s).cfg || {}) : {}; } catch { return {}; } }
+const convKey = id => 'c_' + String(id).replace(/[^0-9A-Za-z_]/g, '');
+async function getConv(sa, uid, id) { const d = await fsGet(sa, `users/${uid}/data/exito_dm`); const c = d && d[convKey(id)]; return c && typeof c === 'object' ? c : null; }
+async function putConv(sa, uid, c) {
+  c.updatedAt = Date.now(); c.msgs = (c.msgs || []).slice(-40);
+  await fsMerge(sa, `users/${uid}/data/exito_dm`, {[convKey(c.id)]: c, at: Date.now()});
+}
+
+/* ───────── avisos al celular ───────── */
+async function notify(env, uid, title, body, tag) {
+  if (!env.BOT_PUSH_KEY || !uid) return;
+  try { await fetch(PUSH, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({key: env.BOT_PUSH_KEY, uid, msgs: [{title: clip(title, 80), body: clip(body, 300), tag: tag || 'exito', url: SALA + '#/exito/clientes'}]})}); } catch (e) { console.warn('aviso', e.message); }
+}
+
+/* ───────── IA (Groq, gratis) en JSON ───────── */
+export async function aiJSON(env, system, user, fetchFn = fetch) {
+  if (!env.GROQ_KEY) throw new Error('Falta GROQ_KEY');
+  let last = '';
+  for (const model of ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b']) {
+    try {
+      const r = await fetchFn('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + env.GROQ_KEY},
+        body: JSON.stringify({model, temperature: .35, max_tokens: 900, response_format: {type: 'json_object'}, messages: [{role: 'system', content: system}, {role: 'user', content: user}]})});
+      if (!r.ok) { last = model + ' ' + r.status; if (r.status === 429) await sleep(1500); continue; }
+      const j = await r.json(); return JSON.parse(String(j.choices[0].message.content || '{}'));
+    } catch (e) { last = model + ': ' + e.message; }
+  }
+  throw new Error('IA sin respuesta (' + last + ')');
+}
+
+/* ───────── Recepcionista: reglas fijas (el código manda, aunque la IA se equivoque) ───────── */
+export const STAGES = ['nuevo', 'recopilando', 'por_cotizar', 'cotizado', 'espera_deposito', 'por_confirmar', 'agendando', 'agendado', 'manual', 'no_cliente'];
+export const LOCATION_LINE = 'Soy de Orizaba 🙌 la ubicación exacta te la paso al confirmar tu cita.';
+export const QUOTE_LINE = 'Perfecto, en un momento te cotizo 🙌';
+export const DEPOSIT_DONE_LINE = '¡Gracias! 🙌 En cuanto confirme tu depósito te escribo para agendar tu fecha.';
+
+/* Nada de precios, fechas, horarios ni direcciones en lo que escriba la IA */
+export function unsafeReply(t) {
+  t = String(t || '');
+  return /\$\s?\d|\d+\s?(mil|pesos|mxn|usd|dlls?)\b|precio (es|seria|sería|aproximado)|cuesta|cobro\s+\d|\b\d{1,2}(:\d{2})?\s?(am|pm|hrs?|horas)\b|\b(lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\b|\b\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b|\b(calle|avenida|av\.|col\.|colonia|número|num\.|#\s?\d)\b|maps\.|goo\.gl/i.test(t);
+}
+export function missingInfo(d) { const m = []; if (!d.idea) m.push('idea'); if (!d.zona) m.push('zona'); if (!d.tamano) m.push('tamaño'); if (!d.refs && !d.sinRefs) m.push('referencias'); return m; }
+
+export function clientSystem(cfg) {
+  return `Eres la recepcionista de Instagram de Payi (@v.sobrontt), tatuador de Orizaba, Veracruz, con 10 años de experiencia, especialista en estilo japonés / neo-japonés.
+Hablas en español de México, como alguien de Veracruz: relajado, cercano y serio a la vez (ej. "¡Qué onda!", "va", "con gusto"), mensajes cortos (1 a 3 frases), máximo 1 o 2 emojis.
+Tu ÚNICO trabajo: juntar la información para que Payi cotice: 1) qué se quiere tatuar (idea), 2) en qué zona del cuerpo, 3) de qué tamaño aproximado (cm), 4) fotos de referencia (si no tiene, está bien).
+Pregunta solo lo que falte, de forma natural (puedes pedir dos cosas en el mismo mensaje).
+PROHIBIDO SIEMPRE: dar precios o rangos de precio, fechas, días, horarios, disponibilidad, dirección o ubicación, tiempos de sesión, o prometer cualquier cosa. Si preguntan precio: di que Payi le cotiza en cuanto tenga la info. Si preguntan dónde es: responde exactamente "${LOCATION_LINE}". Si preguntan fechas u horarios: di que se ven al confirmar.
+No digas que eres un bot ni una IA salvo que te lo pregunten directamente; si te lo preguntan, di con naturalidad que eres el asistente de Payi y que él revisa todo personalmente.
+${cfg && cfg.extra ? 'Indicaciones extra de Payi: ' + clip(cfg.extra, 600) : ''}
+Responde SOLO un objeto JSON con estas llaves:
+{"es_cliente": true/false (la persona quiere un tatuaje o pregunta por uno; false si es un amigo, spam, una marca, un saludo personal o algo ajeno),
+ "conversacion_nueva": true/false (false si el mensaje claramente continúa una plática previa con Payi, ej. "ok nos vemos el viernes"),
+ "idea": "texto o null", "zona": "texto o null", "tamano": "texto o null", "sin_referencias": true/false (dijo que no tiene fotos),
+ "pide_cuenta": true/false (pide número de cuenta / datos para depositar / cómo apartar), "dice_que_deposito": true/false,
+ "acepta_fecha": true/false (acepta la fecha u hora que le propuso Payi), "monto_deposito": número o null,
+ "respuesta": "tu mensaje para el cliente (o vacío si no hay que contestar)"}`;
+}
+
+/* Decide qué hacer con un mensaje del cliente → {reply, stage, notify, calendar} (puro: se prueba sin red) */
+export function decideClient(conv, x, opts = {}) {
+  const c = conv, out = {reply: '', notify: null, calendar: false};
+  const d = c.data = Object.assign({idea: null, zona: null, tamano: null, refs: false, sinRefs: false}, c.data || {});
+  for (const k of ['idea', 'zona', 'tamano']) if (x[k] && String(x[k]).trim() && String(x[k]).toLowerCase() !== 'null') d[k] = clip(x[k], 160);
+  if (opts.image) d.refs = true; if (x.sin_referencias) d.sinRefs = true;
+  if (c.bot === false || c.stage === 'manual' || c.stage === 'no_cliente') return out;
+  if (c.stage === 'nuevo') {
+    if (x.es_cliente === false) { c.stage = 'no_cliente'; return out; }
+    if (x.conversacion_nueva === false) { c.stage = 'manual'; return out; }
+    c.stage = 'recopilando';
+  }
+  const safe = t => unsafeReply(t) ? '' : clip(t, 500);
+  if (c.stage === 'recopilando') {
+    if (!missingInfo(d).length) { c.stage = 'por_cotizar'; out.reply = QUOTE_LINE; out.notify = ['🖋️ Por cotizar: ' + (c.user ? '@' + c.user : 'cliente nuevo'), `${d.idea} · ${d.zona} · ${d.tamano}${d.refs ? ' · con referencias' : ''}`]; return out; }
+    out.reply = safe(x.respuesta) || fallbackAsk(d); return out;
+  }
+  if (c.stage === 'por_cotizar') {
+    if (opts.askedLocation) { out.reply = LOCATION_LINE; return out; }
+    if (!c.holdAt || Date.now() - c.holdAt > 6 * 3600e3) { if (/precio|cu[aá]nto|cotiz/i.test(opts.text || '')) { c.holdAt = Date.now(); out.reply = 'En un momento Payi te pasa la cotización 🙌'; } }
+    return out;
+  }
+  if (c.stage === 'cotizado' || c.stage === 'espera_deposito') {
+    if (x.dice_que_deposito || (opts.image && c.stage === 'espera_deposito')) {
+      if (x.monto_deposito) c.deposit = +x.monto_deposito || c.deposit; c.stage = 'por_confirmar'; out.reply = DEPOSIT_DONE_LINE;
+      out.notify = ['💸 Dice que ya depositó: ' + (c.user ? '@' + c.user : 'cliente'), 'Revisa tu cuenta y confírmale el depósito para agendar.']; return out;
+    }
+    if (x.pide_cuenta && c.stage === 'cotizado') {
+      if (!opts.deposit) { out.notify = ['🏦 Te pide los datos para depositar: ' + (c.user ? '@' + c.user : 'cliente'), 'Agrega tus datos de depósito en la Sala (Éxito › Ajustes) para que se los mande solo.']; return out; }
+      c.stage = 'espera_deposito'; out.reply = clip(opts.deposit, 700) + '\n\nCuando hagas tu depósito mándame tu comprobante por aquí 🙌'; return out;
+    }
+    if (opts.askedLocation) out.reply = LOCATION_LINE;
+    return out;
+  }
+  if (c.stage === 'agendando' && x.acepta_fecha && c.pendingDate) { c.date = c.pendingDate; c.stage = 'agendado'; out.calendar = true; return out; }
+  return out;
+}
+function fallbackAsk(d) {
+  if (!d.idea) return '¡Qué onda! Con gusto 🙌 ¿Qué te gustaría tatuarte?';
+  if (!d.zona && !d.tamano) return '¡Va! ¿En qué parte del cuerpo y de qué tamaño más o menos (en cm)?';
+  if (!d.zona) return '¿En qué parte del cuerpo te lo quieres hacer?';
+  if (!d.tamano) return '¿De qué tamaño más o menos lo tienes pensado (en cm)?';
+  return '¿Tienes alguna foto de referencia que me puedas mandar? Si no tienes, no pasa nada.';
+}
+
+export const ECHO_SYSTEM = `Lees un mensaje que el tatuador Payi le escribió a un cliente por Instagram. Extrae los datos, sin inventar.
+Responde SOLO JSON: {"precio": número o null (el precio total que cotizó, en pesos), "anticipo": número o null (monto del depósito/anticipo mencionado),
+"confirma_deposito": true/false (confirma que SÍ recibió el depósito), "fecha": "AAAA-MM-DD" o null (fecha de cita que propone o confirma; usa el año correcto respecto a HOY),
+"hora": "HH:MM" (24 h) o null, "duracion_horas": número o null, "cita_confirmada": true/false (deja la cita como cerrada/agendada, ej. "queda agendado")}`;
+
+/* Mensaje de Payi (eco) → actualiza la conversación (puro) */
+export function applyEcho(conv, x) {
+  const c = conv, out = {calendar: false};
+  if (c.stage === 'nuevo' || c.stage === 'no_cliente') c.stage = 'manual';
+  if (x.precio && +x.precio > 0) { c.price = +x.precio; if (['nuevo', 'recopilando', 'por_cotizar', 'manual'].includes(c.stage)) c.stage = 'cotizado'; }
+  if (x.anticipo && +x.anticipo > 0) c.deposit = +x.anticipo;
+  if (x.confirma_deposito) { c.depositOk = true; if (['cotizado', 'espera_deposito', 'por_confirmar', 'manual'].includes(c.stage)) c.stage = 'agendando'; }
+  if (x.fecha && /^\d{4}-\d{2}-\d{2}$/.test(x.fecha)) { c.pendingDate = {date: x.fecha, time: /^\d{2}:\d{2}$/.test(x.hora || '') ? x.hora : null, hours: +x.duracion_horas || null}; if (c.stage === 'agendado' && c.date && c.date.date !== x.fecha) c.stage = 'agendando'; }
+  if (x.cita_confirmada && c.pendingDate && c.stage !== 'agendado') { c.date = c.pendingDate; c.stage = 'agendado'; out.calendar = true; }
+  return out;
+}
+
+/* ───────── Instagram ───────── */
+async function igSend(cfg, to, text) {
+  const r = await fetch(`${GRAPH}/${cfg.igUserId}/messages`, {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + cfg.igToken}, body: JSON.stringify({recipient: {id: to}, message: {text}})});
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('IG send ' + r.status + ' ' + JSON.stringify(j.error || j).slice(0, 200)); return j.message_id || '';
+}
+async function igProfile(cfg, id) {
+  try { const r = await fetch(`${GRAPH}/${id}?fields=username,name`, {headers: {authorization: 'Bearer ' + cfg.igToken}}); if (!r.ok) return {}; return await r.json(); } catch { return {}; }
+}
+
+/* ───────── Calendario ───────── */
+function addHours(date, time, h) { const [Y, M, D] = date.split('-').map(Number), [hh, mm] = time.split(':').map(Number); const t = new Date(Date.UTC(Y, M - 1, D, hh, mm) + h * 3600e3); return t.toISOString().slice(0, 16) + ':00'; }
+export function eventBody(c) {
+  const who = c.user ? '@' + c.user : (c.name || 'cliente'), d = c.data || {}, rest = c.price && c.deposit ? c.price - c.deposit : null;
+  const lines = [`Cliente: ${who}${c.phone ? ' · Tel. ' + c.phone : ''}`, `Instagram: ${c.user ? 'https://instagram.com/' + c.user : '—'}`, `Tatuaje: ${d.idea || '—'} · ${d.zona || '—'} · ${d.tamano || '—'}`,
+    `Precio: ${c.price ? '$' + c.price : '—'}`, `Depositó: ${c.deposit ? '$' + c.deposit : '—'}`, `Resta: ${rest != null ? '$' + rest : '—'}`, '', 'Agendado por Agentes del Éxito (Sala de agentes)'];
+  const ev = {summary: `🔥 Tatuaje · ${who}${d.idea ? ' · ' + clip(d.idea, 40) : ''}`, description: lines.join('\n')};
+  const p = c.date || {};
+  if (p.time) { ev.start = {dateTime: p.date + 'T' + p.time + ':00', timeZone: TZ}; ev.end = {dateTime: addHours(p.date, p.time, p.hours || 3), timeZone: TZ}; }
+  else { const [Y, M, D] = p.date.split('-').map(Number), n = new Date(Date.UTC(Y, M - 1, D + 1)).toISOString().slice(0, 10); ev.start = {date: p.date}; ev.end = {date: n}; }
+  return ev;
+}
+async function saveEvent(env, sa, calId, c) {
+  const tok = await gToken(sa, 'https://www.googleapis.com/auth/calendar.events'), body = JSON.stringify(eventBody(c));
+  const base = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events`;
+  const r = await fetch(c.eventId ? base + '/' + c.eventId : base, {method: c.eventId ? 'PUT' : 'POST', headers: {authorization: 'Bearer ' + tok, 'content-type': 'application/json'}, body});
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('Calendar ' + r.status + ' ' + JSON.stringify(j.error || j).slice(0, 200)); return j.id;
+}
+
+/* ───────── Webhook ───────── */
+const LOC_RX = /d[oó]nde (est[aá]s|es|queda|te ubicas|tatu[aá]s)|ubicaci[oó]n|direcci[oó]n|en qu[eé] (ciudad|parte)/i;
+function transcript(c) { return (c.msgs || []).slice(-14).map(m => (m.f === 'c' ? 'Cliente' : m.f === 'p' ? 'Payi' : 'Tú (asistente)') + ': ' + m.t).join('\n'); }
+
+async function onClient(env, sa, cfg, ev) {
+  const uid = cfg.uid, from = ev.sender.id, m = ev.message || {}, at = ev.timestamp || Date.now();
+  const image = (m.attachments || []).some(a => a && (a.type === 'image' || a.type === 'share'));
+  const text = clip(m.text || (image ? '[mandó una foto]' : (m.attachments || []).length ? '[mandó un archivo]' : ''), 1000); if (!text) return;
+  let c = await getConv(sa, uid, from) || {id: from, stage: 'nuevo', msgs: [], createdAt: Date.now(), bot: true};
+  if (c.stage !== 'nuevo' && Date.now() - (c.updatedAt || 0) > 45 * 864e5 && ['no_cliente', 'manual', 'agendado'].includes(c.stage)) { c = {id: from, stage: 'nuevo', msgs: c.msgs, createdAt: Date.now(), bot: true, user: c.user, name: c.name}; } // volvió después de mes y medio: plática nueva
+  if (!c.user) { const p = await igProfile(cfg, from); c.user = p.username || ''; c.name = p.name || ''; }
+  c.msgs.push({f: 'c', t: text, at, mid: m.mid}); c.unread = true; await putConv(sa, uid, c);
+  await sleep(+env.DEBOUNCE_MS || 7000); // si manda varios mensajes seguidos, se contesta una sola vez al final
+  const fresh = await getConv(sa, uid, from); if (!fresh || (fresh.msgs || []).slice(-1)[0].mid !== m.mid) return; c = fresh;
+  const app = await appCfg(sa, uid); if (app.dmOn === false || (app.paused || {})[from]) return;
+  if (['manual', 'no_cliente', 'agendado', 'por_confirmar'].includes(c.stage) && !(c.stage === 'agendado' && c.pendingDate)) return; // ahí ya lleva Payi la plática
+  let x = {};
+  try { x = await aiJSON(env, clientSystem(app), `HOY: ${new Date().toLocaleDateString('es-MX', {timeZone: TZ, dateStyle: 'full'})}\nETAPA: ${c.stage}\nDATOS YA JUNTADOS: ${JSON.stringify(c.data || {})}\nPLÁTICA (lo más reciente al final):\n${transcript(c)}`); }
+  catch (e) { console.warn('IA', e.message); if (c.stage !== 'nuevo' && c.stage !== 'recopilando') return; x = {es_cliente: true, conversacion_nueva: true, respuesta: ''}; }
+  const out = decideClient(c, x, {image, text, askedLocation: LOC_RX.test(text), deposit: clip(app.deposit || '', 700)});
+  if (out.reply) { try { const mid = await igSend(cfg, from, out.reply); c.msgs.push({f: 'b', t: out.reply, at: Date.now(), mid}); (c.botMids = c.botMids || []).push(mid); c.botMids = c.botMids.slice(-20); } catch (e) { c.err = clip(e.message, 200); } }
+  if (out.calendar) await bookIt(env, sa, uid, app, c);
+  await putConv(sa, uid, c);
+  if (out.notify) await notify(env, uid, out.notify[0], out.notify[1]);
+}
+async function onEcho(env, sa, cfg, ev) {
+  const uid = cfg.uid, to = ev.recipient.id, m = ev.message || {}, text = clip(m.text || '', 1000); if (!text) return;
+  await sleep(1500);
+  let c = await getConv(sa, uid, to) || {id: to, stage: 'manual', msgs: [], createdAt: Date.now(), bot: true};
+  if ((c.botMids || []).includes(m.mid) || (c.msgs || []).some(x => x.mid === m.mid)) return; // lo mandó el asistente
+  if ((c.msgs || []).slice(-3).some(x => x.f === 'b' && x.t === text && Date.now() - x.at < 120e3)) return;
+  if (!c.user) { const p = await igProfile(cfg, to); c.user = p.username || ''; c.name = p.name || ''; }
+  c.msgs.push({f: 'p', t: text, at: ev.timestamp || Date.now(), mid: m.mid}); c.unread = false;
+  let x = {}; try { x = await aiJSON(env, ECHO_SYSTEM, `HOY: ${new Date().toLocaleDateString('en-CA', {timeZone: TZ})}\nPLÁTICA PREVIA:\n${transcript(c)}\n\nMENSAJE DE PAYI:\n${text}`); } catch (e) { console.warn('IA eco', e.message); }
+  const out = applyEcho(c, x || {});
+  if (out.calendar) { const app = await appCfg(sa, uid); await bookIt(env, sa, uid, app, c); }
+  await putConv(sa, uid, c);
+}
+async function bookIt(env, sa, uid, app, c) {
+  const who = c.user ? '@' + c.user : 'cliente', when = c.date.date + (c.date.time ? ' ' + c.date.time : '');
+  if (!app.calendarId) { await notify(env, uid, '📅 Cita lista para guardar: ' + who, when + ' · Falta conectar tu calendario en la Sala (Éxito › Ajustes).'); return; }
+  try { c.eventId = await saveEvent(env, sa, app.calendarId, c); c.err = ''; await notify(env, uid, '📅 Cita guardada: ' + who, `${when} · Depositó ${c.deposit ? '$' + c.deposit : '—'} · Resta ${c.price && c.deposit ? '$' + (c.price - c.deposit) : '—'}`); }
+  catch (e) { c.err = clip(e.message, 200); await notify(env, uid, '⚠️ No pude guardar la cita de ' + who, clip(e.message, 160)); }
+}
+
+async function webhook(req, env, ctx) {
+  const raw = await req.text();
+  if (env.IG_APP_SECRET) { const sig = (req.headers.get('x-hub-signature-256') || '').replace(/^sha256=/, ''); if (!sig || !sameStr(sig, await hmacHex(env.IG_APP_SECRET, raw))) return new Response('firma', {status: 401}); }
+  let b; try { b = JSON.parse(raw); } catch { return new Response('ok'); }
+  ctx.waitUntil((async () => {
+    const sa = saOf(env); if (!sa) return; const cfg = await config(sa); if (!cfg.igToken || !cfg.uid) return;
+    for (const en of (b.entry || [])) for (const ev of (en.messaging || [])) {
+      try {
+        if (!ev.message || ev.message.is_deleted || ev.message.is_unsupported) continue;
+        if (ev.message.is_echo) await onEcho(env, sa, cfg, ev); else if (String(ev.sender && ev.sender.id) !== String(cfg.igUserId)) await onClient(env, sa, cfg, ev);
+      } catch (e) { console.warn('mensaje', e.message); }
+    }
+  })());
+  return new Response('ok');
+}
+
+/* ───────── Conexión de Instagram (inicio de sesión de empresa) ───────── */
+const SCOPES = 'instagram_business_basic,instagram_business_manage_messages,instagram_business_content_publish,instagram_business_manage_insights,instagram_business_manage_comments';
+const redirectOf = req => new URL(req.url).origin + '/ig/callback';
+async function igStart(req, env) {
+  const t = new URL(req.url).searchParams.get('t') || '', who = await verifyIdToken(t); if (!who) return new Response('Inicia sesión en la Sala y vuelve a intentarlo.', {status: 401});
+  const sa = saOf(env), cfg = sa ? await config(sa) : {}; if (cfg.uid && cfg.uid !== who.uid) return new Response('Esta Sala ya está conectada a otra cuenta.', {status: 403});
+  const exp = Date.now() + 15 * 6e4, state = who.uid + '.' + exp + '.' + (await hmacHex(env.IG_APP_SECRET || env.MEDIA_KEY, who.uid + '.' + exp)).slice(0, 32);
+  const u = new URL('https://www.instagram.com/oauth/authorize'); u.search = new URLSearchParams({force_reauth: 'true', client_id: env.IG_APP_ID, redirect_uri: redirectOf(req), response_type: 'code', scope: SCOPES, state}).toString();
+  return Response.redirect(u.href, 302);
+}
+async function igCallback(req, env) {
+  const q = new URL(req.url).searchParams, back = s => Response.redirect(SALA + '#/exito/ajustes?ig=' + encodeURIComponent(s), 302);
+  if (q.get('error')) return back('cancelado');
+  const [uid, exp, sig] = String(q.get('state') || '').split('.'); if (!uid || +exp < Date.now() || !sameStr(sig || '', (await hmacHex(env.IG_APP_SECRET || env.MEDIA_KEY, uid + '.' + exp)).slice(0, 32))) return back('vencido');
+  if (!env.IG_APP_SECRET) return back('falta-secreto');
+  const f = new URLSearchParams({client_id: env.IG_APP_ID, client_secret: env.IG_APP_SECRET, grant_type: 'authorization_code', redirect_uri: redirectOf(req), code: String(q.get('code') || '').replace(/#_$/, '')});
+  const r1 = await fetch('https://api.instagram.com/oauth/access_token', {method: 'POST', body: f}); const j1 = await r1.json().catch(() => ({})); if (!r1.ok || !j1.access_token) return back('error-' + clip(j1.error_message || r1.status, 60));
+  const r2 = await fetch(`https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=${encodeURIComponent(env.IG_APP_SECRET)}&access_token=${encodeURIComponent(j1.access_token)}`); const j2 = await r2.json().catch(() => ({}));
+  const tok = j2.access_token || j1.access_token, exp2 = Date.now() + (+j2.expires_in || 3600) * 1000;
+  const me = await (await fetch(`${GRAPH}/me?fields=user_id,username`, {headers: {authorization: 'Bearer ' + tok}})).json().catch(() => ({}));
+  await fetch(`${GRAPH}/me/subscribed_apps?subscribed_fields=messages`, {method: 'POST', headers: {authorization: 'Bearer ' + tok}}).catch(() => {});
+  const sa = saOf(env); await fsMerge(sa, 'exito/config', {uid, igUserId: String(me.user_id || j1.user_id || ''), igUsername: me.username || '', igToken: tok, igExp: exp2, igAt: Date.now()});
+  return back('ok');
+}
+async function refreshToken(env) {
+  const sa = saOf(env); if (!sa) return; const cfg = await config(sa); if (!cfg.igToken) return;
+  if (cfg.igExp && cfg.igExp - Date.now() > 20 * 864e5) return;
+  const r = await fetch(`https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(cfg.igToken)}`); const j = await r.json().catch(() => ({}));
+  if (r.ok && j.access_token) await fsMerge(sa, 'exito/config', {igToken: j.access_token, igExp: Date.now() + (+j.expires_in || 5184000) * 1000});
+  else await notify(env, cfg.uid, '⚠️ Instagram se desconectó de la Sala', 'Entra a Éxito › Ajustes y vuelve a conectar Instagram.');
+}
+
+/* ───────── Bodega de medios (KV «exm:») ───────── */
+async function media(req, env, path) {
+  const id = path.split('/')[2] || ''; if (!/^[A-Za-z0-9_.-]{4,80}$/.test(id)) return new Response('id', {status: 400});
+  if (req.method === 'PUT' || req.method === 'DELETE') {
+    if (!env.MEDIA_KEY || !sameStr(req.headers.get('x-key') || '', env.MEDIA_KEY)) return new Response('No autorizado', {status: 401});
+    if (req.method === 'DELETE') { await env.KV.delete('exm:' + id); return new Response('ok'); }
+    const buf = await req.arrayBuffer(); if (buf.byteLength > 25 * 1024 * 1024) return new Response('Muy grande', {status: 413});
+    await env.KV.put('exm:' + id, buf, {expirationTtl: 40 * 864e5, metadata: {type: req.headers.get('content-type') || 'application/octet-stream', size: buf.byteLength}});
+    return new Response(JSON.stringify({ok: true, url: new URL(req.url).origin + '/m/' + id + '?s=' + await mediaSig(env.MEDIA_KEY, id)}), {headers: {'content-type': 'application/json'}});
+  }
+  const s = new URL(req.url).searchParams.get('s') || ''; if (!env.MEDIA_KEY || !sameStr(s, await mediaSig(env.MEDIA_KEY, id))) return new Response('No autorizado', {status: 401});
+  const {value, metadata} = await env.KV.getWithMetadata('exm:' + id, {type: 'arrayBuffer'}); if (!value) return new Response('No existe', {status: 404});
+  const h = {'content-type': (metadata && metadata.type) || 'application/octet-stream', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600', 'access-control-allow-origin': '*'};
+  const rg = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') || '');
+  if (rg) { const n = value.byteLength, a = rg[1] ? +rg[1] : n - +rg[2], z = rg[1] && rg[2] ? Math.min(+rg[2], n - 1) : n - 1; if (a >= n || a < 0) return new Response('', {status: 416, headers: {'content-range': 'bytes */' + n}}); return new Response(value.slice(a, z + 1), {status: 206, headers: Object.assign(h, {'content-range': `bytes ${a}-${z}/${n}`})}); }
+  return new Response(value, {headers: h});
+}
+
+/* ───────── rutas ───────── */
+function cors(req) { const o = req.headers.get('origin') || ''; return {'access-control-allow-origin': o === 'https://soobroon-beep.github.io' ? o : 'https://soobroon-beep.github.io', 'access-control-allow-headers': 'content-type,authorization', 'access-control-allow-methods': 'GET,POST,OPTIONS', vary: 'origin'}; }
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url), path = url.pathname;
+    try {
+      if (path === '/ig/webhook' && req.method === 'GET') { // verificación de Meta (el token de verificación no es secreto: la firma del cuerpo sí lo es)
+        return url.searchParams.get('hub.verify_token') === (env.VERIFY_TOKEN || 'agentes-del-exito') ? new Response(url.searchParams.get('hub.challenge') || '') : new Response('no', {status: 403});
+      }
+      if (path === '/ig/webhook' && req.method === 'POST') return webhook(req, env, ctx);
+      if (path === '/ig/start') return igStart(req, env);
+      if (path === '/ig/callback') return igCallback(req, env);
+      if (path.startsWith('/m/') || path.startsWith('/media/')) return media(req, env, path.replace('/media/', '/m/'));
+      if (req.method === 'OPTIONS') return new Response(null, {headers: cors(req)});
+      if (path === '/info') {
+        const sa = saOf(env), cfg = sa ? await config(sa).catch(() => ({})) : {};
+        return new Response(JSON.stringify({ok: true, sa: sa ? sa.client_email : '', ig: {connected: !!cfg.igToken, username: cfg.igUsername || '', exp: cfg.igExp || 0}, secret: !!env.IG_APP_SECRET, ai: !!env.GROQ_KEY}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
+      }
+      if (path === '/privacidad') return new Response(PRIVACY, {headers: {'content-type': 'text/html; charset=utf-8'}});
+      return new Response('Agentes del Éxito · Sala de agentes', {status: path === '/' ? 200 : 404});
+    } catch (e) { console.warn(path, e.message); return new Response('Error: ' + clip(e.message, 200), {status: 500}); }
+  },
+  async scheduled(ev, env, ctx) { ctx.waitUntil(refreshToken(env).catch(e => console.warn('token', e.message))); }
+};
+
+const PRIVACY = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacidad · Victor Tattoo Bot</title>
+<body style="font:16px/1.6 system-ui;max-width:720px;margin:40px auto;padding:0 20px;color:#111">
+<h1>Aviso de privacidad · Victor Tattoo Bot</h1><p>Esta app la usa únicamente el tatuador Víctor Sobrón (@v.sobrontt) para responder los mensajes de su cuenta de Instagram y publicar su propio contenido.</p>
+<ul><li><b>Qué datos usamos:</b> el nombre de usuario de Instagram y los mensajes que nos envías para cotizar un tatuaje (idea, zona, tamaño y fotos de referencia).</li>
+<li><b>Para qué:</b> solo para contestarte, cotizar y agendar tu cita. No vendemos ni compartimos tus datos con nadie.</li>
+<li><b>Cuánto tiempo:</b> mientras dure tu trámite de cita; puedes pedir que se borren en cualquier momento.</li>
+<li><b>Borrar tus datos:</b> escríbenos por Instagram a @v.sobrontt con el mensaje «borrar mis datos» y los eliminamos.</li></ul>
+<p>Última actualización: diciembre de 2026.</p></body>`;

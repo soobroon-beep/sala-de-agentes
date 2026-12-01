@@ -1,0 +1,262 @@
+/* SALA DE AGENTES · «Agentes del Éxito» — tu equipo de redes (Instagram y TikTok).
+   Tú solo subes material cada 2-3 días y das Sí / No. Lo demás lo hacen solos, 24/7, en el servidor:
+   Kai (Estratega) · Rex (Editor, con el motor de Reels de INKBOT) · Luna (Revisión) · Max (Publicador) · Vera (Analista)
+   · Tito (Tendencias) · Sofi (Recepcionista de Instagram: junta idea, zona, tamaño y referencias; nunca da precios, fechas ni ubicación).
+   Documentos: users/<tú>/data/exito (lo escribe esta pantalla) · exito_srv y exito_dm (solo el servidor).
+   Tus fotos y videos van a TU Google Drive (carpeta «Agentes del Éxito», compartida solo con el servidor de la Sala). */
+(function () {
+  'use strict';
+  const C = window.SalaCloud, W = 'https://sala-exito.soobroon.workers.dev', TZ = 'America/Mexico_City';
+  const $ = (s, el) => (el || document).querySelector(s), $$ = (s, el) => [...(el || document).querySelectorAll(s)];
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const toast = m => { const t = document.createElement('div'); t.className = 'ex-toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); };
+  const when = t => t ? new Date(t).toLocaleString('es-MX', {timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'}) : '—';
+  const ago = t => { if (!t) return '—'; const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'ahora' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; };
+  const hk = s => esc(String(s || '').replace(/\*/g, ''));
+
+  const TEAM = [
+    {id: 'kai', name: 'Kai', role: 'Estratega', icon: 'cohete', color: '#E8B64A', what: 'Decide qué publicar, el gancho, el caption y el día'},
+    {id: 'rex', name: 'Rex', role: 'Editor', icon: 'robot', color: '#CC0000', what: 'Edita tus Reels con el motor de INKBOT'},
+    {id: 'luna', name: 'Luna', role: 'Revisión', icon: 'luna', color: '#a78bfa', what: 'Te lo pasa para tu Sí / No'},
+    {id: 'max', name: 'Max', role: 'Publicador', icon: 'satelite', color: '#548fff', what: 'Publica a su hora y deja listo TikTok'},
+    {id: 'sofi', name: 'Sofi', role: 'Recepcionista', icon: 'estrella', color: '#00A86B', what: 'Contesta Instagram y junta la info para cotizar'},
+    {id: 'vera', name: 'Vera', role: 'Analista', icon: 'planeta', color: '#fb923c', what: 'Audita qué funcionó, qué no y por qué'},
+    {id: 'tito', name: 'Tito', role: 'Tendencias', icon: 'cometa', color: '#20bf9f', what: 'Novedades del tatuaje japonés'}
+  ];
+  const av = (a, n) => `<span class="av" style="--c:${a.color};width:${n}px;height:${n}px"><img src="icons/bots/${a.icon}.png" alt=""></span>`;
+  const STAGE = {nuevo: ['Nuevo', ''], recopilando: ['Sofi le pregunta', 'run'], por_cotizar: ['🖋️ Te toca cotizar', 'tu'], cotizado: ['Cotizado', ''], espera_deposito: ['Esperando depósito', 'run'],
+    por_confirmar: ['💸 Dice que depositó', 'tu'], agendando: ['Agendando fecha', 'tu'], agendado: ['📅 Agendado', 'ok'], manual: ['Lo llevas tú', ''], no_cliente: ['No es cliente', 'mute']};
+  const ST = {nuevo: ['En fila', ''], editando: ['Editando…', 'run'], revisar: ['Para revisar', 'tu'], aprobado: ['Programado', 'ok'], publicado: ['Publicado', 'ok'], descartado: ['Descartado', 'mute'], error: ['Con error', 'bad']};
+
+  let D = {items: [], cfg: {}}, SRV = {items: {}}, DM = {}, INFO = null, loaded = 0, timer = null, view = null, sub = '', upl = null, drive = {tok: '', exp: 0};
+  const srvOf = id => (SRV.items || {})[id] || {status: 'nuevo'};
+
+  async function load(force) {
+    if (!C || !C.user()) return;
+    if (!force && Date.now() - loaded < 20e3) return; loaded = Date.now();
+    const [a, s, d] = await Promise.all([C.get('exito'), C.get('exito_srv'), C.get('exito_dm')]).catch(() => [null, null, null]);
+    try { if (a && a.s) D = Object.assign({items: [], cfg: {}}, JSON.parse(a.s)); } catch {}
+    try { if (s && s.s) SRV = Object.assign({items: {}}, JSON.parse(s.s)); } catch {}
+    DM = d || {};
+    if (!INFO) fetch(W + '/info').then(r => r.json()).then(j => { INFO = j; if (view && sub === 'ajustes') paint(); }).catch(() => { INFO = {ok: false}; });
+  }
+  async function save() { D.at = Date.now(); await C.set('exito', {s: JSON.stringify(D), at: Date.now()}); }
+  const convs = () => Object.keys(DM).filter(k => /^c_/.test(k) && DM[k] && DM[k].id).map(k => DM[k]).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+  /* ───────── Google Drive (tu cuenta, permiso solo para lo que crea la Sala) ───────── */
+  async function driveToken() {
+    if (drive.tok && drive.exp > Date.now() + 6e4) return drive.tok;
+    const fb = window.firebase, p = new fb.auth.GoogleAuthProvider(); p.addScope('https://www.googleapis.com/auth/drive.file'); p.setCustomParameters({login_hint: (C.user() || {}).email || ''});
+    const r = await fb.auth().currentUser.reauthenticateWithPopup(p);
+    const t = r && r.credential && r.credential.accessToken; if (!t) throw new Error('Google no dio permiso para Drive');
+    drive = {tok: t, exp: Date.now() + 55 * 6e4}; return t;
+  }
+  async function gd(url, opt) { const t = await driveToken(); const r = await fetch(url, Object.assign({}, opt, {headers: Object.assign({authorization: 'Bearer ' + t}, (opt || {}).headers || {})})); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('Drive: ' + ((j.error && j.error.message) || r.status)); return j; }
+  async function folder() {
+    if (D.cfg.folderId) { try { const f = await gd(`https://www.googleapis.com/drive/v3/files/${D.cfg.folderId}?fields=id,trashed`); if (!f.trashed) return f.id; } catch {} }
+    const f = await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: 'Agentes del Éxito (Sala)', mimeType: 'application/vnd.google-apps.folder', description: 'Material que subes en la Sala de agentes para tus redes. El servidor de la Sala lo lee para editar y publicar.'})});
+    D.cfg.folderId = f.id; await save(); return f.id;
+  }
+  async function shareFolder(id) {
+    if (D.cfg.sharedWith && D.cfg.sharedWith === (INFO && INFO.sa)) return;
+    if (!INFO || !INFO.sa) INFO = await (await fetch(W + '/info')).json();
+    await gd(`https://www.googleapis.com/drive/v3/files/${id}/permissions?sendNotificationEmail=false&fields=id`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({role: 'reader', type: 'user', emailAddress: INFO.sa})});
+    D.cfg.sharedWith = INFO.sa; await save();
+  }
+  function putFile(file, parent, onp) {
+    return driveToken().then(t => fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {method: 'POST', headers: {authorization: 'Bearer ' + t, 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': file.type || 'application/octet-stream'}, body: JSON.stringify({name: file.name, parents: [parent]})})
+      .then(r => { if (!r.ok) throw new Error('Drive ' + r.status); const loc = r.headers.get('location'); return new Promise((ok, ko) => { const x = new XMLHttpRequest(); x.open('PUT', loc); x.upload.onprogress = e => e.lengthComputable && onp(e.loaded / e.total); x.onload = () => { try { const j = JSON.parse(x.responseText); j.id ? ok(j.id) : ko(new Error('Drive sin id')); } catch (e) { ko(e); } }; x.onerror = () => ko(new Error('Se cortó la subida')); x.send(file); }); }));
+  }
+
+  /* ───────── pantallas ───────── */
+  const TABS = [['', 'Equipo'], ['subir', 'Subir'], ['revisar', 'Revisar'], ['semana', 'Semana'], ['clientes', 'Clientes'], ['analista', 'Analista'], ['ajustes', 'Ajustes']];
+  function shell(body) {
+    const nRev = D.items.filter(i => !i.deleted && srvOf(i.id).status === 'revisar' && i.ok == null).length, nCli = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length;
+    return `<section class="ex"><div class="room-bar"><a class="ib" href="#/" aria-label="Volver">‹</a><div><h1>Agentes del Éxito</h1><small>Tu equipo de Instagram y TikTok · ${D.cfg.on === false ? 'en pausa' : 'trabajando 24/7'}</small></div></div>
+      <nav class="ex-tabs">${TABS.map(([k, n]) => `<a href="#/exito${k ? '/' + k : ''}" class="${sub === k ? 'on' : ''}">${n}${k === 'revisar' && nRev ? ` <i>${nRev}</i>` : ''}${k === 'clientes' && nCli ? ` <i>${nCli}</i>` : ''}</a>`).join('')}</nav>${body}</section>`;
+  }
+  function needLogin() { return `<p class="empty glass">Inicia sesión con tu cuenta de Google para usar a tus Agentes del Éxito. <a href="#" data-a="login">Iniciar sesión</a></p>`; }
+
+  function vEquipo() {
+    const live = D.items.filter(i => !i.deleted), pub = live.filter(i => srvOf(i.id).status === 'publicado'), next = live.map(i => ({i, s: srvOf(i.id)})).filter(x => x.s.status === 'aprobado').sort((a, b) => a.s.when - b.s.when)[0];
+    const wk = weekCount(), cs = convs(), tu = cs.filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu');
+    const igOk = SRV.ig && SRV.ig.connected;
+    return `<div class="ex-team">${TEAM.map(a => `<div class="ex-ag glass" style="--c:${a.color}">${av(a, 40)}<div><b>${a.name} · ${a.role}</b><small>${a.what}</small></div></div>`).join('')}</div>
+      <div class="ex-grid">
+        <a class="ex-kpi glass" href="#/exito/semana"><small>Esta semana</small><b>${wk.reel}/3 Reels · ${wk.post}/2 posts</b><span>${next ? 'Siguiente: ' + when(next.s.when) : 'Nada programado: sube material'}</span></a>
+        <a class="ex-kpi glass ${tu.length ? 'hot' : ''}" href="#/exito/clientes"><small>Clientes</small><b>${tu.length ? tu.length + ' te esperan' : cs.length + ' pláticas'}</b><span>${tu.length ? 'Cotizar o confirmar depósito' : 'Sofi contesta por ti'}</span></a>
+        <a class="ex-kpi glass" href="#/exito/analista"><small>Publicado</small><b>${pub.length}</b><span>${SRV.report ? 'Informe de Vera ' + ago(SRV.report.at) : 'Vera audita cada semana'}</span></a>
+      </div>
+      ${!igOk ? `<a class="ex-alert glass" href="#/exito/ajustes">⚠️ Falta conectar Instagram para publicar y contestar mensajes → Ajustes</a>` : ''}
+      <a class="btn pri wide" href="#/exito/subir">⬆️ Subir material nuevo</a>
+      <p class="foot">Última vuelta del equipo: ${ago(SRV.at)} · trabaja cada hora, aunque cierres la app.</p>`;
+  }
+  function weekCount() {
+    const now = Date.now(), d = new Date(new Date().toLocaleString('en-US', {timeZone: TZ})), mon = now - ((d.getDay() + 6) % 7) * 864e5 - (d.getHours() * 3600 + d.getMinutes() * 60) * 1e3, end = mon + 7 * 864e5, c = {reel: 0, post: 0};
+    D.items.forEach(i => { const s = srvOf(i.id); if (!i.deleted && ['aprobado', 'publicado'].includes(s.status) && s.when >= mon && s.when < end && s.plan) c[s.plan.kind === 'reel' ? 'reel' : 'post']++; });
+    return c;
+  }
+
+  function vSubir() {
+    const u = upl || {files: [], about: '', kind: 'auto'};
+    return `<div class="ex-card glass"><h3>1 · Tu material</h3><p class="muted">Videos del proceso y fotos del resultado. Van a tu Google Drive (carpeta «Agentes del Éxito»). Súbelos en orden: el primero abre el video y el último es el resultado.</p>
+      <label class="btn wide ex-pick"><input type="file" accept="video/*,image/*" multiple data-a="exPick" hidden>📁 Elegir fotos y videos</label>
+      <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file glass"><div class="ex-th">${f.url ? (/^video/.test(f.file.type) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`) : ''}<span>${i + 1}</span></div>
+        <div class="ex-fi"><small>${esc(f.file.name)} · ${(f.file.size / 1048576).toFixed(1)} MB</small><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué es? (opcional) ej. pegado de plantilla, sombras, resultado…" value="${esc(f.note || '')}">${f.p != null ? `<div class="ex-bar"><i style="width:${Math.round(f.p * 100)}%"></i></div>` : ''}</div>
+        <button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button></div>`).join('')}</div></div>
+      <div class="ex-card glass"><h3>2 · Cuéntale al equipo (opcional)</h3><textarea class="in" rows="3" data-a="exAbout" placeholder="Ej. Koi japonés en antebrazo, 2 sesiones, el cliente vino desde Córdoba. Quiero que se note el color.">${esc(u.about)}</textarea>
+      <div class="ex-seg" data-a="exKind">${[['auto', '✨ Que decida Kai'], ['reel', '🎬 Reel'], ['post', '🖼️ Publicación']].map(([k, n]) => `<button class="${u.kind === k ? 'on' : ''}" data-k="${k}">${n}</button>`).join('')}</div></div>
+      <button class="btn pri wide" data-a="exSend" ${!u.files.length || u.busy ? 'disabled' : ''}>${u.busy ? 'Subiendo…' : '🚀 Enviar al equipo'}</button>
+      <p class="foot">La primera vez Google te pide permiso para que la Sala guarde archivos en tu Drive (solo los que crea la Sala).</p>`;
+  }
+
+  function mediaHTML(s) {
+    const m = s.media || []; if (!m.length) return '';
+    if (m[0].type === 'video') return `<video class="ex-vid" src="${esc(m[0].url)}" poster="${esc(m[0].thumb || '')}" controls playsinline preload="none"></video>`;
+    return `<div class="ex-car">${m.map(x => x.type === 'video' ? `<video src="${esc(x.url)}" controls playsinline preload="none"></video>` : `<img src="${esc(x.url)}" alt="" loading="lazy">`).join('')}</div>`;
+  }
+  function pieceCard(i, full) {
+    const s = srvOf(i.id), st = ST[s.status] || [s.status, ''], p = s.plan;
+    return `<article class="ex-piece glass" data-id="${i.id}"><header><span class="pill ${st[1]}">${st[0]}</span><small>${p ? (p.kind === 'reel' ? '🎬 Reel' : '🖼️ Publicación') + ' · ' : ''}${s.when && ['revisar', 'aprobado'].includes(s.status) ? '📅 ' + when(s.when) : s.ig ? 'Publicado ' + when(s.ig.at) : 'Subido ' + ago(i.at)}</small></header>
+      ${p ? `<h3>${hk(p.hook)}</h3>` : `<h3 class="muted">${esc(i.about || i.files.length + ' archivo(s)')}</h3>`}
+      ${s.status === 'editando' ? '<p class="muted">Rex está editando…</p>' : s.status === 'nuevo' ? '<p class="muted">En fila: el equipo lo toma en su siguiente vuelta (cada hora).</p>' : ''}
+      ${s.err && s.status === 'error' ? `<p class="bad">⚠ ${esc(s.err)}</p>` : ''}
+      ${full ? mediaHTML(s) : ''}
+      ${p && full ? `<details class="ex-cap"><summary>Caption y hashtags</summary><pre>${esc(p.caption)}\n\n${esc(p.hashtags.join(' '))}</pre><button class="btn sm" data-a="exCopy" data-id="${i.id}">Copiar</button></details>
+        <p class="muted small">${p.why ? '💡 ' + esc(p.why) + ' · ' : ''}${p.audio ? '🎵 ' + esc(p.audio) : ''}${s.engine ? ' · ✂️ ' + esc(s.engine) : ''}</p>` : ''}
+      ${full && s.status === 'revisar' && i.ok == null ? `<div class="ex-acts"><button class="btn pri" data-a="exOk" data-id="${i.id}">✅ Sí, programar</button><button class="btn" data-a="exNo" data-id="${i.id}">❌ No</button></div>
+        <div class="ex-edit"><textarea class="in" rows="2" placeholder="Pídele cambios a Rex y Kai: «gancho más corto», «empieza con el resultado», «más dinámico», «otro caption»…" data-r="${i.id}"></textarea>
+        <div class="ex-chips">${['Gancho más fuerte', 'Empieza con el resultado', 'Más dinámico', 'Más corto', 'Otro caption', 'Habla de Orizaba'].map(c => `<button class="chip" data-a="exChip" data-id="${i.id}" data-t="${c}">${c}</button>`).join('')}</div>
+        <button class="btn wide" data-a="exRedo" data-id="${i.id}">✏️ Rehacer con estos cambios</button></div>` : ''}
+      ${full && s.status === 'aprobado' ? `<div class="ex-acts"><button class="btn sm" data-a="exNow" data-id="${i.id}">🚀 Publicar en la próxima vuelta</button><label class="btn sm">📅 Cambiar día<input type="datetime-local" data-a="exWhen" data-id="${i.id}" hidden></label><button class="btn sm ghost" data-a="exNo" data-id="${i.id}">Cancelar</button></div>` : ''}
+      ${full && s.media && s.media[0] && s.media[0].type === 'video' && ['aprobado', 'publicado'].includes(s.status) ? `<button class="btn wide ex-tt" data-a="exTikTok" data-id="${i.id}">🎵 Abrir en TikTok (queda en borrador, solo le das publicar)</button>` : ''}
+      ${s.ig && s.ig.permalink ? `<a class="btn sm ghost" href="${esc(s.ig.permalink)}" target="_blank" rel="noopener">Ver en Instagram ↗</a>` : ''}
+      ${full && s.metrics ? `<div class="ex-met">${metRow(s.metrics)}</div>` : ''}
+      ${full && ['nuevo', 'error', 'descartado', 'publicado'].includes(s.status) ? `<button class="btn sm ghost" data-a="exDel" data-id="${i.id}">Quitar de la lista</button>` : ''}</article>`;
+  }
+  const metRow = m => [['views', '▶️'], ['reach', '👥'], ['likes', '❤️'], ['comments', '💬'], ['shares', '↗️'], ['saved', '🔖']].filter(([k]) => m[k] != null).map(([k, e]) => `<span>${e} ${Number(m[k]).toLocaleString('es-MX')}</span>`).join('');
+  function vRevisar() {
+    const live = D.items.filter(i => !i.deleted), rev = live.filter(i => srvOf(i.id).status === 'revisar' && i.ok == null), work = live.filter(i => ['nuevo', 'editando', 'error'].includes(srvOf(i.id).status));
+    return `${rev.length ? rev.map(i => pieceCard(i, true)).join('') : '<p class="empty glass">Nada para revisar ahorita. Cuando Rex termine algo, te llega aviso.</p>'}
+      ${work.length ? `<h3 class="ex-h">En proceso</h3>${work.map(i => pieceCard(i, true)).join('')}` : ''}`;
+  }
+  function vSemana() {
+    const live = D.items.filter(i => !i.deleted), prog = live.filter(i => srvOf(i.id).status === 'aprobado').sort((a, b) => srvOf(a.id).when - srvOf(b.id).when), pub = live.filter(i => srvOf(i.id).status === 'publicado').sort((a, b) => srvOf(b.id).ig.at - srvOf(a.id).ig.at), wk = weekCount();
+    return `<div class="ex-card glass"><b>Meta de la semana: 3 Reels + 2 publicaciones</b><div class="ex-goal"><span class="${wk.reel >= 3 ? 'ok' : ''}">🎬 ${wk.reel}/3</span><span class="${wk.post >= 2 ? 'ok' : ''}">🖼️ ${wk.post}/2</span></div><p class="muted small">Días: lunes, miércoles y sábado Reel · martes y viernes publicación · ${esc(D.cfg.hour || '19:00')} h. Lo cambias en Ajustes.</p></div>
+      <h3 class="ex-h">Programado</h3>${prog.length ? prog.map(i => pieceCard(i, true)).join('') : '<p class="empty glass">Nada programado. Sube material o aprueba lo que está en Revisar.</p>'}
+      <h3 class="ex-h">Publicado</h3>${pub.slice(0, 20).map(i => pieceCard(i, true)).join('') || '<p class="empty glass">Todavía nada.</p>'}`;
+  }
+  function vClientes() {
+    const cs = convs(), tu = cs.filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu'), rest = cs.filter(c => !tu.includes(c));
+    const row = c => { const st = STAGE[c.stage] || [c.stage, ''], d = c.data || {}, last = (c.msgs || []).slice(-1)[0], paused = (D.cfg.paused || {})[c.id];
+      return `<article class="ex-cli glass ${st[1]}"><header><b>${c.user ? '@' + esc(c.user) : esc(c.name || 'Cliente')}</b><span class="pill ${st[1]}">${st[0]}</span></header>
+        ${d.idea || d.zona || d.tamano ? `<p>🖋️ ${esc(d.idea || '—')} · 📍 ${esc(d.zona || '—')} · 📏 ${esc(d.tamano || '—')}${d.refs ? ' · 📷 con referencias' : ''}</p>` : ''}
+        ${c.price ? `<p>💰 Cotizado $${c.price}${c.deposit ? ` · depositó $${c.deposit} · resta $${c.price - c.deposit}` : ''}${c.date ? ' · 📅 ' + esc(c.date.date + (c.date.time ? ' ' + c.date.time : '')) : ''}</p>` : ''}
+        ${last ? `<p class="muted small">${last.f === 'c' ? 'Cliente' : last.f === 'b' ? 'Sofi' : 'Tú'}: ${esc(String(last.t).slice(0, 140))} · ${ago(last.at)}</p>` : ''}
+        ${c.err ? `<p class="bad small">⚠ ${esc(c.err)}</p>` : ''}
+        <div class="ex-acts">${c.user ? `<a class="btn sm pri" href="https://ig.me/m/${encodeURIComponent(c.user)}" target="_blank" rel="noopener">Abrir chat</a>` : ''}<button class="btn sm" data-a="exPause" data-id="${esc(c.id)}">${paused ? '▶️ Que Sofi conteste' : '⏸️ Que Sofi no conteste'}</button></div></article>`; };
+    return `${D.cfg.dmOn === false ? '<p class="ex-alert glass">Sofi está apagada (Ajustes).</p>' : ''}
+      ${tu.length ? `<h3 class="ex-h">Te toca a ti</h3>${tu.map(row).join('')}` : ''}
+      <h3 class="ex-h">Todas las pláticas</h3>${rest.length ? rest.slice(0, 60).map(row).join('') : '<p class="empty glass">Aquí salen tus clientes de Instagram cuando Sofi empiece a contestar.</p>'}
+      <p class="foot">Sofi solo junta idea, zona, tamaño y referencias y dice «en un momento te cotizo». Nunca da precios, fechas, horarios ni ubicación. Cuando tú das la fecha y el cliente acepta, la cita se guarda sola en tu calendario.</p>`;
+  }
+  function vAnalista() {
+    const r = SRV.report, t = SRV.trends, pub = D.items.filter(i => !i.deleted && srvOf(i.id).metrics).map(i => ({i, s: srvOf(i.id)})).sort((a, b) => (b.s.metrics.views || b.s.metrics.reach || 0) - (a.s.metrics.views || a.s.metrics.reach || 0));
+    return `<div class="ex-card glass"><div class="ex-who">${av(TEAM[5], 36)}<b>Informe de Vera</b><small>${r ? ago(r.at) : 'cada semana'}</small></div>
+      ${r ? `<p>${esc(r.resumen)}</p>${r.funciono && r.funciono.length ? `<h4>✅ Funcionó</h4><ul>${r.funciono.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${r.no_funciono && r.no_funciono.length ? `<h4>❌ No funcionó</h4><ul>${r.no_funciono.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${r.siguiente && r.siguiente.length ? `<h4>💡 Para la próxima semana</h4><ul>${r.siguiente.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : '<p class="muted">Vera necesita al menos 2 publicaciones con resultados para su primer informe.</p>'}
+      ${SRV.learn ? `<p class="muted small">🧠 Lo que el equipo ya aprendió: ${esc(SRV.learn)}</p>` : ''}</div>
+      <div class="ex-card glass"><div class="ex-who">${av(TEAM[6], 36)}<b>Tendencias de Tito</b><small>${t ? ago(t.at) : ''}</small></div>${t ? `<ul>${t.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted">Busca novedades cada 3 días.</p>'}</div>
+      <h3 class="ex-h">Ranking de tus publicaciones</h3>${pub.length ? pub.map(({i, s}) => `<div class="ex-rank glass"><b>${hk(s.plan.hook)}</b><small>${s.plan.kind === 'reel' ? 'Reel' : 'Post'} · ${when(s.ig.at)}</small><div class="ex-met">${metRow(s.metrics)}</div></div>`).join('') : '<p class="empty glass">Aún no hay números.</p>'}`;
+  }
+  function vAjustes() {
+    const c = D.cfg, ig = SRV.ig || {}, inf = INFO || {}, q = new URLSearchParams((location.hash.split('?')[1] || '')), back = q.get('ig');
+    return `${back ? `<p class="ex-alert glass">${back === 'ok' ? '✅ Instagram conectado' : '⚠️ No se conectó Instagram: ' + esc(back)}</p>` : ''}
+      <div class="ex-card glass"><h3>📸 Instagram</h3><p>${(inf.ig && inf.ig.connected) || ig.connected ? `Conectado como <b>@${esc((inf.ig && inf.ig.username) || ig.username || 'v.sobrontt')}</b>.` : 'Sin conectar.'} ${inf.secret === false ? '<br><span class="bad small">El servidor aún no tiene la clave secreta de la app de Instagram.</span>' : ''}</p>
+        <button class="btn pri" data-a="exIG">${(inf.ig && inf.ig.connected) ? 'Volver a conectar' : 'Conectar Instagram'}</button>
+        <label class="ex-row"><input type="checkbox" data-c="reelsInFeed" ${c.reelsInFeed ? 'checked' : ''}> Que los Reels también salgan en mi cuadrícula</label></div>
+      <div class="ex-card glass"><h3>💬 Sofi · Recepcionista</h3>
+        <label class="ex-row"><input type="checkbox" data-c="dmOn" ${c.dmOn !== false ? 'checked' : ''}> Que conteste los mensajes de Instagram</label>
+        <label class="lbl">Datos para el depósito (los manda SOLO cuando el cliente ya tiene tu cotización y los pide)</label>
+        <textarea class="in" rows="4" data-c="deposit" placeholder="Ej.&#10;Banco: …&#10;Titular: …&#10;Número de cuenta o tarjeta: …&#10;Concepto: tu nombre">${esc(c.deposit || '')}</textarea>
+        <label class="lbl">Indicaciones extra para Sofi (opcional)</label><textarea class="in" rows="2" data-c="extra" placeholder="Ej. si preguntan por cover-ups, di que sí hago">${esc(c.extra || '')}</textarea></div>
+      <div class="ex-card glass"><h3>📅 Calendario «🔥Tatuajes🔥»</h3><p class="muted small">Para guardar las citas solas, comparte ese calendario con el servidor de la Sala (permiso «Hacer cambios en eventos»):</p>
+        <div class="ex-copy"><code>${esc(inf.sa || 'cargando…')}</code>${inf.sa ? `<button class="btn sm" data-a="exCopyTxt" data-t="${esc(inf.sa)}">Copiar</button>` : ''}</div>
+        <label class="lbl">ID del calendario (Configuración del calendario › Integrar calendario)</label><input class="in" data-c="calendarId" value="${esc(c.calendarId || '')}" placeholder="…@group.calendar.google.com"></div>
+      <div class="ex-card glass"><h3>🗓️ Publicaciones</h3><label class="lbl">Hora de publicar</label><input class="in" type="time" data-c="hour" value="${esc(c.hour || '19:00')}">
+        <label class="lbl">Duración de los Reels de respaldo (s)</label><input class="in" type="number" min="10" max="90" data-c="reelSecs" value="${esc(c.reelSecs || 30)}">
+        <label class="ex-row"><input type="checkbox" data-c="on" ${c.on !== false ? 'checked' : ''}> Equipo trabajando (apágalo para pausar todo)</label></div>
+      <div class="ex-card glass"><h3>🎵 TikTok</h3><p class="muted small">Cada Reel aprobado trae el botón «Abrir en TikTok»: se abre TikTok con el video y el caption copiado; queda como borrador para que solo le des publicar.</p></div>
+      <div class="ex-card glass"><h3>📁 Tu carpeta de Drive</h3><p class="muted small">${c.folderId ? `<a href="https://drive.google.com/drive/folders/${esc(c.folderId)}" target="_blank" rel="noopener">Agentes del Éxito (Sala) ↗</a> · compartida con el servidor` : 'Se crea sola la primera vez que subas material.'}</p></div>`;
+  }
+
+  function paint() {
+    if (!view) return;
+    if (!C || !C.user()) { view.innerHTML = shell(needLogin()); return; }
+    const body = {'': vEquipo, subir: vSubir, revisar: vRevisar, semana: vSemana, clientes: vClientes, analista: vAnalista, ajustes: vAjustes}[sub] || vEquipo;
+    const keep = sub === 'subir' && $('.ex textarea[data-a="exAbout"]') === document.activeElement;
+    view.innerHTML = shell(body()); const on = $('.ex-tabs a.on'); if (on) on.scrollIntoView({inline: 'center', block: 'nearest'}); if (keep) { const t = $('.ex textarea[data-a="exAbout"]'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+  }
+  async function render(el, parts) {
+    view = el; sub = ((parts || [])[0] || '').split('?')[0]; paint();
+    clearInterval(timer); timer = setInterval(() => { if (!location.hash.startsWith('#/exito')) return clearInterval(timer); if (sub === 'subir' && upl && upl.files.length) return; load(true).then(paint); }, 60e3);
+    if (C) { await C.init(); await load(); paint(); }
+  }
+
+  /* ───────── acciones ───────── */
+  const item = id => D.items.find(i => i.id === id);
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-a^="ex"]'); if (!b || !b.closest('.ex')) return; const a = b.dataset.a, id = b.dataset.id;
+    try {
+      if (a === 'exRm') { upl.files.splice(+b.dataset.i, 1); paint(); }
+      else if (b.closest('[data-a="exKind"]') && e.target.dataset.k) { upl = upl || {files: [], about: '', kind: 'auto'}; upl.kind = e.target.dataset.k; paint(); }
+      else if (a === 'exSend') await send();
+      else if (a === 'exOk') { item(id).ok = true; await save(); toast('✅ Programado. Max lo publica a su hora.'); paint(); }
+      else if (a === 'exNo') { if (!confirm('¿Descartar esta pieza?')) return; item(id).ok = false; await save(); paint(); }
+      else if (a === 'exChip') { const t = $(`textarea[data-r="${id}"]`); t.value = (t.value ? t.value + '. ' : '') + b.dataset.t; }
+      else if (a === 'exRedo') { const t = $(`textarea[data-r="${id}"]`).value.trim(); if (!t) return toast('Escribe qué le cambio'); Object.assign(item(id), {redo: t, redoAt: Date.now(), ok: null}); await save(); toast('✏️ Listo: lo rehacen en la siguiente vuelta (máx. 1 hora).'); paint(); }
+      else if (a === 'exNow') { item(id).now = Date.now(); await save(); toast('🚀 Se publica en la próxima vuelta (máx. 1 hora).'); }
+      else if (a === 'exDel') { item(id).deleted = Date.now(); await save(); paint(); }
+      else if (a === 'exCopy') { const p = srvOf(id).plan; await navigator.clipboard.writeText(p.caption + '\n.\n' + p.hashtags.join(' ')); toast('Caption copiado'); }
+      else if (a === 'exCopyTxt') { await navigator.clipboard.writeText(b.dataset.t); toast('Copiado'); }
+      else if (a === 'exTikTok') await tiktok(id);
+      else if (a === 'exPause') { D.cfg.paused = D.cfg.paused || {}; if (D.cfg.paused[id]) delete D.cfg.paused[id]; else D.cfg.paused[id] = Date.now(); await save(); paint(); }
+      else if (a === 'exIG') { const t = await window.firebase.auth().currentUser.getIdToken(); location.href = W + '/ig/start?t=' + encodeURIComponent(t); }
+    } catch (err) { toast('⚠ ' + (err.message || err)); }
+  });
+  document.addEventListener('change', async e => {
+    const t = e.target; if (!t.closest || !t.closest('.ex')) return;
+    if (t.dataset.a === 'exPick') { upl = upl || {files: [], about: '', kind: 'auto'}; [...t.files].forEach(f => upl.files.push({file: f, note: '', url: URL.createObjectURL(f)})); paint(); }
+    else if (t.dataset.a === 'exWhen' && t.value) { item(t.dataset.id).when = Date.parse(t.value + ':00-06:00'); await save(); toast('📅 Fecha cambiada'); }
+    else if (t.dataset.c) { const k = t.dataset.c; D.cfg[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? +t.value : t.value.trim(); await save().then(() => toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
+  });
+  document.addEventListener('input', e => { const t = e.target; if (!t.closest || !t.closest('.ex') || !upl) return; if (t.dataset.a === 'exNote') upl.files[+t.dataset.i].note = t.value; if (t.dataset.a === 'exAbout') upl.about = t.value; });
+
+  async function send() {
+    if (!upl || !upl.files.length || upl.busy) return; upl.busy = true; paint();
+    try {
+      const fid = await folder(); await shareFolder(fid);
+      const files = [];
+      for (const f of upl.files) { f.p = 0; paint(); const driveId = await putFile(f.file, fid, p => { f.p = p; const bar = $$('.ex-bar i')[upl.files.indexOf(f)]; if (bar) bar.style.width = Math.round(p * 100) + '%'; }); f.p = 1; files.push({driveId, name: f.file.name, type: f.file.type || (/\.(mp4|mov|m4v|webm)$/i.test(f.file.name) ? 'video/mp4' : 'image/jpeg'), size: f.file.size, note: f.note || ''}); }
+      D.items.push({id: uid(), at: Date.now(), about: upl.about.trim(), kind: upl.kind === 'auto' ? '' : upl.kind, files, ok: null});
+      D.items = D.items.filter(i => !i.deleted || Date.now() - i.deleted < 30 * 864e5).slice(-150);
+      await save(); upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; toast('🚀 Enviado. Te aviso cuando esté listo para revisar.'); location.hash = '#/exito/revisar';
+    } catch (err) { upl.busy = false; paint(); toast('⚠ ' + (err.message || err)); }
+  }
+  async function tiktok(id) {
+    const s = srvOf(id), p = s.plan, m = s.media[0]; toast('Preparando el video…');
+    try { await navigator.clipboard.writeText(p.caption + '\n' + p.hashtags.slice(0, 6).join(' ')); } catch {}
+    const blob = await (await fetch(m.url)).blob(), f = new File([blob], 'reel-v.sobrontt.mp4', {type: 'video/mp4'});
+    if (navigator.canShare && navigator.canShare({files: [f]})) { await navigator.share({files: [f]}); toast('Elige TikTok › «Borradores». El caption ya está copiado.'); }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = f.name; a.click(); toast('Video descargado. Caption copiado.'); }
+  }
+
+  /* Tarjeta para la pantalla de inicio */
+  function card() {
+    const n = TEAM.slice(0, 7);
+    return `<a class="card glass" href="#/exito" style="--c:#E8B64A"><div class="card-top"><div class="stack">${n.map(a => av(a, 34)).join('')}</div></div>
+      <h2>Agentes del Éxito</h2><p>Tu equipo de Instagram y TikTok: edita y publica tus tatuajes, contesta a tus clientes hasta cotizar y audita qué funciona.</p>
+      <div class="chips"><span class="on247">Funciona solo · 24/7</span><span>7 agentes</span><span>Instagram · TikTok</span></div><span class="btn pri">Entrar</span></a>`;
+  }
+  window.SalaExito = {render, card, load};
+})();
