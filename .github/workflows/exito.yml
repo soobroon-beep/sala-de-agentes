@@ -4,18 +4,19 @@ name: Agentes del Éxito · contenido 24/7
 # No guarda llaves de Firebase: se identifica con el token firmado de GitHub (id-token) y el servidor «sala-exito» lee/escribe por él.
 # Secreto de ESTE repo: GROQ_KEY (IA gratis).
 on:
-  schedule: [{cron: '23 * * * *'}]
+  schedule: [{cron: '17,47 * * * *'}]
   workflow_dispatch:
     inputs:
       calendario: {description: 'ID del calendario «🔥Tatuajes🔥» para guardar citas (opcional, solo una vez)', required: false, default: ''}
 permissions:
   contents: read
   id-token: write
+  actions: write
 concurrency: {group: exito, cancel-in-progress: false}
 jobs:
   exito:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,3 +29,13 @@ jobs:
         env:
           GROQ_KEY: ${{ secrets.GROQ_KEY }}
           CALENDARIO: ${{ inputs.calendario }}
+      - name: Siguiente vuelta (respaldo por si el horario de GitHub no arranca)
+        if: github.event_name != 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/${{ github.repository }}/actions/workflows/exito.yml/runs?event=schedule&per_page=1" --jq '.workflow_runs[0].created_at // ""')
+          if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 7200 ]; then echo "El horario de GitHub ya funciona solo"; exit 0; fi
+          echo "El horario de GitHub no ha corrido: la siguiente vuelta la lanzo yo en 40 minutos"
+          sleep 2400
+          gh workflow run exito.yml -R ${{ github.repository }} --ref main
