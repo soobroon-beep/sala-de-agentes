@@ -30,7 +30,7 @@ test('amigos, spam o pláticas ya empezadas no se contestan', async () => {
 test('después de cotizar: da los datos del depósito solo si los pide, y avisa cuando dice que depositó', async () => {
   const W = await load(), c = {id: '5', stage: 'por_cotizar', data: {idea: 'x', zona: 'y', tamano: 'z', refs: true}};
   W.applyEcho(c, {precio: 2500}); assert.equal(c.stage, 'cotizado'); assert.equal(c.price, 2500);
-  let o = W.decideClient(c, {pide_cuenta: false, respuesta: 'lo pienso'}, {text: 'lo voy a pensar', deposit: 'BBVA 1234'}); assert.equal(o.reply, ''); assert.equal(c.stage, 'cotizado');
+  let o = W.decideClient(c, {pide_cuenta: false, respuesta: 'Claro, tómate tu tiempo. Aquí estoy cuando decidas 🙌'}, {text: 'lo voy a pensar', deposit: 'BBVA 1234'}); assert.match(o.reply, /tiempo/); assert.equal(c.stage, 'cotizado');
   o = W.decideClient(c, {pide_cuenta: true}, {text: 'pásame tu cuenta', deposit: 'Banco: BBVA · Titular: Víctor'}); assert.equal(c.stage, 'espera_deposito'); assert.match(o.reply, /BBVA/);
   o = W.decideClient(c, {dice_que_deposito: true, monto_deposito: 500}, {text: 'ya deposité', image: true}); assert.equal(c.stage, 'por_confirmar'); assert.equal(c.deposit, 500); assert.ok(o.notify);
 });
@@ -70,4 +70,12 @@ test('un «no es cliente» se vuelve a revisar: si después pregunta por un tatu
   const W = await load(), c = {id: '9', stage: 'no_cliente'};
   const o = W.decideClient(c, {es_cliente: true, conversacion_nueva: true, respuesta: '¡Qué onda! ¿Qué te gustaría tatuarte?'}, {text: 'hola, quiero info de un tatuaje'});
   assert.equal(c.stage, 'recopilando'); assert.match(o.reply, /tatuarte/);
+});
+
+test('después de cotizar sigue guiando: explica el proceso, no repite precios y se calla si le toca a Payi', async () => {
+  const W = await load(), c = {id: '10', stage: 'cotizado', price: 1500};
+  let o = W.decideClient(c, {responder: true, respuesta: `${W.PROCESS}`}, {text: '¿cómo le hago para apartar?'}); assert.match(o.reply, /anticipo/);
+  o = W.decideClient(c, {responder: true, respuesta: 'Son $1500 como te dijo Payi'}, {text: 'cuánto era?'}); assert.equal(o.reply, '');
+  o = W.decideClient(c, {responder: false, respuesta: 'x'}, {text: 'sí, en el brazo izquierdo'}); assert.equal(o.reply, '');
+  o = W.decideClient(Object.assign(c, {stage: 'agendado'}), {responder: true, respuesta: 'El diseño lo trabaja Payi un día antes de tu cita 🙌'}, {text: 'cuándo veo el diseño?'}); assert.match(o.reply, /un día antes/);
 });

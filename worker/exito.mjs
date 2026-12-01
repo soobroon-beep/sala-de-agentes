@@ -74,9 +74,10 @@ export async function aiJSON(env, system, user, fetchFn = fetch) {
 
 /* ───────── Recepcionista: reglas fijas (el código manda, aunque la IA se equivoque) ───────── */
 export const STAGES = ['nuevo', 'recopilando', 'por_cotizar', 'cotizado', 'espera_deposito', 'por_confirmar', 'agendando', 'agendado', 'manual', 'no_cliente'];
-export const LOCATION_LINE = 'Soy de Orizaba 🙌 la ubicación exacta te la paso al confirmar tu cita.';
+export const LOCATION_LINE = 'Soy de Orizaba 🙌 la ubicación exacta te la mando un día antes de tu cita.';
 export const QUOTE_LINE = 'Perfecto, en un momento te cotizo 🙌';
 export const DEPOSIT_DONE_LINE = '¡Gracias! 🙌 En cuanto confirme tu depósito te escribo para agendar tu fecha.';
+export const PROCESS = `Así funciona: 1) me mandas tu idea, la zona, el tamaño y fotos de referencia; 2) Payi te cotiza; 3) si te late, dejas un anticipo para apartar tu lugar (te paso los datos); 4) Payi confirma tu depósito y agendan la fecha juntos; 5) el diseño se trabaja normalmente un día antes de tu cita; 6) la ubicación exacta se manda un día antes de la cita. El anticipo se descuenta del total.`;
 
 /* Nada de precios, fechas, horarios ni direcciones en lo que escriba la IA */
 export function unsafeReply(t) {
@@ -88,9 +89,16 @@ export function missingInfo(d) { const m = []; if (!d.idea) m.push('idea'); if (
 export function clientSystem(cfg) {
   return `Eres la recepcionista de Instagram de Payi (@v.sobrontt), tatuador de Orizaba, Veracruz, con 10 años de experiencia, especialista en estilo japonés / neo-japonés.
 Hablas en español de México, como alguien de Veracruz: relajado, cercano y serio a la vez (ej. "¡Qué onda!", "va", "con gusto"), mensajes cortos (1 a 3 frases), máximo 1 o 2 emojis.
-Tu ÚNICO trabajo: juntar la información para que Payi cotice: 1) qué se quiere tatuar (idea), 2) en qué zona del cuerpo, 3) de qué tamaño aproximado (cm), 4) fotos de referencia (si no tiene, está bien).
-Pregunta solo lo que falte, de forma natural (puedes pedir dos cosas en el mismo mensaje).
-PROHIBIDO SIEMPRE: dar precios o rangos de precio, fechas, días, horarios, disponibilidad, dirección o ubicación, tiempos de sesión, o prometer cualquier cosa. Si preguntan precio: di que Payi le cotiza en cuanto tenga la info. Si preguntan dónde es: responde exactamente "${LOCATION_LINE}". Si preguntan fechas u horarios: di que se ven al confirmar.
+Tu trabajo: atender al cliente de principio a fin, como lo haría Payi, guiándolo paso a paso. ${PROCESS}
+Según la ETAPA de la plática:
+· recopilando: junta lo que falte (idea, zona del cuerpo, tamaño aproximado en cm, fotos de referencia; si no tiene fotos, está bien). Pregunta solo lo que falte, de forma natural.
+· por_cotizar: Payi está por cotizar. Contesta dudas generales y dile que en un momento Payi le pasa su cotización.
+· cotizado: Payi YA le dio su cotización. Si le late o pregunta cómo seguir, explícale que se aparta con un anticipo y ofrécele los datos para depositar. Si dice que lo va a pensar, contesta amable, sin presionar, y dile que aquí estás cuando decida. Resuelve sus dudas del proceso.
+· espera_deposito: ya tiene los datos para depositar; recuérdale con amabilidad que mande su comprobante por aquí y contesta sus dudas.
+· por_confirmar: dijo que ya depositó; dile que Payi confirma el depósito y le escribe para agendar.
+· agendando / agendado: Payi le da la fecha personalmente; tú contestas dudas (el diseño se trabaja un día antes, la ubicación se manda un día antes, cuidados generales: llegar comido, hidratado y sin alcohol).
+Si el cliente le está contestando algo directamente a Payi (p. ej. una pregunta que Payi le hizo) o Payi ya contestó eso en los últimos mensajes, NO te metas: "responder": false.
+PROHIBIDO SIEMPRE: dar o repetir precios o rangos de precio, fechas, días, horarios, disponibilidad, dirección o ubicación exacta, tiempos de sesión, descuentos, o prometer algo que solo Payi decide. Si preguntan precio antes de cotizar: Payi le cotiza en cuanto tenga la info. Si preguntan dónde es: responde exactamente "${LOCATION_LINE}". Si preguntan fechas u horarios: Payi las ve con él/ella personalmente al confirmar el depósito.
 No digas que eres un bot ni una IA salvo que te lo pregunten directamente; si te lo preguntan, di con naturalidad que eres el asistente de Payi y que él revisa todo personalmente.
 ${cfg && cfg.extra ? 'Indicaciones extra de Payi: ' + clip(cfg.extra, 600) : ''}
 Responde SOLO un objeto JSON con estas llaves:
@@ -99,6 +107,7 @@ Responde SOLO un objeto JSON con estas llaves:
  "idea": "texto o null", "zona": "texto o null", "tamano": "texto o null", "sin_referencias": true/false (dijo que no tiene fotos),
  "pide_cuenta": true/false (pide número de cuenta / datos para depositar / cómo apartar), "dice_que_deposito": true/false,
  "acepta_fecha": true/false (acepta la fecha u hora que le propuso Payi), "monto_deposito": número o null,
+ "responder": true/false (false si no hace falta contestar o si eso lo debe contestar Payi en persona),
  "respuesta": "tu mensaje para el cliente (o vacío si no hay que contestar)"}`;
 }
 
@@ -119,24 +128,22 @@ export function decideClient(conv, x, opts = {}) {
     if (!missingInfo(d).length) { c.stage = 'por_cotizar'; out.reply = QUOTE_LINE; out.notify = ['🖋️ Por cotizar: ' + (c.user ? '@' + c.user : 'cliente nuevo'), `${d.idea} · ${d.zona} · ${d.tamano}${d.refs ? ' · con referencias' : ''}`]; return out; }
     out.reply = safe(x.respuesta) || fallbackAsk(d); return out;
   }
-  if (c.stage === 'por_cotizar') {
-    if (opts.askedLocation) { out.reply = LOCATION_LINE; return out; }
-    if (!c.holdAt || Date.now() - c.holdAt > 6 * 3600e3) { if (/precio|cu[aá]nto|cotiz/i.test(opts.text || '')) { c.holdAt = Date.now(); out.reply = 'En un momento Payi te pasa la cotización 🙌'; } }
-    return out;
-  }
+  const talk = () => { if (x.responder !== false) out.reply = safe(x.respuesta); return out; };
+  if (opts.askedLocation && c.stage !== 'recopilando') { out.reply = LOCATION_LINE; return out; }
+  if (c.stage === 'por_cotizar') return talk();
   if (c.stage === 'cotizado' || c.stage === 'espera_deposito') {
     if (x.dice_que_deposito || (opts.image && c.stage === 'espera_deposito')) {
       if (x.monto_deposito) c.deposit = +x.monto_deposito || c.deposit; c.stage = 'por_confirmar'; out.reply = DEPOSIT_DONE_LINE;
       out.notify = ['💸 Dice que ya depositó: ' + (c.user ? '@' + c.user : 'cliente'), 'Revisa tu cuenta y confírmale el depósito para agendar.']; return out;
     }
-    if (x.pide_cuenta && c.stage === 'cotizado') {
-      if (!opts.deposit) { out.notify = ['🏦 Te pide los datos para depositar: ' + (c.user ? '@' + c.user : 'cliente'), 'Agrega tus datos de depósito en la Sala (Éxito › Ajustes) para que se los mande solo.']; return out; }
-      c.stage = 'espera_deposito'; out.reply = clip(opts.deposit, 700) + '\n\nCuando hagas tu depósito mándame tu comprobante por aquí 🙌'; return out;
+    if (x.pide_cuenta) {
+      if (!opts.deposit) { out.notify = ['🏦 Te pide los datos para depositar: ' + (c.user ? '@' + c.user : 'cliente'), 'Agrega tus datos de depósito en la Sala (Éxito › Ajustes) para que se los mande solo.']; out.reply = 'Va, en un momento te paso los datos para tu anticipo 🙌'; return out; }
+      c.stage = 'espera_deposito'; out.reply = clip(opts.deposit, 700) + '\n\nCuando hagas tu depósito mándame tu comprobante por aquí y Payi te confirma para agendar tu fecha 🙌'; return out;
     }
-    if (opts.askedLocation) out.reply = LOCATION_LINE;
-    return out;
+    return talk();
   }
   if (c.stage === 'agendando' && x.acepta_fecha && c.pendingDate) { c.date = c.pendingDate; c.stage = 'agendado'; out.calendar = true; return out; }
+  if (['por_confirmar', 'agendando', 'agendado'].includes(c.stage)) return talk();
   return out;
 }
 function fallbackAsk(d) {
@@ -207,7 +214,7 @@ async function onClient(env, sa, cfg, ev) {
   await sleep(+env.DEBOUNCE_MS || 7000); // si manda varios mensajes seguidos, se contesta una sola vez al final
   const fresh = await getConv(sa, uid, from); if (!fresh || (fresh.msgs || []).slice(-1)[0].mid !== m.mid) return; c = fresh;
   const app = await appCfg(sa, uid); if (app.dmOn === false || (app.paused || {})[from]) return;
-  if (['manual', 'agendado', 'por_confirmar'].includes(c.stage) && !(c.stage === 'agendado' && c.pendingDate)) return; // ahí ya lleva Payi la plática
+  if (c.stage === 'manual') return; // pláticas que empezaste tú: ahí no se mete
   let x = {};
   try { x = await aiJSON(env, clientSystem(app), `HOY: ${new Date().toLocaleDateString('es-MX', {timeZone: TZ, dateStyle: 'full'})}\nETAPA: ${c.stage}\nDATOS YA JUNTADOS: ${JSON.stringify(c.data || {})}\nPLÁTICA (lo más reciente al final):\n${transcript(c)}`); }
   catch (e) { console.warn('IA', e.message); if (!['nuevo', 'recopilando', 'no_cliente'].includes(c.stage)) return; x = {es_cliente: true, conversacion_nueva: true, respuesta: ''}; }
@@ -226,7 +233,9 @@ async function onEcho(env, sa, cfg, ev) {
   if (!c.user) { const p = await igProfile(cfg, to); c.user = p.username || ''; c.name = p.name || ''; }
   c.msgs.push({f: 'p', t: text, at: ev.timestamp || Date.now(), mid: m.mid}); c.unread = false;
   let x = {}; try { x = await aiJSON(env, ECHO_SYSTEM, `HOY: ${new Date().toLocaleDateString('en-CA', {timeZone: TZ})}\nPLÁTICA PREVIA:\n${transcript(c)}\n\nMENSAJE DE PAYI:\n${text}`); } catch (e) { console.warn('IA eco', e.message); }
-  const out = applyEcho(c, x || {});
+  x = x || {};
+  if (!x.precio) { const m = /^\s*\$?\s?(\d{1,3}(?:[,.]\d{3})+|\d{3,6})\s*(pesos|mxn|varos)?\s*$/i.exec(text) || /\$\s?(\d{1,3}(?:[,.]\d{3})+|\d{3,6})/.exec(text); if (m) x.precio = +m[1].replace(/[,.]/g, ''); } // «1500» o «$1,500» también cuenta como cotización
+  const out = applyEcho(c, x);
   if (out.calendar) { const app = await appCfg(sa, uid); await bookIt(env, sa, uid, Object.assign({calendarId: cfg.calendarId}, app), c); }
   await putConv(sa, uid, c);
 }
