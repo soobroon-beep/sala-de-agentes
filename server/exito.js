@@ -246,7 +246,9 @@ async function main() {
   const projects = app.projects.filter(p => p && p.id && !p.deleted);
   for (const pr of projects) {
     const sp = srv.proj[pr.id] = srv.proj[pr.id] || {used: [], ideas: [], moreDone: 0};
-    const files = (pr.files || []).filter(f => f && f.driveId && !f.deleted), fresh = files.filter(f => !sp.used.includes(f.driveId));
+    // lo que subiste DIRECTO con la app de Google Drive a la carpeta del proyecto (se sube en segundo plano aunque cierres todo)
+    if (pr.folderId) { try { const j = await (await W('/srv/list/' + pr.folderId)).json(); sp.drive = (j.files || []).filter(f => !(pr.files || []).some(x => x.driveId === f.driveId)); } catch (e) { log(`Drive «${pr.name}»: ${clip(e.message, 100)}`); } }
+    const files = (pr.files || []).concat(sp.drive || []).filter(f => f && f.driveId && !f.deleted), fresh = files.filter(f => !sp.used.includes(f.driveId));
     const busy = Object.values(srv.items).some(x => x.projectId === pr.id && ['nuevo', 'editando'].includes(x.status));
     const more = pr.more && pr.more !== sp.moreDone;
     const settle = fresh.length && Date.now() - Math.max(...fresh.map(f => f.at || 0)) > 10 * 6e4; // espera 10 min por si sigues subiendo
