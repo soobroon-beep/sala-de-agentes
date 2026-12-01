@@ -94,8 +94,8 @@ PROHIBIDO SIEMPRE: dar precios o rangos de precio, fechas, días, horarios, disp
 No digas que eres un bot ni una IA salvo que te lo pregunten directamente; si te lo preguntan, di con naturalidad que eres el asistente de Payi y que él revisa todo personalmente.
 ${cfg && cfg.extra ? 'Indicaciones extra de Payi: ' + clip(cfg.extra, 600) : ''}
 Responde SOLO un objeto JSON con estas llaves:
-{"es_cliente": true/false (la persona quiere un tatuaje o pregunta por uno; false si es un amigo, spam, una marca, un saludo personal o algo ajeno),
- "conversacion_nueva": true/false (false si el mensaje claramente continúa una plática previa con Payi, ej. "ok nos vemos el viernes"),
+{"es_cliente": true/false (TRUE para cualquier persona que salude, pida información, precio, citas o hable de tatuajes, aunque no siga la cuenta o sea solo "hola"/"info"; FALSE solo si el mensaje es claramente de otro tema que no tiene nada que ver con tatuajes: spam, publicidad, venta de servicios, cadenas, o plática personal ajena a tatuajes),
+ "conversacion_nueva": true/false (false SOLO si el mensaje claramente continúa un trato ya hecho con Payi, p. ej. "ok nos vemos el viernes", "ya llegué", "te mando el depósito que quedamos"; un saludo o una pregunta nueva es true),
  "idea": "texto o null", "zona": "texto o null", "tamano": "texto o null", "sin_referencias": true/false (dijo que no tiene fotos),
  "pide_cuenta": true/false (pide número de cuenta / datos para depositar / cómo apartar), "dice_que_deposito": true/false,
  "acepta_fecha": true/false (acepta la fecha u hora que le propuso Payi), "monto_deposito": número o null,
@@ -108,8 +108,8 @@ export function decideClient(conv, x, opts = {}) {
   const d = c.data = Object.assign({idea: null, zona: null, tamano: null, refs: false, sinRefs: false}, c.data || {});
   for (const k of ['idea', 'zona', 'tamano']) if (x[k] && String(x[k]).trim() && String(x[k]).toLowerCase() !== 'null') d[k] = clip(x[k], 160);
   if (opts.image) d.refs = true; if (x.sin_referencias) d.sinRefs = true;
-  if (c.bot === false || c.stage === 'manual' || c.stage === 'no_cliente') return out;
-  if (c.stage === 'nuevo') {
+  if (c.bot === false || c.stage === 'manual') return out;
+  if (c.stage === 'nuevo' || c.stage === 'no_cliente') { // «no es cliente» no es para siempre: cada mensaje nuevo se vuelve a revisar
     if (x.es_cliente === false) { c.stage = 'no_cliente'; return out; }
     if (x.conversacion_nueva === false) { c.stage = 'manual'; return out; }
     c.stage = 'recopilando';
@@ -207,10 +207,10 @@ async function onClient(env, sa, cfg, ev) {
   await sleep(+env.DEBOUNCE_MS || 7000); // si manda varios mensajes seguidos, se contesta una sola vez al final
   const fresh = await getConv(sa, uid, from); if (!fresh || (fresh.msgs || []).slice(-1)[0].mid !== m.mid) return; c = fresh;
   const app = await appCfg(sa, uid); if (app.dmOn === false || (app.paused || {})[from]) return;
-  if (['manual', 'no_cliente', 'agendado', 'por_confirmar'].includes(c.stage) && !(c.stage === 'agendado' && c.pendingDate)) return; // ahí ya lleva Payi la plática
+  if (['manual', 'agendado', 'por_confirmar'].includes(c.stage) && !(c.stage === 'agendado' && c.pendingDate)) return; // ahí ya lleva Payi la plática
   let x = {};
   try { x = await aiJSON(env, clientSystem(app), `HOY: ${new Date().toLocaleDateString('es-MX', {timeZone: TZ, dateStyle: 'full'})}\nETAPA: ${c.stage}\nDATOS YA JUNTADOS: ${JSON.stringify(c.data || {})}\nPLÁTICA (lo más reciente al final):\n${transcript(c)}`); }
-  catch (e) { console.warn('IA', e.message); if (c.stage !== 'nuevo' && c.stage !== 'recopilando') return; x = {es_cliente: true, conversacion_nueva: true, respuesta: ''}; }
+  catch (e) { console.warn('IA', e.message); if (!['nuevo', 'recopilando', 'no_cliente'].includes(c.stage)) return; x = {es_cliente: true, conversacion_nueva: true, respuesta: ''}; }
   const out = decideClient(c, x, {image, text, askedLocation: LOC_RX.test(text), deposit: clip(app.deposit || '', 700)});
   if (out.reply) { try { const mid = await igSend(cfg, from, out.reply); c.msgs.push({f: 'b', t: out.reply, at: Date.now(), mid}); (c.botMids = c.botMids || []).push(mid); c.botMids = c.botMids.slice(-20); } catch (e) { c.err = clip(e.message, 200); } }
   if (out.calendar) await bookIt(env, sa, uid, Object.assign({calendarId: cfg.calendarId}, app), c);

@@ -65,3 +65,9 @@ test('el servidor solo acepta tokens de GitHub de la rama main de sala-de-agente
   assert.equal(await verifyGitHub(await mk(Object.assign({}, base, {ref: 'refs/heads/dev'})), {fetchFn, now}), null);
   assert.equal(await verifyGitHub(await mk(Object.assign({}, base, {exp: t - 600})), {fetchFn, now}), null);
 });
+
+test('un «no es cliente» se vuelve a revisar: si después pregunta por un tatuaje, Sofi le contesta', async () => {
+  const W = await load(), c = {id: '9', stage: 'no_cliente'};
+  const o = W.decideClient(c, {es_cliente: true, conversacion_nueva: true, respuesta: '¡Qué onda! ¿Qué te gustaría tatuarte?'}, {text: 'hola, quiero info de un tatuaje'});
+  assert.equal(c.stage, 'recopilando'); assert.match(o.reply, /tatuarte/);
+});
