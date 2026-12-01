@@ -197,71 +197,134 @@ async function trends(srv) {
 
 /* ───────── ciclo ───────── */
 const parse = d => { try { return d && d.s ? JSON.parse(d.s) : null; } catch { return null; } };
+
+/* ───────── Proyectos: cada tatuaje/cliente/tema va en su carpeta y el Director decide qué piezas salen de ese material ───────── */
+const isVid = f => /^video/.test(f.type || ''), isImg = f => /^image/.test(f.type || '');
+const DIRECTOR = `Eres el Director de contenido de Payi (@v.sobrontt, tatuador japonés / neo-japonés de Orizaba). Te dan el material de UN proyecto
+(un tatuaje, un cliente o un tema) y decides qué publicaciones sacar de él para Instagram y TikTok, sin mezclar con otros proyectos.
+Reglas: un REEL necesita al menos 1 video (puede cerrar con una foto del resultado); un CARRUSEL usa 2 a 10 fotos; un POST usa 1 foto.
+Saca lo más valioso sin repetir el mismo ángulo: p. ej. Reel del proceso + carrusel de detalles. Máximo 3 piezas por ronda. Usa cada archivo como mucho en 2 piezas.
+Responde SOLO JSON: {"piezas": [{"tipo": "reel|carrusel|post", "archivos": [números], "idea": "ángulo de la pieza en 1 frase"}]}`;
+function fallbackPieces(files) {
+  const v = files.map((f, i) => [f, i]).filter(([f]) => isVid(f)).map(x => x[1]), im = files.map((f, i) => [f, i]).filter(([f]) => isImg(f)).map(x => x[1]), out = [];
+  if (v.length) out.push({kind: 'reel', files: v.concat(im.slice(-1)), idea: 'El proceso hasta el resultado'});
+  if (im.length >= 2) out.push({kind: 'carrusel', files: im.slice(0, 10), idea: 'Detalles del tatuaje'}); else if (im.length === 1 && !v.length) out.push({kind: 'post', files: im, idea: 'El resultado'});
+  return out;
+}
+async function director(project, files, recentIdeas, angle) {
+  if (!files.length) return [];
+  let out = [];
+  try {
+    const j = await aiJSON(DIRECTOR, `PROYECTO: ${clip(project.name, 80)}\nDE QUÉ SE TRATA: ${clip(project.about || '(sin explicación)', 600)}\n${angle ? 'PIDE MÁS CONTENIDO CON ÁNGULOS NUEVOS. Ideas ya usadas: ' + recentIdeas.join(' | ') + '\n' : ''}ARCHIVOS:\n${files.map((f, i) => `${i + 1}. ${isVid(f) ? 'VIDEO' : 'FOTO'}${f.note ? ' — ' + clip(f.note, 120) : ''}`).join('\n')}`);
+    for (const x of (j.piezas || []).slice(0, 3)) {
+      const kind = /reel/i.test(x.tipo) ? 'reel' : /carr/i.test(x.tipo) ? 'carrusel' : 'post';
+      let idx = [...new Set((x.archivos || []).map(n => (+n) - 1).filter(n => n >= 0 && n < files.length))];
+      if (kind === 'reel' && !idx.some(i => isVid(files[i]))) continue;
+      if (kind !== 'reel') idx = idx.filter(i => isImg(files[i])).slice(0, kind === 'post' ? 1 : 10);
+      if (!idx.length || (kind === 'carrusel' && idx.length < 2)) continue;
+      out.push({kind, files: idx, idea: clip(x.idea, 160)});
+    }
+  } catch (e) { log('Director: ' + e.message); }
+  return out.length ? out : fallbackPieces(files);
+}
+
 async function main() {
   if (process.env.CALENDARIO) { await W('/srv/config', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({calendarId: process.env.CALENDARIO.trim()})}); log('calendario de citas guardado'); }
   const st0 = await (await W('/srv/state')).json();
   if (!st0.uid) { log('Todavía no abres Agentes del Éxito en la Sala con tu cuenta: nada que hacer'); return; }
-  const app = parse(st0.docs.exito) || {items: [], cfg: {}}; app.items = app.items || []; app.cfg = app.cfg || {};
-  const srv = parse(st0.docs.exito_srv) || {items: {}}; srv.items = srv.items || {};
+  const app = parse(st0.docs.exito) || {}; app.items = app.items || []; app.cfg = app.cfg || {}; app.projects = app.projects || []; app.dec = app.dec || {};
+  const srv = parse(st0.docs.exito_srv) || {}; srv.items = srv.items || {}; srv.proj = srv.proj || {};
   const cfg = {igToken: st0.ig.token, igUserId: st0.ig.userId, igUsername: st0.ig.username};
-  if (app.cfg.on === false) { log('Agentes del Éxito en pausa'); return; }
+  const c = app.cfg;
+  log(`Estado: Instagram ${cfg.igToken ? '@' + cfg.igUsername + ' ✓' : 'sin conectar'} · Sofi ${c.dmOn === false ? 'apagada' : 'encendida'} · datos de depósito ${c.deposit ? '✓' : 'faltan'} · carpeta de Drive ${c.folderId ? '✓' : 'aún no'} · ${app.projects.filter(p => !p.deleted).length} proyecto(s)`);
+  if (c.on === false) { log('Agentes del Éxito en pausa'); return; }
   const notes = [], save = async () => { srv.at = Date.now(); if (!DRY) await W('/srv/save', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({s: JSON.stringify(srv)})}); };
-  const live = app.items.filter(i => i && i.id && !i.deleted);
-  const taken = new Set(live.map(i => srv.items[i.id] && srv.items[i.id].when).filter(Boolean));
-  const recent = live.map(i => srv.items[i.id] && srv.items[i.id].plan && srv.items[i.id].plan.hook).filter(Boolean).slice(-12);
-  let rendered = 0;
 
-  for (const item of live) {
-    const st = srv.items[item.id] = srv.items[item.id] || {status: 'nuevo', created: Date.now()};
+  // 1) material suelto de antes (sin proyecto): cada envío es una pieza
+  for (const it of app.items.filter(i => i && i.id && !i.deleted)) if (!srv.items[it.id]) srv.items[it.id] = {status: 'nuevo', created: Date.now(), files: it.files, kind: it.kind || '', about: it.about || '', legacy: true};
+  // 2) proyectos: el Director arma piezas con el material nuevo (o con todo, si pediste «más contenido»)
+  const projects = app.projects.filter(p => p && p.id && !p.deleted);
+  for (const pr of projects) {
+    const sp = srv.proj[pr.id] = srv.proj[pr.id] || {used: [], ideas: [], moreDone: 0};
+    const files = (pr.files || []).filter(f => f && f.driveId && !f.deleted), fresh = files.filter(f => !sp.used.includes(f.driveId));
+    const busy = Object.values(srv.items).some(x => x.projectId === pr.id && ['nuevo', 'editando'].includes(x.status));
+    const more = pr.more && pr.more !== sp.moreDone;
+    const settle = fresh.length && Date.now() - Math.max(...fresh.map(f => f.at || 0)) > 10 * 6e4; // espera 10 min por si sigues subiendo
+    if (busy || !(more || settle)) continue;
+    const base = more ? files : fresh;
+    const pieces = await director(pr, base, sp.ideas.slice(-8), more);
+    log(`Director · «${pr.name}»: ${pieces.map(x => x.kind).join(', ') || 'nada'}`);
+    for (const pc of pieces) {
+      const id = pr.id + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      srv.items[id] = {status: 'nuevo', created: Date.now(), projectId: pr.id, files: pc.files.map(i => base[i]), kind: pc.kind === 'reel' ? 'reel' : 'post', carrusel: pc.kind === 'carrusel', idea: pc.idea};
+      sp.ideas.push(pc.idea);
+    }
+    sp.used = [...new Set(sp.used.concat(base.map(f => f.driveId)))].slice(-500); if (more) sp.moreDone = pr.more; sp.ideas = sp.ideas.slice(-20);
+    await save();
+  }
+
+  // 3) cada pieza: editar → revisar → programar → publicar → medir
+  const decOf = id => { const it = app.items.find(i => i.id === id); return Object.assign({}, it ? {ok: it.ok, redo: it.redo, redoAt: it.redoAt, when: it.when, now: it.now, deleted: it.deleted} : {}, app.dec[id] || {}); };
+  const projOf = id => projects.find(p => p.id === id);
+  const ids = Object.keys(srv.items).filter(id => { const st = srv.items[id], d = decOf(id); if (d.deleted) return false; if (st.projectId && !projOf(st.projectId)) return false; if (st.legacy && !app.items.some(i => i.id === id && !i.deleted)) return false; return true; });
+  const taken = new Set(ids.map(id => srv.items[id].when).filter(Boolean));
+  const recent = ids.map(id => srv.items[id].plan && srv.items[id].plan.hook).filter(Boolean).slice(-12);
+  let rendered = 0;
+  for (const id of ids) {
+    const st = srv.items[id], d = decOf(id), pr = projOf(st.projectId);
+    const piece = {id, files: st.files || [], kind: st.kind, about: [pr ? `Proyecto «${pr.name}»: ${pr.about || ''}` : st.about, st.idea ? 'Ángulo de esta pieza: ' + st.idea : ''].filter(Boolean).join('\n'), redo: d.redo};
     try {
-      if (item.redo && item.redoAt && item.redoAt !== st.redoDone && ['revisar', 'aprobado', 'error'].includes(st.status)) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = item.redoAt; }
+      if (d.redo && d.redoAt && d.redoAt !== st.redoDone && ['revisar', 'aprobado', 'error'].includes(st.status)) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt; }
       if (st.status === 'nuevo' || (st.status === 'error' && (st.tries || 0) < 3 && Date.now() - (st.errAt || 0) > 2 * 3600e3)) {
-        if (rendered >= 2) continue; rendered++; st.status = 'editando'; await save();
-        log(`Kai planea «${clip(item.about || item.id, 40)}»`);
-        const p = await plan(item, {learn: srv.learn, trends: srv.trends && srv.trends.list.join(' · '), recent, prev: st.prev});
-        const dir = fs.mkdtempSync(path.join(TMP, item.id + '-'));
-        const clips = []; for (const [k, f] of item.files.entries()) { const ext = (f.name.match(/\.[a-z0-9]+$/i) || [/^video/.test(f.type) ? '.mp4' : '.jpg'])[0]; clips.push(Object.assign({}, f, {file: await driveGet(f.driveId, path.join(dir, k + ext))})); }
+        if (rendered >= 3) continue; rendered++; st.status = 'editando'; await save();
+        log(`Kai planea «${clip(piece.about, 50)}»`);
+        const p = await plan(piece, {learn: srv.learn, trends: srv.trends && srv.trends.list.join(' · '), recent, prev: st.prev});
+        if (st.carrusel && p.kind !== 'reel') p.kind = 'post';
+        const dir = fs.mkdtempSync(path.join(TMP, id.slice(0, 20) + '-'));
+        const clips = []; for (const [k, f] of piece.files.entries()) { const ext = (String(f.name || '').match(/\.[a-z0-9]+$/i) || [isVid(f) ? '.mp4' : '.jpg'])[0]; clips.push(Object.assign({}, f, {file: await driveGet(f.driveId, path.join(dir, k + ext))})); }
         const media = []; let engine = '';
         if (p.kind === 'reel') {
           const raw = path.join(dir, 'reel-raw.mp4'), out = path.join(dir, 'reel.mp4');
-          try { const {renderWithInkBot} = require('./inkbot-render'); const r = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: item.about, desc: item.about, outFile: raw, log}); engine = 'InkBot · ' + (r.tplName || r.tpl); p.tpl = r.tpl; }
-          catch (e) { log('  InkBot no pudo (' + clip(e.message, 120) + '): editor de respaldo'); fallbackEdit(clips, p.hook, raw, +app.cfg.reelSecs || 30); engine = 'respaldo (ffmpeg)'; }
-          igVideo(raw, out); const th = thumb(out, path.join(dir, 'th.jpg'));
-          media.push({type: 'video', url: await putMedia(item.id + '-v' + Date.now().toString(36) + '.mp4', out, 'video/mp4'), secs: Math.round(durOf(out)), thumb: await putMedia(item.id + '-t' + Date.now().toString(36) + '.jpg', th, 'image/jpeg')});
+          try { const {renderWithInkBot} = require('./inkbot-render'); const r = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw, log}); engine = 'InkBot · ' + (r.tplName || r.tpl); p.tpl = r.tpl; }
+          catch (e) { log('  InkBot no pudo (' + clip(e.message, 120) + '): editor de respaldo'); fallbackEdit(clips, p.hook, raw, +c.reelSecs || 30); engine = 'respaldo (ffmpeg)'; }
+          igVideo(raw, out); const th = thumb(out, path.join(dir, 'th.jpg')), tag = Date.now().toString(36);
+          media.push({type: 'video', url: await putMedia(`${id}-v${tag}.mp4`, out, 'video/mp4'), secs: Math.round(durOf(out)), thumb: await putMedia(`${id}-t${tag}.jpg`, th, 'image/jpeg')});
         } else {
-          for (const [k, c] of clips.entries()) {
-            if (/^image/.test(c.type)) { const o = igPhoto(c.file, path.join(dir, `p${k}.jpg`)); media.push({type: 'image', url: await putMedia(`${item.id}-p${k}-${Date.now().toString(36)}.jpg`, o, 'image/jpeg')}); }
-            else { const o = igVideo(c.file, path.join(dir, `v${k}.mp4`)); media.push({type: 'video', url: await putMedia(`${item.id}-v${k}-${Date.now().toString(36)}.mp4`, o, 'video/mp4')}); }
+          for (const [k, cl] of clips.entries()) {
+            if (isImg(cl)) { const o = igPhoto(cl.file, path.join(dir, `p${k}.jpg`)); media.push({type: 'image', url: await putMedia(`${id}-p${k}-${Date.now().toString(36)}.jpg`, o, 'image/jpeg')}); }
+            else { const o = igVideo(cl.file, path.join(dir, `v${k}.mp4`)); media.push({type: 'video', url: await putMedia(`${id}-v${k}-${Date.now().toString(36)}.mp4`, o, 'video/mp4')}); }
           }
-          engine = 'fotos 4:5';
+          engine = media.length > 1 ? 'carrusel 4:5' : 'foto 4:5';
         }
         Object.assign(st, {plan: p, media, engine, status: 'revisar', readyAt: Date.now(), err: '', tries: 0});
-        if (!st.when || st.when < Date.now()) { st.when = nextSlot(p.kind, taken, app.cfg); taken.add(st.when); }
-        notes.push({title: '🎬 Listo para revisar', body: `${p.kind === 'reel' ? 'Reel' : 'Publicación'}: «${p.hook.replace(/\*/g, '')}». Dale Sí, No o pide cambios.`, tag: 'exito-rev', path: '/revisar'});
+        if (!st.when || st.when < Date.now()) { st.when = nextSlot(p.kind, taken, c); taken.add(st.when); }
+        notes.push({title: '🎬 Listo para revisar' + (pr ? ' · ' + pr.name : ''), body: `${p.kind === 'reel' ? 'Reel' : media.length > 1 ? 'Carrusel' : 'Publicación'}: «${p.hook.replace(/\*/g, '')}». Dale Sí, No o pide cambios.`, tag: 'exito-rev', path: '/revisar'});
         await save();
       }
-      if (st.status === 'revisar' && item.ok === true) { st.status = 'aprobado'; if (!st.when || st.when < Date.now()) { st.when = nextSlot(st.plan.kind, taken, app.cfg); taken.add(st.when); } }
-      if (['revisar', 'aprobado'].includes(st.status) && item.ok === false) st.status = 'descartado';
-      if (item.when && item.when !== st.whenSet) { st.when = item.when; st.whenSet = item.when; } // la fecha que tú le pongas manda
-      if (st.status === 'aprobado' && item.now) st.when = Math.min(st.when || Date.now(), Date.now());
+      if (st.status === 'revisar' && d.ok === true) { st.status = 'aprobado'; if (!st.when || st.when < Date.now()) { st.when = nextSlot(st.plan.kind, taken, c); taken.add(st.when); } }
+      if (['revisar', 'aprobado'].includes(st.status) && d.ok === false) st.status = 'descartado';
+      if (d.when && d.when !== st.whenSet) { st.when = d.when; st.whenSet = d.when; }
+      if (st.status === 'aprobado' && d.now && d.now !== st.nowDone) { st.when = Date.now(); st.nowDone = d.now; }
       if (st.status === 'aprobado' && st.when <= Date.now() + 5 * 6e4) {
         if (!cfg.igToken) { if (!st.warned) { st.warned = 1; notes.push({title: '⚠️ Falta conectar Instagram', body: 'Tienes publicaciones aprobadas. Entra a Éxito › Ajustes y conecta Instagram.'}); } continue; }
         log(`Max publica «${clip(st.plan.hook, 40)}»`);
         st.ig = DRY ? {id: 'dry', at: Date.now()} : await publishIG(cfg, st, app); st.status = 'publicado';
-        notes.push({title: '✅ Publicado en Instagram', body: `«${st.plan.hook.replace(/\*/g, '')}»${st.plan.kind === 'reel' ? ' · el video para TikTok te espera en la Sala' : ''}`, tag: 'exito-pub'});
+        notes.push({title: '✅ Publicado en Instagram', body: `«${st.plan.hook.replace(/\*/g, '')}»${st.plan.kind === 'reel' ? ' · el video para TikTok te espera en la Sala' : ''}`, tag: 'exito-pub', path: '/semana'});
         await save();
       }
       if (st.status === 'publicado' && st.ig && st.ig.id !== 'dry' && Date.now() - st.ig.at < 30 * 864e5 && Date.now() - (st.mAt || 0) > 6 * 3600e3) { st.metrics = await insights(cfg, st); st.mAt = Date.now(); }
     } catch (e) { st.status = 'error'; st.err = clip(e.message, 300); st.errAt = Date.now(); st.tries = (st.tries || 0) + 1; log('  ✗ ' + st.err); if (st.tries === 1) notes.push({title: '⚠️ Algo falló en Agentes del Éxito', body: st.err}); }
   }
-  for (const id of Object.keys(srv.items)) if (!live.some(i => i.id === id)) delete srv.items[id];
+  for (const id of Object.keys(srv.items)) if (!ids.includes(id)) delete srv.items[id];
+  for (const k of Object.keys(srv.proj)) if (!projects.some(p => p.id === k)) delete srv.proj[k];
+  const live = ids.map(id => ({id}));
   if (Date.now() - ((srv.report && srv.report.at) || 0) > 7 * 864e5) { try { await analyst(srv, live); } catch (e) { log('Vera: ' + e.message); } }
   if (Date.now() - ((srv.trends && srv.trends.at) || 0) > 3 * 864e5) { try { await trends(srv); } catch (e) { log('Tito: ' + e.message); } }
   srv.ig = {connected: !!cfg.igToken, username: cfg.igUsername || ''};
   await save();
   if (notes.length && !DRY) await push(notes.map(n => Object.assign({tag: 'exito'}, n)));
-  log(`Listo: ${live.length} piezas · ${rendered} editadas · ${notes.length} aviso(s)`);
+  log(`Listo: ${projects.length} proyecto(s) · ${ids.length} pieza(s) · ${rendered} editada(s) · ${notes.length} aviso(s)`);
 }
 
 if (require.main === module) main().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
-module.exports = {nextSlot, DEF_SLOTS, wrap, mxParts, fallbackEdit, igVideo, igPhoto, thumb};
+module.exports = {nextSlot, DEF_SLOTS, wrap, mxParts, fallbackEdit, igVideo, igPhoto, thumb, fallbackPieces};

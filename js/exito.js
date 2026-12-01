@@ -29,14 +29,22 @@
     por_confirmar: ['💸 Dice que depositó', 'tu'], agendando: ['Agendando fecha', 'tu'], agendado: ['📅 Agendado', 'ok'], manual: ['Lo llevas tú', ''], no_cliente: ['No es cliente', 'mute']};
   const ST = {nuevo: ['En fila', ''], editando: ['Editando…', 'run'], revisar: ['Para revisar', 'tu'], aprobado: ['Programado', 'ok'], publicado: ['Publicado', 'ok'], descartado: ['Descartado', 'mute'], error: ['Con error', 'bad']};
 
-  let hello = 0, D = {items: [], cfg: {}}, SRV = {items: {}}, DM = {}, INFO = null, loaded = 0, timer = null, view = null, sub = '', upl = null, drive = {tok: '', exp: 0};
+  let hello = 0, sub2 = '', D = {items: [], cfg: {}, projects: [], dec: {}}, SRV = {items: {}}, DM = {}, INFO = null, loaded = 0, timer = null, view = null, sub = '', upl = null, drive = {tok: '', exp: 0};
   const srvOf = id => (SRV.items || {})[id] || {status: 'nuevo'};
+  const projs = () => D.projects.filter(p => !p.deleted);
+  const projById = id => D.projects.find(p => p.id === id);
+  const legacy = id => D.items.find(i => i.id === id);
+  const dec = id => Object.assign({}, legacy(id) ? {ok: legacy(id).ok} : {}, D.dec[id] || {});
+  const setDec = (id, o) => { D.dec[id] = Object.assign(D.dec[id] || {}, o); };
+  /* todas las piezas (lo que el equipo sacó de tus proyectos), sin las que quitaste */
+  const pieces = () => Object.keys(SRV.items || {}).filter(id => !dec(id).deleted && (!srvOf(id).projectId || (projById(srvOf(id).projectId) && !projById(srvOf(id).projectId).deleted))).map(id => ({id, s: srvOf(id), d: dec(id), p: projById(srvOf(id).projectId)}));
+  const EMOJIS = ['🐉', '🐟', '🌸', '👹', '🐯', '🌊', '🦊', '⛩️', '🗡️', '🐍', '🦅', '💀', '🌙', '🔥', '🎴', '📸'];
 
   async function load(force) {
     if (!C || !C.user()) return;
     if (!force && Date.now() - loaded < 20e3) return; loaded = Date.now();
     const [a, s, d] = await Promise.all([C.get('exito'), C.get('exito_srv'), C.get('exito_dm')]).catch(() => [null, null, null]);
-    try { if (a && a.s) D = Object.assign({items: [], cfg: {}}, JSON.parse(a.s)); } catch {}
+    try { if (a && a.s) D = Object.assign({items: [], cfg: {}, projects: [], dec: {}}, JSON.parse(a.s)); } catch {} D.projects = D.projects || []; D.dec = D.dec || {};
     try { if (s && s.s) SRV = Object.assign({items: {}}, JSON.parse(s.s)); } catch {}
     DM = d || {};
     if (!hello) { hello = 1; window.firebase.auth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {}); }
@@ -71,82 +79,101 @@
   }
 
   /* ───────── pantallas ───────── */
-  const TABS = [['', 'Equipo'], ['subir', 'Subir'], ['revisar', 'Revisar'], ['semana', 'Semana'], ['clientes', 'Clientes'], ['analista', 'Analista'], ['ajustes', 'Ajustes']];
+  const TABS = [['', 'Equipo'], ['proyectos', 'Proyectos'], ['revisar', 'Revisar'], ['semana', 'Semana'], ['clientes', 'Clientes'], ['analista', 'Analista'], ['ajustes', 'Ajustes']];
   function shell(body) {
-    const nRev = D.items.filter(i => !i.deleted && srvOf(i.id).status === 'revisar' && i.ok == null).length, nCli = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length;
+    const nRev = pieces().filter(x => x.s.status === 'revisar' && x.d.ok == null).length, nCli = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length;
     return `<section class="ex"><div class="room-bar"><a class="ib" href="#/" aria-label="Volver">‹</a><div><h1>Agentes del Éxito</h1><small>Tu equipo de Instagram y TikTok · ${D.cfg.on === false ? 'en pausa' : 'trabajando 24/7'}</small></div></div>
       <nav class="ex-tabs">${TABS.map(([k, n]) => `<a href="#/exito${k ? '/' + k : ''}" class="${sub === k ? 'on' : ''}">${n}${k === 'revisar' && nRev ? ` <i>${nRev}</i>` : ''}${k === 'clientes' && nCli ? ` <i>${nCli}</i>` : ''}</a>`).join('')}</nav>${body}</section>`;
   }
   function needLogin() { return `<p class="empty glass">Inicia sesión con tu cuenta de Google para usar a tus Agentes del Éxito. <a href="#" data-a="login">Iniciar sesión</a></p>`; }
 
+  function checklist() {
+    const c = D.cfg, ig = (INFO && INFO.ig && INFO.ig.connected) || (SRV.ig && SRV.ig.connected), push = 'Notification' in window && Notification.permission === 'granted';
+    const rows = [[ig, 'Instagram conectado', 'ajustes'], [!!c.deposit, 'Datos de depósito para Sofi', 'ajustes'], [push, 'Avisos en este celular', 'ajustes'], [projs().length > 0, 'Tu primer proyecto con material', 'proyectos']];
+    if (rows.every(r => r[0])) return '';
+    return `<div class="ex-card glass ex-check"><b>Para que todo quede listo</b>${rows.map(([ok, t, k]) => `<a href="#/exito/${k}" class="${ok ? 'ok' : ''}">${ok ? '✅' : '⬜'} ${t}</a>`).join('')}</div>`;
+  }
   function vEquipo() {
-    const live = D.items.filter(i => !i.deleted), pub = live.filter(i => srvOf(i.id).status === 'publicado'), next = live.map(i => ({i, s: srvOf(i.id)})).filter(x => x.s.status === 'aprobado').sort((a, b) => a.s.when - b.s.when)[0];
+    const ps = pieces(), pub = ps.filter(x => x.s.status === 'publicado'), next = ps.filter(x => x.s.status === 'aprobado').sort((a, b) => a.s.when - b.s.when)[0];
     const wk = weekCount(), cs = convs(), tu = cs.filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu');
-    const igOk = SRV.ig && SRV.ig.connected;
-    return `<div class="ex-team">${TEAM.map(a => `<div class="ex-ag glass" style="--c:${a.color}">${av(a, 40)}<div><b>${a.name} · ${a.role}</b><small>${a.what}</small></div></div>`).join('')}</div>
+    return `${checklist()}<div class="ex-team">${TEAM.map(a => `<div class="ex-ag glass" style="--c:${a.color}">${av(a, 40)}<div><b>${a.name} · ${a.role}</b><small>${a.what}</small></div></div>`).join('')}</div>
       <div class="ex-grid">
-        <a class="ex-kpi glass" href="#/exito/semana"><small>Esta semana</small><b>${wk.reel}/3 Reels · ${wk.post}/2 posts</b><span>${next ? 'Siguiente: ' + when(next.s.when) : 'Nada programado: sube material'}</span></a>
+        <a class="ex-kpi glass" href="#/exito/semana"><small>Esta semana</small><b>${wk.reel}/3 Reels · ${wk.post}/2 posts</b><span>${next ? 'Siguiente: ' + when(next.s.when) : 'Nada programado'}</span></a>
         <a class="ex-kpi glass ${tu.length ? 'hot' : ''}" href="#/exito/clientes"><small>Clientes</small><b>${tu.length ? tu.length + ' te esperan' : cs.length + ' pláticas'}</b><span>${tu.length ? 'Cotizar o confirmar depósito' : 'Sofi contesta por ti'}</span></a>
         <a class="ex-kpi glass" href="#/exito/analista"><small>Publicado</small><b>${pub.length}</b><span>${SRV.report ? 'Informe de Vera ' + ago(SRV.report.at) : 'Vera audita cada semana'}</span></a>
       </div>
-      ${!igOk ? `<a class="ex-alert glass" href="#/exito/ajustes">⚠️ Falta conectar Instagram para publicar y contestar mensajes → Ajustes</a>` : ''}
-      <a class="btn pri wide" href="#/exito/subir">⬆️ Subir material nuevo</a>
+      <a class="btn pri wide" href="#/exito/proyectos">📁 Mis proyectos · subir material</a>
       <p class="foot">Última vuelta del equipo: ${ago(SRV.at)} · trabaja cada hora, aunque cierres la app.</p>`;
   }
   function weekCount() {
     const now = Date.now(), d = new Date(new Date().toLocaleString('en-US', {timeZone: TZ})), mon = now - ((d.getDay() + 6) % 7) * 864e5 - (d.getHours() * 3600 + d.getMinutes() * 60) * 1e3, end = mon + 7 * 864e5, c = {reel: 0, post: 0};
-    D.items.forEach(i => { const s = srvOf(i.id); if (!i.deleted && ['aprobado', 'publicado'].includes(s.status) && s.when >= mon && s.when < end && s.plan) c[s.plan.kind === 'reel' ? 'reel' : 'post']++; });
+    pieces().forEach(({s}) => { if (['aprobado', 'publicado'].includes(s.status) && s.when >= mon && s.when < end && s.plan) c[s.plan.kind === 'reel' ? 'reel' : 'post']++; });
     return c;
   }
 
-  function vSubir() {
-    const u = upl || {files: [], about: '', kind: 'auto'};
-    return `<div class="ex-card glass"><h3>1 · Tu material</h3><p class="muted">Videos del proceso y fotos del resultado. Van a tu Google Drive (carpeta «Agentes del Éxito»). Súbelos en orden: el primero abre el video y el último es el resultado.</p>
-      <label class="btn wide ex-pick"><input type="file" accept="video/*,image/*" multiple data-a="exPick" hidden>📁 Elegir fotos y videos</label>
-      <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file glass"><div class="ex-th">${f.url ? (/^video/.test(f.file.type) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`) : ''}<span>${i + 1}</span></div>
-        <div class="ex-fi"><small>${esc(f.file.name)} · ${(f.file.size / 1048576).toFixed(1)} MB</small><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué es? (opcional) ej. pegado de plantilla, sombras, resultado…" value="${esc(f.note || '')}">${f.p != null ? `<div class="ex-bar"><i style="width:${Math.round(f.p * 100)}%"></i></div>` : ''}</div>
-        <button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button></div>`).join('')}</div></div>
-      <div class="ex-card glass"><h3>2 · Cuéntale al equipo (opcional)</h3><textarea class="in" rows="3" data-a="exAbout" placeholder="Ej. Koi japonés en antebrazo, 2 sesiones, el cliente vino desde Córdoba. Quiero que se note el color.">${esc(u.about)}</textarea>
-      <div class="ex-seg" data-a="exKind">${[['auto', '✨ Que decida Kai'], ['reel', '🎬 Reel'], ['post', '🖼️ Publicación']].map(([k, n]) => `<button class="${u.kind === k ? 'on' : ''}" data-k="${k}">${n}</button>`).join('')}</div></div>
-      <button class="btn pri wide" data-a="exSend" ${!u.files.length || u.busy ? 'disabled' : ''}>${u.busy ? 'Subiendo…' : '🚀 Enviar al equipo'}</button>
-      <p class="foot">La primera vez Google te pide permiso para que la Sala guarde archivos en tu Drive (solo los que crea la Sala).</p>`;
+  /* ───────── Proyectos ───────── */
+  function vProyectos() {
+    const ps = projs().sort((a, b) => (b.at || 0) - (a.at || 0));
+    return `<div class="ex-card glass"><h3>➕ Nuevo proyecto</h3><p class="muted small">Un proyecto por tatuaje, cliente o tema (ej. «Pescoin», «Manga japonesa»). El material de cada uno nunca se revuelve con otro.</p>
+      <input class="in" data-a="exPName" placeholder="Nombre del proyecto"><textarea class="in" rows="2" data-a="exPAbout" placeholder="¿De qué trata? (opcional) Ej. Koi en antebrazo, 2 sesiones, el cliente es de Córdoba"></textarea>
+      <button class="btn pri wide" data-a="exPNew">Crear proyecto</button></div>
+      ${ps.length ? `<div class="ex-projs">${ps.map(p => { const pc = pieces().filter(x => x.s.projectId === p.id), rev = pc.filter(x => x.s.status === 'revisar' && x.d.ok == null).length, pub = pc.filter(x => x.s.status === 'publicado').length, wk = pc.filter(x => ['nuevo', 'editando'].includes(x.s.status)).length;
+        return `<a class="ex-proj glass" href="#/exito/proyectos/${p.id}"><span class="ex-pe">${p.emoji || '📁'}</span><div><b>${esc(p.name)}</b><small>${(p.files || []).filter(f => !f.deleted).length} archivo(s) · ${pc.length} pieza(s)${rev ? ` · <em>${rev} por revisar</em>` : ''}${wk ? ' · editando…' : ''}${pub ? ` · ${pub} publicada(s)` : ''}</small></div><span>›</span></a>`; }).join('')}</div>` : '<p class="empty glass">Todavía no tienes proyectos. Crea el primero arriba.</p>'}`;
+  }
+  function vProyecto(id) {
+    const p = projById(id); if (!p || p.deleted) return '<p class="empty glass">Ese proyecto ya no existe. <a href="#/exito/proyectos">Ver proyectos</a></p>';
+    const u = upl && upl.pid === id ? upl : {files: [], pid: id}, files = (p.files || []).filter(f => !f.deleted), pc = pieces().filter(x => x.s.projectId === id);
+    const fresh = files.filter(f => Date.now() - (f.at || 0) < 10 * 6e4).length;
+    return `<div class="ex-card glass"><div class="ex-ph"><button class="ex-pe big" data-a="exPEmoji" data-id="${id}" title="Cambiar ícono">${p.emoji || '📁'}</button><div><h3>${esc(p.name)}</h3><small class="muted">${files.length} archivo(s) en tu Drive · ${pc.length} pieza(s)</small></div></div>
+      <textarea class="in" rows="2" data-pa="${id}" placeholder="¿De qué trata este proyecto? (ayuda mucho al equipo)">${esc(p.about || '')}</textarea></div>
+      <div class="ex-card glass"><h3>⬆️ Subir material a «${esc(p.name)}»</h3><p class="muted small">Videos del proceso y fotos del resultado, en orden: el primero abre el video y el último es el resultado. Puedes subir más cuando quieras.</p>
+      <label class="btn wide ex-pick"><input type="file" accept="video/*,image/*" multiple data-a="exPick" data-pid="${id}" hidden>📁 Elegir fotos y videos</label>
+      <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file glass"><div class="ex-th">${/^video/.test(f.file.type) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span>${i + 1}</span></div>
+        <div class="ex-fi"><small>${esc(f.file.name)} · ${(f.file.size / 1048576).toFixed(1)} MB</small><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué es? (opcional) ej. plantilla, sombras, resultado…" value="${esc(f.note || '')}">${f.p != null ? `<div class="ex-bar"><i style="width:${Math.round(f.p * 100)}%"></i></div>` : ''}</div>
+        <button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button></div>`).join('')}</div>
+      ${u.files.length ? `<button class="btn pri wide" data-a="exSend" data-pid="${id}" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Subiendo…' : '🚀 Subir ' + u.files.length + ' archivo(s) al proyecto'}</button>` : ''}</div>
+      ${fresh ? `<p class="ex-alert glass">⏳ El Director espera 10 minutos desde lo último que subiste (por si subes más) y luego decide qué Reels y publicaciones salen de este material.</p>` : ''}
+      <div class="ex-acts"><button class="btn" data-a="exMore" data-id="${id}" ${!files.length ? 'disabled' : ''}>✨ Crear más contenido de este proyecto</button></div>
+      <h3 class="ex-h">Contenido de este proyecto</h3>${pc.length ? pc.sort((a, b) => (b.s.created || 0) - (a.s.created || 0)).map(x => pieceCard(x.id, true)).join('') : '<p class="empty glass">Aún no hay piezas. Sube material y en la siguiente vuelta (máx. 1 hora) el equipo arma Reels y publicaciones.</p>'}
+      ${files.length ? `<details class="ex-cap"><summary>Material subido (${files.length})</summary><ul class="ex-mat">${files.map(f => `<li>${/^video/.test(f.type) ? '🎬' : '🖼️'} ${esc(f.name)}${f.note ? ' — ' + esc(f.note) : ''}</li>`).join('')}</ul></details>` : ''}
+      <button class="btn sm ghost" data-a="exPDel" data-id="${id}">🗑️ Borrar proyecto</button>`;
   }
 
   function mediaHTML(s) {
     const m = s.media || []; if (!m.length) return '';
-    if (m[0].type === 'video') return `<video class="ex-vid" src="${esc(m[0].url)}" poster="${esc(m[0].thumb || '')}" controls playsinline preload="none"></video>`;
+    if (m[0].type === 'video' && m.length === 1) return `<video class="ex-vid" src="${esc(m[0].url)}" poster="${esc(m[0].thumb || '')}" controls playsinline preload="none"></video>`;
     return `<div class="ex-car">${m.map(x => x.type === 'video' ? `<video src="${esc(x.url)}" controls playsinline preload="none"></video>` : `<img src="${esc(x.url)}" alt="" loading="lazy">`).join('')}</div>`;
   }
-  function pieceCard(i, full) {
-    const s = srvOf(i.id), st = ST[s.status] || [s.status, ''], p = s.plan;
-    return `<article class="ex-piece glass" data-id="${i.id}"><header><span class="pill ${st[1]}">${st[0]}</span><small>${p ? (p.kind === 'reel' ? '🎬 Reel' : '🖼️ Publicación') + ' · ' : ''}${s.when && ['revisar', 'aprobado'].includes(s.status) ? '📅 ' + when(s.when) : s.ig ? 'Publicado ' + when(s.ig.at) : 'Subido ' + ago(i.at)}</small></header>
-      ${p ? `<h3>${hk(p.hook)}</h3>` : `<h3 class="muted">${esc(i.about || i.files.length + ' archivo(s)')}</h3>`}
-      ${s.status === 'editando' ? '<p class="muted">Rex está editando…</p>' : s.status === 'nuevo' ? '<p class="muted">En fila: el equipo lo toma en su siguiente vuelta (cada hora).</p>' : ''}
+  function pieceCard(id, full) {
+    const s = srvOf(id), d = dec(id), st = ST[s.status] || [s.status, ''], p = s.plan, pr = projById(s.projectId), kindTxt = p ? (p.kind === 'reel' ? '🎬 Reel' : (s.media || []).length > 1 ? '🖼️ Carrusel' : '🖼️ Publicación') : s.kind === 'reel' ? '🎬 Reel' : '🖼️ Publicación';
+    return `<article class="ex-piece glass" data-id="${id}"><header><span class="pill ${st[1]}">${st[0]}</span><small>${kindTxt}${pr && sub !== 'proyectos' ? ' · ' + (pr.emoji || '📁') + ' ' + esc(pr.name) : ''} · ${s.when && ['revisar', 'aprobado'].includes(s.status) ? '📅 ' + when(s.when) : s.ig ? 'Publicado ' + when(s.ig.at) : ago(s.created)}</small></header>
+      ${p ? `<h3>${hk(p.hook)}</h3>` : `<h3 class="muted">${esc(s.idea || s.about || 'Pieza nueva')}</h3>`}
+      ${s.status === 'editando' ? '<p class="muted">Rex está editando…</p>' : s.status === 'nuevo' ? '<p class="muted">En fila: el equipo la toma en su siguiente vuelta (cada hora).</p>' : ''}
       ${s.err && s.status === 'error' ? `<p class="bad">⚠ ${esc(s.err)}</p>` : ''}
       ${full ? mediaHTML(s) : ''}
-      ${p && full ? `<details class="ex-cap"><summary>Caption y hashtags</summary><pre>${esc(p.caption)}\n\n${esc(p.hashtags.join(' '))}</pre><button class="btn sm" data-a="exCopy" data-id="${i.id}">Copiar</button></details>
+      ${p && full ? `<details class="ex-cap"><summary>Caption y hashtags</summary><pre>${esc(p.caption)}\n\n${esc(p.hashtags.join(' '))}</pre><button class="btn sm" data-a="exCopy" data-id="${id}">Copiar</button></details>
         <p class="muted small">${p.why ? '💡 ' + esc(p.why) + ' · ' : ''}${p.audio ? '🎵 ' + esc(p.audio) : ''}${s.engine ? ' · ✂️ ' + esc(s.engine) : ''}</p>` : ''}
-      ${full && s.status === 'revisar' && i.ok == null ? `<div class="ex-acts"><button class="btn pri" data-a="exOk" data-id="${i.id}">✅ Sí, programar</button><button class="btn" data-a="exNo" data-id="${i.id}">❌ No</button></div>
-        <div class="ex-edit"><textarea class="in" rows="2" placeholder="Pídele cambios a Rex y Kai: «gancho más corto», «empieza con el resultado», «más dinámico», «otro caption»…" data-r="${i.id}"></textarea>
-        <div class="ex-chips">${['Gancho más fuerte', 'Empieza con el resultado', 'Más dinámico', 'Más corto', 'Otro caption', 'Habla de Orizaba'].map(c => `<button class="chip" data-a="exChip" data-id="${i.id}" data-t="${c}">${c}</button>`).join('')}</div>
-        <button class="btn wide" data-a="exRedo" data-id="${i.id}">✏️ Rehacer con estos cambios</button></div>` : ''}
-      ${full && s.status === 'aprobado' ? `<div class="ex-acts"><button class="btn sm" data-a="exNow" data-id="${i.id}">🚀 Publicar en la próxima vuelta</button><label class="btn sm">📅 Cambiar día<input type="datetime-local" data-a="exWhen" data-id="${i.id}" hidden></label><button class="btn sm ghost" data-a="exNo" data-id="${i.id}">Cancelar</button></div>` : ''}
-      ${full && s.media && s.media[0] && s.media[0].type === 'video' && ['aprobado', 'publicado'].includes(s.status) ? `<button class="btn wide ex-tt" data-a="exTikTok" data-id="${i.id}">🎵 Abrir en TikTok (queda en borrador, solo le das publicar)</button>` : ''}
+      ${full && s.status === 'revisar' && d.ok == null ? `<div class="ex-acts"><button class="btn pri" data-a="exOk" data-id="${id}">✅ Sí, programar</button><button class="btn" data-a="exNo" data-id="${id}">❌ No</button></div>
+        <div class="ex-edit"><textarea class="in" rows="2" placeholder="Pídele cambios a Rex y Kai: «gancho más corto», «empieza con el resultado», «más dinámico», «otro caption»…" data-r="${id}"></textarea>
+        <div class="ex-chips">${['Gancho más fuerte', 'Empieza con el resultado', 'Más dinámico', 'Más corto', 'Otro caption', 'Habla de Orizaba'].map(c => `<button class="chip" data-a="exChip" data-id="${id}" data-t="${c}">${c}</button>`).join('')}</div>
+        <button class="btn wide" data-a="exRedo" data-id="${id}">✏️ Rehacer con estos cambios</button></div>` : ''}
+      ${full && s.status === 'aprobado' ? `<div class="ex-acts"><button class="btn sm" data-a="exNow" data-id="${id}">🚀 Publicar en la próxima vuelta</button><label class="btn sm">📅 Cambiar día<input type="datetime-local" data-a="exWhen" data-id="${id}" hidden></label><button class="btn sm ghost" data-a="exNo" data-id="${id}">Cancelar</button></div>` : ''}
+      ${full && s.media && s.media[0] && s.media[0].type === 'video' && (s.media || []).length === 1 && ['revisar', 'aprobado', 'publicado'].includes(s.status) ? `<button class="btn wide ex-tt" data-a="exTikTok" data-id="${id}">🎵 Abrir en TikTok (queda en borrador, solo le das publicar)</button>` : ''}
       ${s.ig && s.ig.permalink ? `<a class="btn sm ghost" href="${esc(s.ig.permalink)}" target="_blank" rel="noopener">Ver en Instagram ↗</a>` : ''}
       ${full && s.metrics ? `<div class="ex-met">${metRow(s.metrics)}</div>` : ''}
-      ${full && ['nuevo', 'error', 'descartado', 'publicado'].includes(s.status) ? `<button class="btn sm ghost" data-a="exDel" data-id="${i.id}">Quitar de la lista</button>` : ''}</article>`;
+      ${full && ['nuevo', 'error', 'descartado', 'publicado'].includes(s.status) ? `<button class="btn sm ghost" data-a="exDel" data-id="${id}">Quitar de la lista</button>` : ''}</article>`;
   }
   const metRow = m => [['views', '▶️'], ['reach', '👥'], ['likes', '❤️'], ['comments', '💬'], ['shares', '↗️'], ['saved', '🔖']].filter(([k]) => m[k] != null).map(([k, e]) => `<span>${e} ${Number(m[k]).toLocaleString('es-MX')}</span>`).join('');
   function vRevisar() {
-    const live = D.items.filter(i => !i.deleted), rev = live.filter(i => srvOf(i.id).status === 'revisar' && i.ok == null), work = live.filter(i => ['nuevo', 'editando', 'error'].includes(srvOf(i.id).status));
-    return `${rev.length ? rev.map(i => pieceCard(i, true)).join('') : '<p class="empty glass">Nada para revisar ahorita. Cuando Rex termine algo, te llega aviso.</p>'}
-      ${work.length ? `<h3 class="ex-h">En proceso</h3>${work.map(i => pieceCard(i, true)).join('')}` : ''}`;
+    const ps = pieces(), rev = ps.filter(x => x.s.status === 'revisar' && x.d.ok == null), work = ps.filter(x => ['nuevo', 'editando', 'error'].includes(x.s.status));
+    return `${rev.length ? rev.map(x => pieceCard(x.id, true)).join('') : '<p class="empty glass">Nada para revisar ahorita. Cuando Rex termine algo, te llega aviso.</p>'}
+      ${work.length ? `<h3 class="ex-h">En proceso</h3>${work.map(x => pieceCard(x.id, true)).join('')}` : ''}`;
   }
   function vSemana() {
-    const live = D.items.filter(i => !i.deleted), prog = live.filter(i => srvOf(i.id).status === 'aprobado').sort((a, b) => srvOf(a.id).when - srvOf(b.id).when), pub = live.filter(i => srvOf(i.id).status === 'publicado').sort((a, b) => srvOf(b.id).ig.at - srvOf(a.id).ig.at), wk = weekCount();
-    return `<div class="ex-card glass"><b>Meta de la semana: 3 Reels + 2 publicaciones</b><div class="ex-goal"><span class="${wk.reel >= 3 ? 'ok' : ''}">🎬 ${wk.reel}/3</span><span class="${wk.post >= 2 ? 'ok' : ''}">🖼️ ${wk.post}/2</span></div><p class="muted small">Días: lunes, miércoles y sábado Reel · martes y viernes publicación · ${esc(D.cfg.hour || '19:00')} h. Lo cambias en Ajustes.</p></div>
-      <h3 class="ex-h">Programado</h3>${prog.length ? prog.map(i => pieceCard(i, true)).join('') : '<p class="empty glass">Nada programado. Sube material o aprueba lo que está en Revisar.</p>'}
-      <h3 class="ex-h">Publicado</h3>${pub.slice(0, 20).map(i => pieceCard(i, true)).join('') || '<p class="empty glass">Todavía nada.</p>'}`;
+    const ps = pieces(), prog = ps.filter(x => x.s.status === 'aprobado').sort((a, b) => a.s.when - b.s.when), pub = ps.filter(x => x.s.status === 'publicado').sort((a, b) => b.s.ig.at - a.s.ig.at), wk = weekCount();
+    return `<div class="ex-card glass"><b>Meta de la semana: 3 Reels + 2 publicaciones</b><div class="ex-goal"><span class="${wk.reel >= 3 ? 'ok' : ''}">🎬 ${wk.reel}/3</span><span class="${wk.post >= 2 ? 'ok' : ''}">🖼️ ${wk.post}/2</span></div><p class="muted small">Lunes, miércoles y sábado Reel · martes y viernes publicación · ${esc(D.cfg.hour || '19:00')} h.</p></div>
+      <h3 class="ex-h">Programado</h3>${prog.length ? prog.map(x => pieceCard(x.id, true)).join('') : '<p class="empty glass">Nada programado. Sube material a un proyecto o aprueba lo que está en Revisar.</p>'}
+      <h3 class="ex-h">Publicado</h3>${pub.slice(0, 20).map(x => pieceCard(x.id, true)).join('') || '<p class="empty glass">Todavía nada.</p>'}`;
   }
   function vClientes() {
     const cs = convs(), tu = cs.filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu'), rest = cs.filter(c => !tu.includes(c));
@@ -163,7 +190,7 @@
       <p class="foot">Sofi solo junta idea, zona, tamaño y referencias y dice «en un momento te cotizo». Nunca da precios, fechas, horarios ni ubicación. Cuando tú das la fecha y el cliente acepta, la cita se guarda sola en tu calendario.</p>`;
   }
   function vAnalista() {
-    const r = SRV.report, t = SRV.trends, pub = D.items.filter(i => !i.deleted && srvOf(i.id).metrics).map(i => ({i, s: srvOf(i.id)})).sort((a, b) => (b.s.metrics.views || b.s.metrics.reach || 0) - (a.s.metrics.views || a.s.metrics.reach || 0));
+    const r = SRV.report, t = SRV.trends, pub = pieces().filter(x => x.s.metrics).sort((a, b) => (b.s.metrics.views || b.s.metrics.reach || 0) - (a.s.metrics.views || a.s.metrics.reach || 0));
     return `<div class="ex-card glass"><div class="ex-who">${av(TEAM[5], 36)}<b>Informe de Vera</b><small>${r ? ago(r.at) : 'cada semana'}</small></div>
       ${r ? `<p>${esc(r.resumen)}</p>${r.funciono && r.funciono.length ? `<h4>✅ Funcionó</h4><ul>${r.funciono.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${r.no_funciono && r.no_funciono.length ? `<h4>❌ No funcionó</h4><ul>${r.no_funciono.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${r.siguiente && r.siguiente.length ? `<h4>💡 Para la próxima semana</h4><ul>${r.siguiente.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : '<p class="muted">Vera necesita al menos 2 publicaciones con resultados para su primer informe.</p>'}
       ${SRV.learn ? `<p class="muted small">🧠 Lo que el equipo ya aprendió: ${esc(SRV.learn)}</p>` : ''}</div>
@@ -196,30 +223,36 @@
   function paint() {
     if (!view) return;
     if (!C || !C.user()) { view.innerHTML = shell(needLogin()); return; }
-    const body = {'': vEquipo, subir: vSubir, revisar: vRevisar, semana: vSemana, clientes: vClientes, analista: vAnalista, ajustes: vAjustes}[sub] || vEquipo;
-    const keep = sub === 'subir' && $('.ex textarea[data-a="exAbout"]') === document.activeElement;
-    view.innerHTML = shell(body()); const on = $('.ex-tabs a.on'); if (on) on.scrollIntoView({inline: 'center', block: 'nearest'}); if (keep) { const t = $('.ex textarea[data-a="exAbout"]'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+    const body = sub === 'proyectos' && sub2 ? () => vProyecto(sub2) : {'': vEquipo, subir: vProyectos, proyectos: vProyectos, revisar: vRevisar, semana: vSemana, clientes: vClientes, analista: vAnalista, ajustes: vAjustes}[sub] || vEquipo;
+    const keep = false;
+    view.innerHTML = shell(body()); const on = $('.ex-tabs a.on'); if (on) on.scrollIntoView({inline: 'center', block: 'nearest'}); 
   }
   async function render(el, parts) {
-    view = el; sub = ((parts || [])[0] || '').split('?')[0]; paint();
-    clearInterval(timer); timer = setInterval(() => { if (!location.hash.startsWith('#/exito')) return clearInterval(timer); if (sub === 'subir' && upl && upl.files.length) return; load(true).then(paint); }, 60e3);
+    view = el; sub = ((parts || [])[0] || '').split('?')[0]; sub2 = ((parts || [])[1] || '').split('?')[0]; paint();
+    clearInterval(timer); timer = setInterval(() => { if (!location.hash.startsWith('#/exito')) return clearInterval(timer); if (upl && upl.files.length) return; if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.closest('.ex')) return; load(true).then(paint); }, 60e3);
     if (C) { await C.init(); await load(); paint(); }
   }
 
   /* ───────── acciones ───────── */
-  const item = id => D.items.find(i => i.id === id);
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-a^="ex"]'); if (!b || !b.closest('.ex')) return; const a = b.dataset.a, id = b.dataset.id;
     try {
       if (a === 'exRm') { upl.files.splice(+b.dataset.i, 1); paint(); }
-      else if (b.closest('[data-a="exKind"]') && e.target.dataset.k) { upl = upl || {files: [], about: '', kind: 'auto'}; upl.kind = e.target.dataset.k; paint(); }
-      else if (a === 'exSend') await send();
-      else if (a === 'exOk') { item(id).ok = true; await save(); toast('✅ Programado. Max lo publica a su hora.'); paint(); }
-      else if (a === 'exNo') { if (!confirm('¿Descartar esta pieza?')) return; item(id).ok = false; await save(); paint(); }
+      else if (a === 'exSend') await send(b.dataset.pid);
+      else if (a === 'exPNew') {
+        const n = ($('[data-a="exPName"]').value || '').trim(); if (!n) return toast('Ponle nombre al proyecto');
+        const pid = 'p' + uid(); D.projects.push({id: pid, name: n.slice(0, 60), about: ($('[data-a="exPAbout"]').value || '').trim().slice(0, 800), emoji: EMOJIS[D.projects.length % EMOJIS.length], files: [], at: Date.now()});
+        await save(); location.hash = '#/exito/proyectos/' + pid;
+      }
+      else if (a === 'exPEmoji') { const p = projById(id), k = EMOJIS.indexOf(p.emoji); p.emoji = EMOJIS[(k + 1) % EMOJIS.length]; await save(); paint(); }
+      else if (a === 'exMore') { projById(id).more = Date.now(); await save(); toast('✨ Listo: en la siguiente vuelta (máx. 1 hora) el equipo saca más contenido con ángulos nuevos.'); }
+      else if (a === 'exPDel') { if (!confirm('¿Borrar este proyecto y su contenido de la Sala? (Tus archivos se quedan en tu Drive.)')) return; projById(id).deleted = Date.now(); await save(); location.hash = '#/exito/proyectos'; }
+      else if (a === 'exOk') { setDec(id, {ok: true}); await save(); toast('✅ Programado. Max lo publica a su hora.'); paint(); }
+      else if (a === 'exNo') { if (!confirm('¿Descartar esta pieza?')) return; setDec(id, {ok: false}); await save(); paint(); }
       else if (a === 'exChip') { const t = $(`textarea[data-r="${id}"]`); t.value = (t.value ? t.value + '. ' : '') + b.dataset.t; }
-      else if (a === 'exRedo') { const t = $(`textarea[data-r="${id}"]`).value.trim(); if (!t) return toast('Escribe qué le cambio'); Object.assign(item(id), {redo: t, redoAt: Date.now(), ok: null}); await save(); toast('✏️ Listo: lo rehacen en la siguiente vuelta (máx. 1 hora).'); paint(); }
-      else if (a === 'exNow') { item(id).now = Date.now(); await save(); toast('🚀 Se publica en la próxima vuelta (máx. 1 hora).'); }
-      else if (a === 'exDel') { item(id).deleted = Date.now(); await save(); paint(); }
+      else if (a === 'exRedo') { const t = $(`textarea[data-r="${id}"]`).value.trim(); if (!t) return toast('Escribe qué le cambio'); setDec(id, {redo: t, redoAt: Date.now(), ok: null}); await save(); toast('✏️ Listo: lo rehacen en la siguiente vuelta (máx. 1 hora).'); paint(); }
+      else if (a === 'exNow') { setDec(id, {now: Date.now()}); await save(); toast('🚀 Se publica en la próxima vuelta (máx. 1 hora).'); }
+      else if (a === 'exDel') { setDec(id, {deleted: Date.now()}); await save(); paint(); }
       else if (a === 'exCopy') { const p = srvOf(id).plan; await navigator.clipboard.writeText(p.caption + '\n.\n' + p.hashtags.join(' ')); toast('Caption copiado'); }
       else if (a === 'exCopyTxt') { await navigator.clipboard.writeText(b.dataset.t); toast('Copiado'); }
       else if (a === 'exTikTok') await tiktok(id);
@@ -230,22 +263,32 @@
   });
   document.addEventListener('change', async e => {
     const t = e.target; if (!t.closest || !t.closest('.ex')) return;
-    if (t.dataset.a === 'exPick') { upl = upl || {files: [], about: '', kind: 'auto'}; [...t.files].forEach(f => upl.files.push({file: f, note: '', url: URL.createObjectURL(f)})); paint(); }
-    else if (t.dataset.a === 'exWhen' && t.value) { item(t.dataset.id).when = Date.parse(t.value + ':00-06:00'); await save(); toast('📅 Fecha cambiada'); }
+    if (t.dataset.a === 'exPick') { if (!upl || upl.pid !== t.dataset.pid) upl = {files: [], pid: t.dataset.pid}; [...t.files].forEach(f => upl.files.push({file: f, note: '', url: URL.createObjectURL(f)})); t.value = ''; paint(); }
+    else if (t.dataset.a === 'exWhen' && t.value) { setDec(t.dataset.id, {when: Date.parse(t.value + ':00-06:00')}); await save(); toast('📅 Fecha cambiada'); }
+    else if (t.dataset.pa) { projById(t.dataset.pa).about = t.value.trim().slice(0, 800); await save(); toast('Guardado'); }
     else if (t.dataset.c) { const k = t.dataset.c; D.cfg[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? +t.value : t.value.trim(); await save().then(() => toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
   });
-  document.addEventListener('input', e => { const t = e.target; if (!t.closest || !t.closest('.ex') || !upl) return; if (t.dataset.a === 'exNote') upl.files[+t.dataset.i].note = t.value; if (t.dataset.a === 'exAbout') upl.about = t.value; });
+  document.addEventListener('input', e => { const t = e.target; if (!t.closest || !t.closest('.ex') || !upl) return; if (t.dataset.a === 'exNote') upl.files[+t.dataset.i].note = t.value; });
 
-  async function send() {
-    if (!upl || !upl.files.length || upl.busy) return; upl.busy = true; paint();
+  /* carpeta del proyecto dentro de «Agentes del Éxito (Sala)» (hereda el permiso del servidor) */
+  async function projFolder(p) {
+    if (p.folderId) { try { const f = await gd(`https://www.googleapis.com/drive/v3/files/${p.folderId}?fields=id,trashed`); if (!f.trashed) return f.id; } catch {} }
+    const root = await folder(); await shareFolder(root);
+    const f = await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: (p.emoji || '') + ' ' + p.name, mimeType: 'application/vnd.google-apps.folder', parents: [root]})});
+    p.folderId = f.id; await save(); return f.id;
+  }
+  async function send(pid) {
+    const p = projById(pid); if (!p || !upl || upl.pid !== pid || !upl.files.length || upl.busy) return; upl.busy = true; paint();
     try {
-      const fid = await folder(); await shareFolder(fid);
-      const files = [];
-      for (const f of upl.files) { f.p = 0; paint(); const driveId = await putFile(f.file, fid, p => { f.p = p; const bar = $$('.ex-bar i')[upl.files.indexOf(f)]; if (bar) bar.style.width = Math.round(p * 100) + '%'; }); f.p = 1; files.push({driveId, name: f.file.name, type: f.file.type || (/\.(mp4|mov|m4v|webm)$/i.test(f.file.name) ? 'video/mp4' : 'image/jpeg'), size: f.file.size, note: f.note || ''}); }
-      D.items.push({id: uid(), at: Date.now(), about: upl.about.trim(), kind: upl.kind === 'auto' ? '' : upl.kind, files, ok: null});
-      D.items = D.items.filter(i => !i.deleted || Date.now() - i.deleted < 30 * 864e5).slice(-150);
-      await save(); upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; toast('🚀 Enviado. Te aviso cuando esté listo para revisar.'); location.hash = '#/exito/revisar';
-    } catch (err) { upl.busy = false; paint(); toast('⚠ ' + (err.message || err)); }
+      const fid = await projFolder(p); p.files = p.files || [];
+      for (const f of upl.files.slice()) {
+        f.p = 0; paint();
+        const driveId = await putFile(f.file, fid, x => { f.p = x; const bar = $$('.ex-bar i')[upl.files.indexOf(f)]; if (bar) bar.style.width = Math.round(x * 100) + '%'; });
+        p.files.push({driveId, name: f.file.name, type: f.file.type || (/\.(mp4|mov|m4v|webm)$/i.test(f.file.name) ? 'video/mp4' : 'image/jpeg'), size: f.file.size, note: f.note || '', at: Date.now()});
+        await save(); // se guarda uno por uno: si se corta la señal no pierdes lo ya subido
+      }
+      upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; toast('🚀 Subido a «' + p.name + '». El equipo arma el contenido en la siguiente vuelta.'); paint();
+    } catch (err) { upl.busy = false; upl.files = upl.files.filter(f => f.p !== 1); paint(); toast('⚠ ' + (err.message || err)); }
   }
   async function pushOn() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('Este navegador no permite avisos. Instala la Sala en tu pantalla de inicio desde Chrome.');
