@@ -6,7 +6,12 @@
    Tus fotos y videos van a TU Google Drive (carpeta «Agentes del Éxito», compartida solo con el servidor de la Sala). */
 (function () {
   'use strict';
-  const C = window.SalaCloud, W = 'https://sala-exito.soobroon.workers.dev', TZ = 'America/Mexico_City';
+  /* Funciona en la Sala y también DENTRO DE INKBOT («Taller de Éxito»): InkBot define window.SalaExitoEnv con su propia
+     conexión a tu cuenta (cloud), cómo sacar el token (auth), la dirección de los íconos (base) y su propio estilo. */
+  const ENV = window.SalaExitoEnv || {};
+  const C = ENV.cloud || window.SalaCloud, W = 'https://sala-exito.soobroon.workers.dev', TZ = 'America/Mexico_City', BASE = ENV.base || '';
+  const fbAuth = () => (ENV.auth ? ENV.auth() : window.firebase.auth());
+  const fbNS = () => ENV.firebase || window.firebase;
   const $ = (s, el) => (el || document).querySelector(s), $$ = (s, el) => [...(el || document).querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -24,7 +29,7 @@
     {id: 'vera', name: 'Vera', role: 'Analista', icon: 'planeta', color: '#fb923c', what: 'Audita qué funcionó, qué no y por qué'},
     {id: 'tito', name: 'Tito', role: 'Tendencias', icon: 'cometa', color: '#20bf9f', what: 'Novedades del tatuaje japonés'}
   ];
-  const av = (a, n) => `<span class="av" style="--c:${a.color};width:${n}px;height:${n}px"><img src="icons/bots/${a.icon}.png" alt=""></span>`;
+  const av = (a, n) => `<span class="av" style="--c:${a.color};width:${n}px;height:${n}px"><img src="${BASE}icons/bots/${a.icon}.png" alt=""></span>`;
   const STAGE = {nuevo: ['Nuevo', ''], recopilando: ['Sofi le pregunta', 'run'], por_cotizar: ['🖋️ Te toca cotizar', 'tu'], cotizado: ['Cotizado', ''], espera_deposito: ['Esperando depósito', 'run'],
     por_confirmar: ['💸 Dice que depositó', 'tu'], agendando: ['Agendando fecha', 'tu'], agendado: ['📅 Agendado', 'ok'], manual: ['Lo llevas tú', ''], no_cliente: ['No es cliente', 'mute']};
   const ST = {nuevo: ['En fila', ''], editando: ['Editando…', 'run'], revisar: ['Para revisar', 'tu'], aprobado: ['Programado', 'ok'], publicado: ['Publicado', 'ok'], descartado: ['Descartado', 'mute'], error: ['Con error', 'bad']};
@@ -47,7 +52,7 @@
     try { if (a && a.s) D = Object.assign({items: [], cfg: {}, projects: [], dec: {}}, JSON.parse(a.s)); } catch {} D.projects = D.projects || []; D.dec = D.dec || {};
     try { if (s && s.s) SRV = Object.assign({items: {}}, JSON.parse(s.s)); } catch {}
     DM = d || {};
-    if (!hello) { hello = 1; window.firebase.auth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {}); }
+    if (!hello) { hello = 1; fbAuth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {}); }
     if (!INFO) fetch(W + '/info').then(r => r.json()).then(j => { INFO = j; if (view && sub === 'ajustes') paint(); }).catch(() => { INFO = {ok: false}; });
   }
   async function save() { D.at = Date.now(); await C.set('exito', {s: JSON.stringify(D), at: Date.now()}); }
@@ -56,8 +61,8 @@
   /* ───────── Google Drive (tu cuenta, permiso solo para lo que crea la Sala) ───────── */
   async function driveToken() {
     if (drive.tok && drive.exp > Date.now() + 6e4) return drive.tok;
-    const fb = window.firebase, p = new fb.auth.GoogleAuthProvider(); p.addScope('https://www.googleapis.com/auth/drive.file'); p.setCustomParameters({login_hint: (C.user() || {}).email || ''});
-    const r = await fb.auth().currentUser.reauthenticateWithPopup(p);
+    const fb = fbNS(), p = new fb.auth.GoogleAuthProvider(); p.addScope('https://www.googleapis.com/auth/drive.file'); p.setCustomParameters({login_hint: (C.user() || {}).email || ''});
+    const r = await fbAuth().currentUser.reauthenticateWithPopup(p);
     const t = r && r.credential && r.credential.accessToken; if (!t) throw new Error('Google no dio permiso para Drive');
     drive = {tok: t, exp: Date.now() + 55 * 6e4}; return t;
   }
@@ -82,14 +87,14 @@
   const TABS = [['', 'Equipo'], ['proyectos', 'Proyectos'], ['revisar', 'Revisar'], ['semana', 'Semana'], ['clientes', 'Clientes'], ['analista', 'Analista'], ['ajustes', 'Ajustes']];
   function shell(body) {
     const nRev = pieces().filter(x => x.s.status === 'revisar' && x.d.ok == null).length, nCli = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length;
-    return `<section class="ex"><div class="room-bar"><a class="ib" href="#/" aria-label="Volver">‹</a><div><h1>Agentes del Éxito</h1><small>Tu equipo de Instagram y TikTok · ${D.cfg.on === false ? 'en pausa' : 'trabajando 24/7'}</small></div></div>
+    return `<section class="ex"><div class="room-bar"><a class="ib" href="${ENV.home || '#/'}" aria-label="Volver">‹</a><div><h1>${ENV.title || 'Agentes del Éxito'}</h1><small>Tu equipo de Instagram y TikTok · ${D.cfg.on === false ? 'en pausa' : 'trabajando 24/7'}</small></div></div>
       <nav class="ex-tabs">${TABS.map(([k, n]) => `<a href="#/exito${k ? '/' + k : ''}" class="${sub === k ? 'on' : ''}">${n}${k === 'revisar' && nRev ? ` <i>${nRev}</i>` : ''}${k === 'clientes' && nCli ? ` <i>${nCli}</i>` : ''}</a>`).join('')}</nav>${body}</section>`;
   }
-  function needLogin() { return `<p class="empty glass">Inicia sesión con tu cuenta de Google para usar a tus Agentes del Éxito. <a href="#" data-a="login">Iniciar sesión</a></p>`; }
+  function needLogin() { return `<p class="empty glass">Inicia sesión con tu cuenta de Google para usar a tus Agentes del Éxito. <a href="#" data-a="exLogin">Iniciar sesión</a></p>`; }
 
   function checklist() {
-    const c = D.cfg, ig = (INFO && INFO.ig && INFO.ig.connected) || (SRV.ig && SRV.ig.connected), push = 'Notification' in window && Notification.permission === 'granted';
-    const rows = [[ig, 'Instagram conectado', 'ajustes'], [!!c.deposit, 'Datos de depósito para Sofi', 'ajustes'], [push, 'Avisos en este celular', 'ajustes'], [projs().length > 0, 'Tu primer proyecto con material', 'proyectos']];
+    const c = D.cfg, ig = (INFO && INFO.ig && INFO.ig.connected) || (SRV.ig && SRV.ig.connected), push = (INFO && INFO.push > 0) || ('Notification' in window && Notification.permission === 'granted');
+    const rows = [[ig, 'Instagram conectado', 'ajustes'], [!!c.deposit, 'Datos de depósito para Sofi', 'ajustes'], [push, ENV.noPush ? 'Avisos activados (en la Sala de agentes)' : 'Avisos en este celular', 'ajustes'], [projs().length > 0, 'Tu primer proyecto con material', 'proyectos']];
     if (rows.every(r => r[0])) return '';
     return `<div class="ex-card glass ex-check"><b>Para que todo quede listo</b>${rows.map(([ok, t, k]) => `<a href="#/exito/${k}" class="${ok ? 'ok' : ''}">${ok ? '✅' : '⬜'} ${t}</a>`).join('')}</div>`;
   }
@@ -200,8 +205,8 @@
   function vAjustes() {
     const c = D.cfg, ig = SRV.ig || {}, inf = INFO || {}, q = new URLSearchParams((location.hash.split('?')[1] || '')), back = q.get('ig');
     return `${back ? `<p class="ex-alert glass">${back === 'ok' ? '✅ Instagram conectado' : '⚠️ No se conectó Instagram: ' + esc(back)}</p>` : ''}
-      <div class="ex-card glass"><h3>🔔 Avisos en este celular</h3><p class="muted small">Te avisa cuando hay clientes por cotizar, alguien dice que depositó, algo está listo para revisar o ya se publicó. Son avisos propios de la Sala.</p>
-        <button class="btn" data-a="exPush">${'Notification' in window && Notification.permission === 'granted' ? 'Volver a activar y mandar prueba' : 'Activar avisos'}</button></div>
+      ${ENV.noPush ? '' : `      <div class="ex-card glass"><h3>🔔 Avisos en este celular</h3><p class="muted small">Te avisa cuando hay clientes por cotizar, alguien dice que depositó, algo está listo para revisar o ya se publicó. Son avisos propios de la Sala.</p>
+        <button class="btn" data-a="exPush">${'Notification' in window && Notification.permission === 'granted' ? 'Volver a activar y mandar prueba' : 'Activar avisos'}</button></div>`}
       <div class="ex-card glass"><h3>📸 Instagram</h3><p>${(inf.ig && inf.ig.connected) || ig.connected ? `Conectado como <b>@${esc((inf.ig && inf.ig.username) || ig.username || 'v.sobrontt')}</b>.` : 'Sin conectar.'} ${inf.secret === false ? '<br><span class="bad small">El servidor aún no tiene la clave secreta de la app de Instagram.</span>' : ''}</p>
         <button class="btn pri" data-a="exIG">${(inf.ig && inf.ig.connected) ? 'Volver a conectar' : 'Conectar Instagram'}</button>
         <label class="ex-row"><input type="checkbox" data-c="reelsInFeed" ${c.reelsInFeed ? 'checked' : ''}> Que los Reels también salgan en mi cuadrícula</label></div>
@@ -257,8 +262,9 @@
       else if (a === 'exCopyTxt') { await navigator.clipboard.writeText(b.dataset.t); toast('Copiado'); }
       else if (a === 'exTikTok') await tiktok(id);
       else if (a === 'exPause') { D.cfg.paused = D.cfg.paused || {}; if (D.cfg.paused[id]) delete D.cfg.paused[id]; else D.cfg.paused[id] = Date.now(); await save(); paint(); }
+      else if (a === 'exLogin') { e.preventDefault(); await C.signIn(); await load(true); paint(); }
       else if (a === 'exPush') await pushOn();
-      else if (a === 'exIG') { const t = await window.firebase.auth().currentUser.getIdToken(); location.href = W + '/ig/start?t=' + encodeURIComponent(t); }
+      else if (a === 'exIG') { const t = await fbAuth().currentUser.getIdToken(); location.href = W + '/ig/start?t=' + encodeURIComponent(t); }
     } catch (err) { toast('⚠ ' + (err.message || err)); }
   });
   document.addEventListener('change', async e => {
@@ -296,7 +302,7 @@
     const reg = await navigator.serviceWorker.ready, {key} = await (await fetch(W + '/push/key')).json();
     const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4)), c => c.charCodeAt(0));
     let sub = await reg.pushManager.getSubscription(); if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: raw});
-    const t = await window.firebase.auth().currentUser.getIdToken();
+    const t = await fbAuth().currentUser.getIdToken();
     const r = await (await fetch(W + '/push/sub', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t, sub: sub.toJSON(), test: true})})).json();
     if (!r.ok) throw new Error('El servidor no aceptó este celular'); toast('🔔 Avisos activados: te mandé uno de prueba');
   }
