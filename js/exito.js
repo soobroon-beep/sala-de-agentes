@@ -38,7 +38,6 @@
   const srvOf = id => (SRV.items || {})[id] || {status: 'nuevo'};
   const projs = () => D.projects.filter(p => !p.deleted);
   const projById = id => D.projects.find(p => p.id === id);
-  const projFiles = p => (p.files || []).filter(f => !f.deleted).concat(((SRV.proj || {})[p.id] || {}).drive || []);
   const legacy = id => D.items.find(i => i.id === id);
   const dec = id => Object.assign({}, legacy(id) ? {ok: legacy(id).ok} : {}, D.dec[id] || {});
   const setDec = (id, o) => { D.dec[id] = Object.assign(D.dec[id] || {}, o); };
@@ -124,18 +123,15 @@
       <input class="in" data-a="exPName" placeholder="Nombre del proyecto"><textarea class="in" rows="2" data-a="exPAbout" placeholder="¿De qué trata? (opcional) Ej. Koi en antebrazo, 2 sesiones, el cliente es de Córdoba"></textarea>
       <button class="btn pri wide" data-a="exPNew">Crear proyecto</button></div>
       ${ps.length ? `<div class="ex-projs">${ps.map(p => { const pc = pieces().filter(x => x.s.projectId === p.id), rev = pc.filter(x => x.s.status === 'revisar' && x.d.ok == null).length, pub = pc.filter(x => x.s.status === 'publicado').length, wk = pc.filter(x => ['nuevo', 'editando'].includes(x.s.status)).length;
-        return `<a class="ex-proj glass" href="#/exito/proyectos/${p.id}"><span class="ex-pe">${p.emoji || '📁'}</span><div><b>${esc(p.name)}</b><small>${projFiles(p).length} archivo(s) · ${pc.length} pieza(s)${rev ? ` · <em>${rev} por revisar</em>` : ''}${wk ? ' · editando…' : ''}${pub ? ` · ${pub} publicada(s)` : ''}</small></div><span>›</span></a>`; }).join('')}</div>` : '<p class="empty glass">Todavía no tienes proyectos. Crea el primero arriba.</p>'}`;
+        return `<a class="ex-proj glass" href="#/exito/proyectos/${p.id}"><span class="ex-pe">${p.emoji || '📁'}</span><div><b>${esc(p.name)}</b><small>${(p.files || []).filter(f => !f.deleted).length} archivo(s) · ${pc.length} pieza(s)${rev ? ` · <em>${rev} por revisar</em>` : ''}${wk ? ' · editando…' : ''}${pub ? ` · ${pub} publicada(s)` : ''}</small></div><span>›</span></a>`; }).join('')}</div>` : '<p class="empty glass">Todavía no tienes proyectos. Crea el primero arriba.</p>'}`;
   }
   function vProyecto(id) {
     const p = projById(id); if (!p || p.deleted) return '<p class="empty glass">Ese proyecto ya no existe. <a href="#/exito/proyectos">Ver proyectos</a></p>';
-    const u = upl && upl.pid === id ? upl : {files: [], pid: id}, files = projFiles(p), pc = pieces().filter(x => x.s.projectId === id);
+    const u = upl && upl.pid === id ? upl : {files: [], pid: id}, files = (p.files || []).filter(f => !f.deleted), pc = pieces().filter(x => x.s.projectId === id);
     const fresh = files.filter(f => Date.now() - (f.at || 0) < 10 * 6e4).length;
     return `<div class="ex-card glass"><div class="ex-ph"><button class="ex-pe big" data-a="exPEmoji" data-id="${id}" title="Cambiar ícono">${p.emoji || '📁'}</button><div><h3>${esc(p.name)}</h3><small class="muted">${files.length} archivo(s) en tu Drive · ${pc.length} pieza(s)</small></div></div>
       <textarea class="in" rows="2" data-pa="${id}" placeholder="¿De qué trata este proyecto? (ayuda mucho al equipo)">${esc(p.about || '')}</textarea></div>
-      <div class="ex-card glass ex-drive"><h3>📂 Subir con la app de Google Drive <span class="pill ok">recomendado</span></h3>
-        <p class="muted small">La app de Drive sigue subiendo en segundo plano aunque minimices o cierres todo. Abre la carpeta, toca <b>＋ › Subir</b> y elige tus fotos y videos. El equipo los toma solo en su siguiente vuelta (cada hora). Si quieres explicar un clip, en Drive escríbele la explicación en «Descripción» del archivo (opcional).</p>
-        ${p.folderId ? `<a class="btn pri wide" href="https://drive.google.com/drive/folders/${esc(p.folderId)}" target="_blank" rel="noopener">📂 Abrir la carpeta «${esc(p.name)}» en Drive</a>` : `<button class="btn pri wide" data-a="exPFolder" data-id="${id}">📂 Crear la carpeta de este proyecto en Drive</button>`}</div>
-      <div class="ex-card glass"><h3>⬆️ O súbelo aquí mismo</h3><p class="muted small">Para pocas fotos o clips cortos (tienes que dejar la app abierta mientras sube). Videos del proceso y fotos del resultado, en orden: el primero abre el video y el último es el resultado. Puedes subir más cuando quieras.</p>
+      <div class="ex-card glass"><h3>⬆️ Subir material a «${esc(p.name)}»</h3><p class="muted small">Videos del proceso y fotos del resultado, en orden: el primero abre el video y el último es el resultado. Puedes subir más cuando quieras.</p>
       <label class="btn wide ex-pick"><input type="file" accept="video/*,image/*" multiple data-a="exPick" data-pid="${id}" hidden>📁 Elegir fotos y videos</label>
       <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file glass"><div class="ex-th">${/^video/.test(f.file.type) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span>${i + 1}</span></div>
         <div class="ex-fi"><small>${esc(f.file.name)} · ${(f.file.size / 1048576).toFixed(1)} MB</small><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué es? (opcional) ej. plantilla, sombras, resultado…" value="${esc(f.note || '')}">${f.p != null ? `<div class="ex-bar"><i style="width:${Math.round(f.p * 100)}%"></i></div>` : ''}</div>
@@ -144,7 +140,7 @@
       ${fresh ? `<p class="ex-alert glass">⏳ El Director espera 10 minutos desde lo último que subiste (por si subes más) y luego decide qué Reels y publicaciones salen de este material.</p>` : ''}
       <div class="ex-acts"><button class="btn" data-a="exMore" data-id="${id}" ${!files.length ? 'disabled' : ''}>✨ Crear más contenido de este proyecto</button></div>
       <h3 class="ex-h">Contenido de este proyecto</h3>${pc.length ? pc.sort((a, b) => (b.s.created || 0) - (a.s.created || 0)).map(x => pieceCard(x.id, true)).join('') : '<p class="empty glass">Aún no hay piezas. Sube material y en la siguiente vuelta (máx. 1 hora) el equipo arma Reels y publicaciones.</p>'}
-      ${files.length ? `<details class="ex-cap"><summary>Material subido (${files.length})</summary><ul class="ex-mat">${files.map(f => `<li>${/^video/.test(f.type) ? '🎬' : '🖼️'} ${esc(f.name)}${f.note ? ' — ' + esc(f.note) : ''}${f.drive ? ' <small class="muted">(Drive)</small>' : ''}</li>`).join('')}</ul></details>` : ''}
+      ${files.length ? `<details class="ex-cap"><summary>Material subido (${files.length})</summary><ul class="ex-mat">${files.map(f => `<li>${/^video/.test(f.type) ? '🎬' : '🖼️'} ${esc(f.name)}${f.note ? ' — ' + esc(f.note) : ''}</li>`).join('')}</ul></details>` : ''}
       <button class="btn sm ghost" data-a="exPDel" data-id="${id}">🗑️ Borrar proyecto</button>`;
   }
 
@@ -252,9 +248,7 @@
         const n = ($('[data-a="exPName"]').value || '').trim(); if (!n) return toast('Ponle nombre al proyecto');
         const pid = 'p' + uid(); D.projects.push({id: pid, name: n.slice(0, 60), about: ($('[data-a="exPAbout"]').value || '').trim().slice(0, 800), emoji: EMOJIS[D.projects.length % EMOJIS.length], files: [], at: Date.now()});
         await save(); location.hash = '#/exito/proyectos/' + pid;
-        projFolder(projById(pid)).then(paint).catch(() => {}); // su carpeta en Drive de una vez, para que puedas subir desde la app de Drive
       }
-      else if (a === 'exPFolder') { await projFolder(projById(id)); toast('📂 Carpeta lista en tu Drive'); paint(); }
       else if (a === 'exPEmoji') { const p = projById(id), k = EMOJIS.indexOf(p.emoji); p.emoji = EMOJIS[(k + 1) % EMOJIS.length]; await save(); paint(); }
       else if (a === 'exMore') { projById(id).more = Date.now(); await save(); toast('✨ Listo: en la siguiente vuelta (máx. 1 hora) el equipo saca más contenido con ángulos nuevos.'); }
       else if (a === 'exPDel') { if (!confirm('¿Borrar este proyecto y su contenido de la Sala? (Tus archivos se quedan en tu Drive.)')) return; projById(id).deleted = Date.now(); await save(); location.hash = '#/exito/proyectos'; }

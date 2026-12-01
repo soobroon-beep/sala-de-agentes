@@ -323,13 +323,6 @@ async function srv(req, env, path) {
     await fsMerge(sa, `users/${cfg.uid}/data/exito_srv`, {s: b.s, at: Date.now()}); return J({ok: true});
   }
   if (path === '/srv/config' && req.method === 'POST') { const b = await req.json(); const o = {}; if (typeof b.calendarId === 'string' && b.calendarId.length < 200) o.calendarId = b.calendarId; if (Object.keys(o).length) await fsMerge(sa, 'exito/config', o); return J({ok: true}); }
-  if (path.startsWith('/srv/list/')) { // lo que hay en la carpeta de un proyecto (lo que subiste directo con la app de Drive)
-    const id = path.split('/')[3]; if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) return new Response('id', {status: 400});
-    const q = encodeURIComponent(`'${id}' in parents and trashed=false`), f = encodeURIComponent('files(id,name,mimeType,size,createdTime,description)');
-    const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=${f}&pageSize=200&orderBy=createdTime&supportsAllDrives=true&includeItemsFromAllDrives=true`, {headers: {authorization: 'Bearer ' + await gToken(sa, 'https://www.googleapis.com/auth/drive.readonly')}});
-    const j = await r.json().catch(() => ({})); if (!r.ok) return new Response(JSON.stringify({ok: false, error: (j.error && j.error.message) || r.status}), {status: r.status, headers: {'content-type': 'application/json'}});
-    return J({ok: true, files: (j.files || []).filter(x => /^(video|image)\//.test(x.mimeType)).map(x => ({driveId: x.id, name: x.name, type: x.mimeType, size: +x.size || 0, at: Date.parse(x.createdTime) || Date.now(), note: x.description || '', drive: true}))});
-  }
   if (path.startsWith('/srv/drive/')) { // baja tu material de Google Drive (la carpeta que la Sala compartió con el servidor), sin guardarlo
     const id = path.split('/')[3]; if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) return new Response('id', {status: 400});
     const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {headers: {authorization: 'Bearer ' + await gToken(sa, 'https://www.googleapis.com/auth/drive.readonly')}});
