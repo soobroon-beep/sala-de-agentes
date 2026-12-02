@@ -303,7 +303,7 @@ async function main() {
     const piece = {id, files: st.files || [], kind: st.kind, about: [pr ? `Proyecto «${pr.name}»: ${pr.about || ''}` : st.about, st.idea ? 'Ángulo de esta pieza: ' + st.idea : ''].filter(Boolean).join('\n'), redo: d.redo};
     try {
       log(`  pieza ${id.slice(-6)}: ${st.status}${st.tries ? ' · intentos ' + st.tries : ''}${st.err ? ' · ' + clip(st.err, 80) : ''}`);
-      if (st.status === 'editando' && Date.now() - (st.editAt || 0) > 70 * 6e4) { st.status = 'error'; st.err = 'Se cortó la edición: lo reintento'; st.errAt = 0; } // vuelta cortada a la mitad
+      if (st.status === 'editando') { st.status = 'nuevo'; log('  la vuelta anterior se cortó a la mitad: la retomo'); } // solo corre una vuelta a la vez, así que «editando» al empezar = vuelta cortada
       if (d.retry && d.retry !== st.retryDone) { st.retryDone = d.retry; if (['error', 'descartado'].includes(st.status)) { st.status = 'nuevo'; st.tries = 0; st.err = ''; } }
       if (d.redo && d.redoAt && d.redoAt !== st.redoDone && ['revisar', 'aprobado', 'error'].includes(st.status)) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt; }
       if (process.env.REHACER === 'revisar' && st.status === 'revisar' && d.ok == null) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = 'v-' + Date.now(); piece.redo = piece.redo || 'Hazlo mucho más viral: gancho fuerte, voz narrada, música, usa TODOS los clips y termina con el resultado.'; log('  la rehago con el formato nuevo'); }
