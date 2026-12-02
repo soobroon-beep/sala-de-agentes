@@ -136,7 +136,7 @@ FÓRMULA VIRAL (obligatoria):
 2) RETENCIÓN: textos cortos que cuenten una mini-historia en orden (idea → proceso → resultado). Cada línea máx 6 palabras.
 3) PAGO: el resultado final al final, nunca al inicio (salvo que pidan lo contrario).
 4) LLAMADO: invitar a tatuarse con Payi («Agenda tu cita por DM», «¿El tuyo cuándo?»).
-NARRACIÓN (voz en off, la lee una voz mexicana): 30 a 45 palabras, primera persona como Payi, tono relajado y cercano de Orizaba/Veracruz pero serio, frases cortas, empieza con el gancho dicho distinto, cuenta la historia del tatuaje y TERMINA invitando a agendar por mensaje. Sin precios, sin fechas, sin direcciones.
+NARRACIÓN (voz en off, la lee una voz mexicana): 25 a 35 palabras (el Reel ideal dura 15-25 s), primera persona como Payi, tono relajado y cercano de Orizaba/Veracruz pero serio, frases cortas, empieza con el gancho dicho distinto, cuenta la historia del tatuaje y TERMINA invitando a agendar por mensaje. Sin precios, sin fechas, sin direcciones.
 ORTOGRAFÍA PERFECTA en español: acentos (tatuaje, diseño, también, cómo, aquí), signos de apertura ¿ ¡, mayúscula inicial, sin errores ni palabras inventadas. Revisa dos veces cada texto.
 Caption: gancho + 1-2 frases de historia + llamado a la acción («Agenda por DM 📩»). 12 a 18 hashtags mezclando grandes y de nicho (japanese tattoo, neo japanese, tatuajes México, Veracruz, Orizaba).
 Audio: recomienda un tipo de audio/canción en tendencia real para poner en TikTok/Instagram al publicar (ej. phonk japonés, lo-fi japonés, «trend» que esté sonando), en 1 frase.
@@ -163,7 +163,7 @@ ${ctx.learn ? 'APRENDIZAJES DE LA ANALISTA (qué le funciona a esta cuenta): ' +
 ${ctx.trends ? 'TENDENCIAS RECIENTES: ' + clip(ctx.trends, 500) : ''}
 Ganchos recientes (NO repetir): ${ctx.recent.join(' | ') || '—'}
 Responde SOLO JSON: {"gancho": "gancho en pantalla (máx 8 palabras; marca la palabra clave con *asteriscos*)", "lineas": ["3 a 5 textos cortos en pantalla, en orden de la historia"],
-"narracion": "voz en off de 30 a 45 palabras que termina invitando a agendar por mensaje", "caption": "caption completo", "hashtags": ["#..."], "formato": "uno de: revelacion, narrado, antesdespues, timelapse, pov, etapas, significado, encuesta, asmr, marca, local, tendencia, mitos", "audio": "audio/canción en tendencia para ponerle al publicar", "porque": "en 1 frase por qué este enfoque"}`;
+"narracion": "voz en off de 25 a 35 palabras que termina invitando a agendar por mensaje", "caption": "caption completo", "hashtags": ["#..."], "formato": "uno de: revelacion, narrado, antesdespues, timelapse, pov, etapas, significado, encuesta, asmr, marca, local, tendencia, mitos", "audio": "audio/canción en tendencia para ponerle al publicar", "porque": "en 1 frase por qué este enfoque"}`;
   let j;
   try { j = await aiJSON(KAI, u); }
   catch (e) { // sin IA no se detiene el trabajo: plan sencillo con lo que tú escribiste
