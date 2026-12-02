@@ -1,0 +1,27 @@
+name: diag media (temporal)
+on: workflow_dispatch
+permissions: {contents: read, id-token: write}
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - env: {CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}'}
+        run: |
+          cd worker
+          (timeout 120 npx --yes wrangler@4 tail sala-exito --format json > /tmp/tail.json 2>/tmp/tail.err &) ; sleep 25
+          cd ..
+          node -e "
+          (async () => {
+            const j = await (await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=sala-exito', {headers: {authorization: 'bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}})).json();
+            for (const n of [1000, 1024*1024, 4*1024*1024]) {
+              const r = await fetch('https://sala-exito.soobroon.workers.dev/media/diag' + n + '?part=0', {method: 'PUT', headers: {authorization: 'Bearer ' + j.value, 'content-type': 'application/octet-stream'}, body: new Uint8Array(n)});
+              console.log(n, r.status, (await r.text()).slice(0, 120).replace(/\s+/g, ' '));
+            }
+            const s = await fetch('https://sala-exito.soobroon.workers.dev/srv/state', {headers: {authorization: 'Bearer ' + j.value}}); console.log('state', s.status);
+          })();"
+          sleep 15
+          node -e "const t=require('fs').readFileSync('/tmp/tail.json','utf8'); for (const l of t.split('\n')) { try { const o=JSON.parse(l); console.log(JSON.stringify({url:o.event&&o.event.request&&o.event.request.url&&o.event.request.url.split('?')[0], outcome:o.outcome, cpu:o.cpuTime, ex:o.exceptions, logs:(o.logs||[]).map(x=>x.message)})) } catch {} }" ; head -c 600 /tmp/tail.err
