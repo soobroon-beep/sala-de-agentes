@@ -361,3 +361,7 @@ a.rv-app{text-decoration:none;color:inherit}
 .ex-redoing b{display:block;margin-bottom:3px}.ex-redoing small{opacity:.8;line-height:1.35;display:block}
 .ex-spin{flex:0 0 26px;height:26px;border-radius:50%;border:3px solid rgba(232,182,74,.25);border-top-color:#E8B64A;animation:exRot .9s linear infinite}
 @keyframes exRot{to{transform:rotate(360deg)}}@keyframes exShim{to{background-position:-220% 0}}
+
+.ex-row{display:flex;gap:12px;align-items:center;padding:10px;margin:8px 0;border-radius:14px;text-decoration:none;color:inherit}
+.ex-row img,.ex-row .ex-ph{width:58px;height:78px;object-fit:cover;border-radius:10px;flex:0 0 58px;display:grid;place-items:center;background:rgba(255,255,255,.06);font-size:24px}
+.ex-row b{display:block;text-transform:capitalize;font-size:15px}.ex-row span{display:block;margin:2px 0;opacity:.9}.ex-row small{display:block;opacity:.75}

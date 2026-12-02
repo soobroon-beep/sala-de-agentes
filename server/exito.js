@@ -308,7 +308,7 @@ async function main() {
       if (st.status === 'editando') { st.status = 'nuevo'; log('  la vuelta anterior se cortó a la mitad: la retomo'); } // solo corre una vuelta a la vez, así que «editando» al empezar = vuelta cortada
       if (d.retry && d.retry !== st.retryDone) { st.retryDone = d.retry; if (['error', 'descartado'].includes(st.status)) { st.status = 'nuevo'; st.tries = 0; st.err = ''; } }
       if (d.redo && d.redoAt && d.redoAt !== st.redoDone && ['revisar', 'aprobado', 'error'].includes(st.status)) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt; }
-      if (process.env.REHACER === 'revisar' && st.status === 'revisar' && d.ok == null) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = 'v-' + Date.now(); piece.redo = piece.redo || 'Hazlo mucho más viral: gancho fuerte, voz narrada, música, usa TODOS los clips y termina con el resultado.'; log('  la rehago con el formato nuevo'); }
+      if (process.env.REHACER === 'revisar' && st.status === 'revisar' && d.ok == null) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt || st.redoDone; piece.redo = piece.redo || 'Hazlo mucho más viral: gancho fuerte, voz narrada, música, usa TODOS los clips y termina con el resultado.'; log('  la rehago con el formato nuevo'); }
       if (st.status === 'nuevo' || (st.status === 'error' && (st.tries || 0) < 6 && Date.now() - (st.errAt || 0) > 20 * 6e4)) {
         if (rendered >= 3) continue; rendered++; st.status = 'editando'; st.editAt = Date.now(); await save();
         log(`Kai planea «${clip(piece.about, 50)}»`);
