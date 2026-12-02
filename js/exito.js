@@ -23,15 +23,17 @@
   const TEAM = [ // g: v = equipo de videos (en orden de trabajo), c = equipo de clientes, a = aprendizaje
     {id: 'kai', g: 'v', name: 'Kai', role: 'Guionista', icon: 'cohete', color: '#E8B64A', what: 'Escribe el gancho, los textos, la voz y el caption con fórmula viral'},
     {id: 'lia', g: 'v', name: 'Lía', role: 'Correctora', icon: 'luna', color: '#a78bfa', what: 'Revisa ortografía, acentos y signos de todo el texto'},
-    {id: 'vira', g: 'v', name: 'Vira', role: 'Jueza viral', icon: 'vortice', color: '#ff4d8d', what: 'Califica el gancho y los primeros 2 segundos; si no engancha, se lo regresa a Kai'},
+    {id: 'vira', g: 'v', name: 'Vira', role: 'Jueza viral', icon: 'vortice', color: '#ff4d8d', what: 'Califica los primeros 3-5 segundos; si no engancha, se lo regresa a Kai'},
     {id: 'ciro', g: 'v', name: 'Ciro', role: 'Cinematógrafo', icon: 'astronauta', color: '#38bdf8', what: 'Elige el formato y el ritmo según tu material y lo que te ha funcionado'},
+    {id: 'nico', g: 'v', name: 'Nico', role: 'Variedad', icon: 'pulpo', color: '#e879f9', what: 'Rota el tipo de gancho y las frases para que no todos se sientan iguales'},
     {id: 'rex', g: 'v', name: 'Rex', role: 'Editor', icon: 'robot', color: '#CC0000', what: 'Edita con el motor de INKBOT usando todos tus clips'},
     {id: 'melo', g: 'v', name: 'Melo', role: 'Audio', icon: 'ovni', color: '#22d3ee', what: 'Voz narrada + música al ritmo, al volumen que pide Instagram'},
+    {id: 'remi', g: 'v', name: 'Remi', role: 'Ritmo', icon: 'cometa', color: '#facc15', what: 'Revisa duración, ritmo de cortes y retención del video terminado'},
     {id: 'pia', g: 'v', name: 'Pía', role: 'Portadista', icon: 'estrella', color: '#f59e0b', what: 'Arma la portada con la mejor toma del resultado y el gancho en grande'},
     {id: 'tago', g: 'v', name: 'Tago', role: 'Hashtags', icon: 'pulpo', color: '#84cc16', what: 'Hashtags de Orizaba/Veracruz, de tu estilo y los que ya te dieron alcance'},
     {id: 'max', g: 'v', name: 'Max', role: 'Publicador', icon: 'satelite', color: '#548fff', what: 'Publica a su hora con su portada y deja listo TikTok'},
     {id: 'vera', g: 'a', name: 'Vera', role: 'Analista', icon: 'planeta', color: '#fb923c', what: 'Mide cada publicación y le enseña al equipo qué funcionó y qué no'},
-    {id: 'tito', g: 'a', name: 'Tito', role: 'Tendencias', icon: 'cometa', color: '#20bf9f', what: 'Novedades y tendencias del tatuaje japonés'},
+    {id: 'tito', g: 'a', name: 'Tito', role: 'Tendencias', icon: 'cometa', color: '#20bf9f', what: 'Tendencias del tatuaje en general, de todos los estilos'},
     {id: 'sofi', g: 'c', name: 'Sofi', role: 'Recepcionista', icon: 'alien', color: '#00A86B', what: 'Contesta Instagram y junta la info para cotizar'}
   ];
   const AG = Object.fromEntries(TEAM.map(a => [a.name, a]));
@@ -92,18 +94,30 @@
 
   /* ───────── pantallas ───────── */
   const GROUPS = [
-    {k: 'equipo', n: '👥 Equipo', tabs: [['', 'Cómo funciona']]},
-    {k: 'videos', n: '🎬 Videos', tabs: [['proyectos', '📁 Proyectos'], ['revisar', '👀 Revisar'], ['semana', '📅 Programado'], ['analista', '📊 Analista']]},
-    {k: 'clientes', n: '💬 Clientes', tabs: [['clientes', 'Clientes'], ['ajustes', '⚙️ Ajustes']]}
+    {k: 'equipo', n: 'Equipo', i: '👥', tabs: [['', 'Cómo funciona']]},
+    {k: 'videos', n: 'Videos', i: '🎬', tabs: [['proyectos', 'Proyectos'], ['revisar', 'Revisar'], ['semana', 'Programado'], ['analista', 'Resultados']]},
+    {k: 'clientes', n: 'Clientes', i: '💬', tabs: [['clientes', 'Pláticas'], ['ajustes', 'Ajustes']]}
   ];
+  const NAV_CSS = `<style>
+    .ex .ex-seg{display:flex;gap:4px;padding:4px;margin:6px 0 12px;border-radius:16px;background:rgba(127,127,127,.14);border:1px solid rgba(127,127,127,.22)}
+    .ex .ex-seg a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px 8px;border-radius:12px;text-decoration:none;color:inherit;opacity:.72;font:600 13.5px/1.1 system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.2px;position:relative;transition:background .2s,opacity .2s}
+    .ex .ex-seg a span{font-size:20px;line-height:1}
+    .ex .ex-seg a.on{opacity:1;color:#fff;background:linear-gradient(135deg,#E8B64A,#CC0000);box-shadow:0 4px 14px rgba(204,0,0,.28)}
+    .inkx .ex .ex-seg a.on,.inkx .ex-seg a.on{background:#7C3AED;box-shadow:3px 3px 0 #000;border:2px solid #000}
+    .ex .ex-seg a i{position:absolute;top:4px;right:10px;font-style:normal;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#ff3b30;color:#fff;font-size:11px;line-height:18px;text-align:center}
+    .ex .ex-sub{display:flex;gap:14px;justify-content:space-between;overflow-x:auto;margin:0 2px 14px;border-bottom:1px solid rgba(127,127,127,.25);scrollbar-width:none}.ex .ex-sub::-webkit-scrollbar{display:none}
+    .ex .ex-sub a{flex:none;padding:8px 2px 10px;text-decoration:none;color:inherit;opacity:.65;font:600 13.5px/1 system-ui,-apple-system,'Segoe UI',sans-serif;border-bottom:3px solid transparent;margin-bottom:-1px}
+    .ex .ex-sub a.on{opacity:1;border-bottom-color:#E8B64A}.inkx .ex-sub a.on{border-bottom-color:#7C3AED}
+    .ex .ex-sub a i{font-style:normal;margin-left:5px;padding:1px 6px;border-radius:9px;background:#ff3b30;color:#fff;font-size:11px}
+  </style>`;
   function shell(body) {
     const nRev = pieces().filter(x => x.s.status === 'revisar' && x.d.ok == null).length, nCli = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length, nProg = pieces().filter(isProg).length;
     const g = GROUPS.find(x => x.tabs.some(t => t[0] === (sub === 'subir' ? 'proyectos' : sub))) || GROUPS[0];
     const badge = k => k === 'revisar' && nRev ? ` <i>${nRev}</i>` : k === 'semana' && nProg ? ` <i>${nProg}</i>` : k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
     const gBadge = x => x.k === 'videos' && nRev ? ` <i>${nRev}</i>` : x.k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
     return `<section class="ex"><div class="room-bar"><a class="ib" href="${ENV.home || '#/'}" aria-label="Volver">‹</a><div><h1>${ENV.title || 'Agentes del Éxito'}</h1><small>Tu equipo de Instagram y TikTok · ${D.cfg.on === false ? 'en pausa' : 'trabajando 24/7'}</small></div></div>
-      <nav class="ex-groups">${GROUPS.map(x => `<a href="#/exito${x.tabs[0][0] ? '/' + x.tabs[0][0] : ''}" class="${x === g ? 'on' : ''}">${x.n}${gBadge(x)}</a>`).join('')}</nav>
-      ${g.tabs.length > 1 ? `<nav class="ex-tabs">${g.tabs.map(([k, n]) => `<a href="#/exito${k ? '/' + k : ''}" class="${sub === k || (k === 'proyectos' && sub === 'subir') ? 'on' : ''}">${n}${badge(k)}</a>`).join('')}</nav>` : ''}${body}</section>`;
+      ${NAV_CSS}<nav class="ex-seg">${GROUPS.map(x => `<a href="#/exito${x.tabs[0][0] ? '/' + x.tabs[0][0] : ''}" class="${x === g ? 'on' : ''}"><span>${x.i}</span>${x.n}${gBadge(x)}</a>`).join('')}</nav>
+      ${g.tabs.length > 1 ? `<nav class="ex-sub">${g.tabs.map(([k, n]) => `<a href="#/exito${k ? '/' + k : ''}" class="${sub === k || (k === 'proyectos' && sub === 'subir') ? 'on' : ''}">${n}${badge(k)}</a>`).join('')}</nav>` : ''}${body}</section>`;
   }
   function needLogin() { return `<p class="empty glass">Inicia sesión con tu cuenta de Google para usar a tus Agentes del Éxito. <a href="#" data-a="exLogin">Iniciar sesión</a></p>`; }
 
@@ -117,16 +131,20 @@
     const ps = pieces(), pub = ps.filter(x => x.s.status === 'publicado'), next = ps.filter(isProg).sort((a, b) => a.s.when - b.s.when)[0];
     const wk = weekCount(), cs = convs(), tu = cs.filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu');
     const agc = a => `<div class="ex-ag glass" style="--c:${a.color}">${av(a, 40)}<div><b>${a.name} · ${a.role}</b><small>${a.what}</small></div></div>`;
-    return `${checklist()}<h3 class="ex-h">🎬 Equipo de videos <small class="muted">(en este orden, con cada pieza)</small></h3><div class="ex-team ex-flow">${TEAM.filter(a => a.g === 'v').map(agc).join('')}</div>
-      <h3 class="ex-h">📊 Aprenden y mejoran cada semana</h3><div class="ex-team">${TEAM.filter(a => a.g === 'a').map(agc).join('')}</div>
-      <h3 class="ex-h">💬 Equipo de clientes</h3><div class="ex-team">${TEAM.filter(a => a.g === 'c').map(agc).join('')}</div>
+    const chip = a => `<div class="ex-chipag">${av(a, 46)}<b>${a.name}</b><small>${a.role}</small></div>`;
+    const flowCss = `<style>.ex .ex-flow2{display:flex;flex-wrap:wrap;gap:6px 4px;align-items:flex-start;margin:4px 0 6px}.ex .ex-chipag{width:64px;display:flex;flex-direction:column;align-items:center;text-align:center}.ex .ex-chipag b{font-size:12.5px;margin-top:3px}.ex .ex-chipag small{font-size:10.5px;opacity:.65;line-height:1.15}.ex .ex-arr{opacity:.35;margin-top:14px;font-size:13px}.ex .ex-sec{padding:12px 12px 10px;margin:10px 0}.ex .ex-sec h3{margin:0 0 8px;font-size:15px}</style>`;
+    const flow = list => list.map((a, i) => chip(a) + (i < list.length - 1 ? '<span class="ex-arr">›</span>' : '')).join('');
+    return `${flowCss}${checklist()}
       <div class="ex-grid">
         <a class="ex-kpi glass" href="#/exito/semana"><small>Esta semana</small><b>${wk.reel}/3 Reels · ${wk.post}/2 posts</b><span>${next ? 'Siguiente: ' + when(next.s.when) : 'Nada programado'}</span></a>
         <a class="ex-kpi glass ${tu.length ? 'hot' : ''}" href="#/exito/clientes"><small>Clientes</small><b>${tu.length ? tu.length + ' te esperan' : cs.length + ' pláticas'}</b><span>${tu.length ? 'Cotizar o confirmar depósito' : 'Sofi contesta por ti'}</span></a>
         <a class="ex-kpi glass" href="#/exito/analista"><small>Publicado</small><b>${pub.length}</b><span>${SRV.report ? 'Informe de Vera ' + ago(SRV.report.at) : 'Vera audita cada semana'}</span></a>
       </div>
       <a class="btn pri wide" href="#/exito/proyectos">📁 Mis proyectos · subir material</a>
-      <p class="foot">Última vuelta del equipo: ${ago(SRV.at)} · trabaja cada hora, aunque cierres la app.</p>`;
+      <div class="ex-sec glass"><h3>🎬 Así se hace cada video</h3><div class="ex-flow2">${flow(TEAM.filter(a => a.g === 'v'))}</div></div>
+      <div class="ex-sec glass"><h3>📊 Aprenden cada semana</h3><div class="ex-flow2">${TEAM.filter(a => a.g === 'a').map(chip).join('')}</div><h3 style="margin-top:10px">💬 Atiende a tus clientes</h3><div class="ex-flow2">${TEAM.filter(a => a.g === 'c').map(chip).join('')}</div></div>
+      <details class="ex-cap"><summary>¿Qué hace cada agente?</summary><div class="ex-team">${TEAM.map(agc).join('')}</div></details>
+      <p class="foot">Última vuelta del equipo: ${ago(SRV.at)} · trabaja solo, aunque cierres la app.</p>`;
   }
   function weekCount() {
     const now = Date.now(), d = new Date(new Date().toLocaleString('en-US', {timeZone: TZ})), mon = now - ((d.getDay() + 6) % 7) * 864e5 - (d.getHours() * 3600 + d.getMinutes() * 60) * 1e3, end = mon + 7 * 864e5, c = {reel: 0, post: 0};
@@ -262,7 +280,7 @@
     if (!C || !C.user()) { view.innerHTML = shell(needLogin()); return; }
     const body = sub === 'proyectos' && sub2 ? () => vProyecto(sub2) : {'': vEquipo, subir: vProyectos, proyectos: vProyectos, revisar: vRevisar, semana: vSemana, clientes: vClientes, analista: vAnalista, ajustes: vAjustes}[sub] || vEquipo;
     const keep = false;
-    view.innerHTML = shell(body()); const on = $('.ex-tabs a.on'); if (on) on.scrollIntoView({inline: 'center', block: 'nearest'}); 
+    view.innerHTML = shell(body()); const on = $('.ex-sub a.on'); if (on) on.scrollIntoView({inline: 'center', block: 'nearest'}); 
   }
   async function render(el, parts) {
     view = el; sub = ((parts || [])[0] || '').split('?')[0]; sub2 = ((parts || [])[1] || '').split('?')[0]; paint();
@@ -366,5 +384,5 @@
       <h2>Agentes del Éxito</h2><p>Tu equipo de Instagram y TikTok: edita y publica tus tatuajes, contesta a tus clientes hasta cotizar y audita qué funciona.</p>
       <div class="chips"><span class="on247">Funciona solo · 24/7</span><span>7 agentes</span><span>Instagram · TikTok</span></div><span class="btn pri">Entrar</span></a>`;
   }
-  window.SalaExito = {render, card, load}
+  window.SalaExito = {render, card, load};
 })();

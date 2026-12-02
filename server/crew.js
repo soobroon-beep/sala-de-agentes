@@ -1,6 +1,6 @@
 /* Agentes del Éxito · el equipo de video que trabaja ALREDEDOR de Kai (guion) y Rex (edición):
    Ciro · Cinematógrafo  → elige el formato y el ritmo según el material y lo que le ha funcionado a la cuenta
-   Vira · Juez viral     → califica el gancho y los primeros 2 segundos; si no engancha, lo regresa a Kai con notas
+   Vira · Juez viral     → califica el gancho y los primeros 3-5 segundos; si no engancha, lo regresa a Kai con notas
    Tago · Hashtags       → mezcla locales (Orizaba / Veracruz), de nicho japonés y grandes; prefiere los que ya te dieron alcance
    Melo · Audio          → voz + música al nivel que pide Instagram (-14 LUFS) y revisa que el video sí suene
    Pía  · Portadista     → arma la portada del Reel con la mejor toma del resultado y el gancho en grande
@@ -61,7 +61,7 @@ async function vira(aiJSON, {item, plan, recent, st}) {
   const hard = hardChecks(plan, recent);
   let j = {calificacion: hard.length ? 5 : 8, problemas: [], arreglo: ''};
   try {
-    j = await aiJSON(`Eres Vira, jueza de contenido viral (Reels/TikTok) muy exigente. Calificas del 1 al 10 si un Reel de tatuaje va a detener el scroll y verse completo. Criterios: 1) el gancho en pantalla se entiende en 1 segundo y abre curiosidad ESPECÍFICA de este tatuaje (no frases genéricas); 2) la voz arranca fuerte, sin «hola» ni presentaciones; 3) hay mini-historia y el resultado se guarda para el final; 4) cierre que invita a agendar; 5) ortografía perfecta. Sé concreta y honesta.`,
+    j = await aiJSON(`Eres Vira, jueza de contenido viral (Reels/TikTok) muy exigente. Calificas del 1 al 10 si un Reel de tatuaje va a detener el scroll y verse completo. Criterios: 1) los primeros 3 a 5 segundos atrapan: el título se entiende de un vistazo y abre curiosidad ESPECÍFICA de este tatuaje (no frases genéricas); 2) la voz arranca fuerte, sin «hola» ni presentaciones; 3) hay mini-historia y el resultado se guarda para el final; 4) cierre que invita a agendar; 5) ortografía perfecta. Sé concreta y honesta.`,
       `Material: ${clip(item.about, 300)}
 Gancho en pantalla: «${plan.hook}»
 Textos: ${JSON.stringify(plan.lines)}
@@ -125,4 +125,19 @@ async function pia({video, hook, out, chrome, dur}) {
   } finally { await b.close().catch(() => {}); }
 }
 
-module.exports = {ciro, vira, hardChecks, tago, melo, pia, stats, statsText, FORMATS, BANNED_HOOKS, LOCAL};
+/* ── Nico · Variedad: rota el tipo de gancho para que no todos se sientan iguales ── */
+const HOOK_TYPES = ['pregunta directa al público', 'POV («POV: …»)', 'reto o «¿te atreverías?»', 'dato curioso o significado del diseño', 'historia del cliente (por qué se lo hizo)', 'antes y después', 'detalle técnico que impresiona (horas, sesión, sombreado)', 'contraste inesperado'];
+function nico(srv) {
+  const used = Object.values(srv.items || {}).filter(s => s.plan && s.plan.hookType).sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).slice(0, 5).map(s => s.plan.hookType);
+  const free = HOOK_TYPES.filter(t => !used.includes(t));
+  return (free.length ? free : HOOK_TYPES)[Math.floor(Math.random() * (free.length || HOOK_TYPES.length))];
+}
+/* ── Remi · Ritmo y retención (revisa el video ya editado) ── */
+function remi(dur, edl) {
+  const out = [], cuts = (edl || []).length, avg = cuts ? dur / cuts : dur;
+  out.push(`${Math.round(dur)} s`);
+  out.push(dur < 12 ? '⚠ muy corto' : dur <= 30 ? 'duración ideal' : dur <= 40 ? 'un poco largo' : '⚠ largo: pedir «más corto»');
+  if (cuts) out.push(`${cuts} tomas (cambio cada ${avg.toFixed(1)} s${avg > 4 ? ' ⚠ lento' : ''})`);
+  return out.join(' · ');
+}
+module.exports = {nico, remi, HOOK_TYPES, ciro, vira, hardChecks, tago, melo, pia, stats, statsText, FORMATS, BANNED_HOOKS, LOCAL};
