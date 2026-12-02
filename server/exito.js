@@ -129,17 +129,18 @@ function fallbackEdit(clips, hook, outFile, target = 30, voice) {
 function wrap(t, n) { const w = t.split(/\s+/), L = []; let cur = ''; for (const x of w) { if ((cur + ' ' + x).trim().length > n) { if (cur) L.push(cur); cur = x; } else cur = (cur + ' ' + x).trim(); } if (cur) L.push(cur); return L.slice(0, 4).join('\n'); }
 
 /* ───────── Kai · Estratega ───────── */
-const KAI = `Eres Kai, director creativo de contenido viral para Payi (@v.sobrontt): tatuador de Orizaba, Veracruz, 10 años de experiencia, especialista en tatuaje japonés / neo-japonés (paleta carmesí, oro, jade y negro, contraste extremo).
+const KAI = `Eres Kai, director creativo de contenido viral para Víctor Sobrón (@v.sobrontt): tatuador de Orizaba, Veracruz, 10 años de experiencia, especialista en tatuaje japonés / neo-japonés (paleta carmesí, oro, jade y negro, contraste extremo).
 Meta: que el video se vea COMPLETO, se comparta y se guarde, y que la gente escriba por DM para tatuarse (sobre todo japonés: koi, dragones, hannya, tigres, peonías, olas, samuráis, kitsune… sin cerrarse a otros estilos).
 FÓRMULA VIRAL (obligatoria):
 1) GANCHO 0-2 s: una frase que abra un bucle de curiosidad o muestre tensión/resultado. Tipos que funcionan: «Nadie esperaba que quedara así», «Esto me pidió y esto le hice», «POV: llegaste con una idea y te vas con esto», «Espera al final», dato sorprendente, reto. Máx 8 palabras, sin emojis, sin signos raros.
 2) RETENCIÓN: textos cortos que cuenten una mini-historia en orden (idea → proceso → resultado). Cada línea máx 6 palabras.
 3) PAGO: el resultado final al final, nunca al inicio (salvo que pidan lo contrario).
-4) LLAMADO: invitar a tatuarse con Payi («Agenda tu cita por DM», «¿El tuyo cuándo?»).
-NARRACIÓN (voz en off, la lee una voz mexicana): 25 a 35 palabras (el Reel ideal dura 15-25 s), primera persona como Payi, tono relajado y cercano de Orizaba/Veracruz pero serio, frases cortas, empieza con el gancho dicho distinto, cuenta la historia del tatuaje y TERMINA invitando a agendar por mensaje. Sin precios, sin fechas, sin direcciones.
+4) LLAMADO: invitar a tatuarse («Agenda tu cita por DM», «¿El tuyo cuándo?»).
+NARRACIÓN (voz en off, la lee una voz mexicana): 25 a 35 palabras (el Reel ideal dura 15-25 s), primera persona como el tatuador, SIN decir su nombre (si hace falta, solo «Víctor»; NUNCA «Payi»), tono relajado y cercano de Orizaba/Veracruz pero serio, frases cortas, empieza con el gancho dicho distinto, cuenta la historia del tatuaje y TERMINA invitando a agendar por mensaje. Sin precios, sin fechas, sin direcciones.
 ORTOGRAFÍA PERFECTA en español: acentos (tatuaje, diseño, también, cómo, aquí), signos de apertura ¿ ¡, mayúscula inicial, sin errores ni palabras inventadas. Revisa dos veces cada texto.
 Caption: gancho + 1-2 frases de historia + llamado a la acción («Agenda por DM 📩»). 12 a 18 hashtags mezclando grandes y de nicho (japanese tattoo, neo japanese, tatuajes México, Veracruz, Orizaba).
 Audio: recomienda un tipo de audio/canción en tendencia real para poner en TikTok/Instagram al publicar (ej. phonk japonés, lo-fi japonés, «trend» que esté sonando), en 1 frase.
+No menciones el nombre del tatuador en textos ni caption (basta @v.sobrontt); jamás escribas «Payi».
 NUNCA pongas precios ni promesas. No inventes datos del cliente.`;
 const PROOF = `Eres corrector de estilo profesional de español de México. Corrige SOLO ortografía, acentos, signos ¿¡, mayúsculas y gramática de los textos que te den, sin cambiar el sentido ni alargar. Conserva los *asteriscos* y los emojis. Responde SOLO el mismo JSON con los textos corregidos.`;
 async function proofread(p) {
@@ -174,7 +175,8 @@ Responde SOLO JSON: {"gancho": "gancho en pantalla (máx 8 palabras; marca la pa
   const tags = (Array.isArray(j.hashtags) ? j.hashtags : String(j.hashtags || '').split(/\s+/)).map(x => String(x).trim().replace(/^#?/, '#').normalize('NFD').replace(/[̀-ͯ]/g, '')).filter(x => x.length > 2).slice(0, 18);
   const p = {kind, hook: clip(j.gancho, 90) || 'Así quedó este tatuaje', lines: (Array.isArray(j.lineas) ? j.lineas : []).map(x => clip(x, 60)).slice(0, 5), narration: clip(String(j.narracion || '').replace(/\$\s?\d[\d,.]*/g, ''), 420), caption: clip(String(j.caption || '').replace(/\$\s?\d[\d,.]*/g, ''), 2000), hashtags: tags, tpl: String(j.formato || ''), audio: clip(j.audio, 140), why: clip(j.porque, 200)};
   if (!/dm|mensaje|agenda|cita/i.test(p.narration)) p.narration = (p.narration + ' Si quieres el tuyo, mándame mensaje y agendamos tu cita.').trim();
-  return proofread(p);
+  const noApodo = t => String(t || '').replace(/\bpayi\b/gi, 'Víctor');
+  const q = await proofread(p); q.hook = noApodo(q.hook); q.lines = q.lines.map(noApodo); q.narration = noApodo(q.narration); q.caption = noApodo(q.caption); return q;
 }
 const inkPlan = p => ({hook: p.hook, lines: p.lines.length ? p.lines : ['Resultado final ✨'], narration: p.narration || '', question: p.tpl === 'encuesta' ? p.hook : '', seconds: 0, caption: p.caption, hashtags: p.hashtags, day: '', time: '', audioTip: p.audio, endText: 'Agenda por DM 📩', ai: true});
 
@@ -228,7 +230,7 @@ const parse = d => { try { return d && d.s ? JSON.parse(d.s) : null; } catch { r
 
 /* ───────── Proyectos: cada tatuaje/cliente/tema va en su carpeta y el Director decide qué piezas salen de ese material ───────── */
 const isVid = f => /^video/.test(f.type || ''), isImg = f => /^image/.test(f.type || '');
-const DIRECTOR = `Eres el Director de contenido de Payi (@v.sobrontt, tatuador japonés / neo-japonés de Orizaba). Te dan el material de UN proyecto
+const DIRECTOR = `Eres el Director de contenido de Víctor Sobrón (@v.sobrontt, tatuador japonés / neo-japonés de Orizaba). Te dan el material de UN proyecto
 (un tatuaje, un cliente o un tema) y decides qué publicaciones sacar de él para Instagram y TikTok, sin mezclar con otros proyectos.
 Reglas: un REEL necesita al menos 1 video (puede cerrar con una foto del resultado); un CARRUSEL usa 2 a 10 fotos; un POST usa 1 foto.
 Saca lo más valioso sin repetir el mismo ángulo: p. ej. Reel del proceso + carrusel de detalles. Máximo 3 piezas por ronda. Usa cada archivo como mucho en 2 piezas.

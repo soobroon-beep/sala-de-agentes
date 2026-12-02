@@ -1,8 +1,8 @@
 /* SALA DE AGENTES · «Agentes del Éxito» — servidor 24/7 (Cloudflare Worker «sala-exito»).
    · Recepcionista de Instagram: recibe los mensajes de @v.sobrontt (webhook de la app de Meta «Victor Tattoo Bot») y lleva la
-     conversación con el cliente HASTA el punto en que Payi entra: pregunta idea, zona, tamaño y referencias → «en un momento te cotizo».
+     conversación con el cliente HASTA el punto en que Víctor entra: pregunta idea, zona, tamaño y referencias → «en un momento te cotizo».
      NUNCA da precios, fechas, horarios ni ubicación. Solo da los datos para el depósito cuando el cliente ya tiene cotización y los pide.
-     Lee también los mensajes que escribe Payi (ecos) para saber el precio, si confirmó el depósito y la fecha; cuando el cliente
+     Lee también los mensajes que escribe Víctor (ecos) para saber el precio, si confirmó el depósito y la fecha; cuando el cliente
      acepta la fecha, guarda la cita en el calendario «🔥Tatuajes🔥» con el depósito y lo que resta.
    · Conexión de Instagram (inicio de sesión de empresa) y renovación del token cada día.
    · Bodega de videos/fotos ya editados (KV, prefijo «exm:»): la Sala los muestra para aprobar e Instagram los toma de aquí al publicar.
@@ -66,7 +66,7 @@ export const STAGES = ['nuevo', 'recopilando', 'por_cotizar', 'cotizado', 'esper
 export const LOCATION_LINE = 'Soy de Orizaba 🙌 la ubicación exacta te la mando un día antes de tu cita.';
 export const QUOTE_LINE = 'Perfecto, en un momento te cotizo 🙌';
 export const DEPOSIT_DONE_LINE = '¡Gracias! 🙌 En cuanto confirme tu depósito te escribo para agendar tu fecha.';
-export const PROCESS = `Así funciona: 1) me mandas tu idea, la zona, el tamaño y fotos de referencia; 2) Payi te cotiza; 3) si te late, dejas un anticipo para apartar tu lugar (te paso los datos); 4) Payi confirma tu depósito y agendan la fecha juntos; 5) el diseño se trabaja normalmente un día antes de tu cita; 6) la ubicación exacta se manda un día antes de la cita. El anticipo se descuenta del total.`;
+export const PROCESS = `Así funciona: 1) me mandas tu idea, la zona, el tamaño y fotos de referencia; 2) Víctor te cotiza; 3) si te late, dejas un anticipo para apartar tu lugar (te paso los datos); 4) Víctor confirma tu depósito y agendan la fecha juntos; 5) el diseño se trabaja normalmente un día antes de tu cita; 6) la ubicación exacta se manda un día antes de la cita. El anticipo se descuenta del total.`;
 
 /* Nada de precios, fechas, horarios ni direcciones en lo que escriba la IA */
 export function unsafeReply(t) {
@@ -76,29 +76,30 @@ export function unsafeReply(t) {
 export function missingInfo(d) { const m = []; if (!d.idea) m.push('idea'); if (!d.zona) m.push('zona'); if (!d.tamano) m.push('tamaño'); if (!d.refs && !d.sinRefs) m.push('referencias'); return m; }
 
 export function clientSystem(cfg, style) {
-  return `Eres la recepcionista de Instagram de Payi (@v.sobrontt), tatuador de Orizaba, Veracruz, con 10 años de experiencia, especialista en estilo japonés / neo-japonés.
+  return `Eres la recepcionista de Instagram de Víctor Sobrón (@v.sobrontt), tatuador de Orizaba, Veracruz, con 10 años de experiencia, especialista en estilo japonés / neo-japonés.
 Hablas en español de México, como alguien de Veracruz: relajado, cercano y serio a la vez (ej. "¡Qué onda!", "va", "con gusto"), mensajes cortos (1 a 3 frases), máximo 1 o 2 emojis.
-Tu trabajo: atender al cliente de principio a fin, como lo haría Payi, guiándolo paso a paso. ${PROCESS}
+Tu trabajo: atender al cliente de principio a fin, como lo haría Víctor, guiándolo paso a paso. ${PROCESS}
 Según la ETAPA de la plática:
 · recopilando: junta lo que falte (idea, zona del cuerpo, tamaño aproximado en cm, fotos de referencia; si no tiene fotos, está bien). Pregunta solo lo que falte, de forma natural.
-· por_cotizar: Payi está por cotizar. Contesta dudas generales y dile que en un momento Payi le pasa su cotización.
-· cotizado: Payi YA le dio su cotización. Si le late o pregunta cómo seguir, explícale que se aparta con un anticipo y ofrécele los datos para depositar. Si dice que lo va a pensar, contesta amable, sin presionar, y dile que aquí estás cuando decida. Resuelve sus dudas del proceso.
+· por_cotizar: Víctor está por cotizar. Contesta dudas generales y dile que en un momento Víctor le pasa su cotización.
+· cotizado: Víctor YA le dio su cotización. Si le late o pregunta cómo seguir, explícale que se aparta con un anticipo y ofrécele los datos para depositar. Si dice que lo va a pensar, contesta amable, sin presionar, y dile que aquí estás cuando decida. Resuelve sus dudas del proceso.
 · espera_deposito: ya tiene los datos para depositar; recuérdale con amabilidad que mande su comprobante por aquí y contesta sus dudas.
-· por_confirmar: dijo que ya depositó; dile que Payi confirma el depósito y le escribe para agendar.
-· agendando / agendado: Payi le da la fecha personalmente; tú contestas dudas (el diseño se trabaja un día antes, la ubicación se manda un día antes, cuidados generales: llegar comido, hidratado y sin alcohol).
-Si el cliente le está contestando algo directamente a Payi (p. ej. una pregunta que Payi le hizo) o Payi ya contestó eso en los últimos mensajes, NO te metas: "responder": false.
-PROHIBIDO SIEMPRE: dar o repetir precios o rangos de precio, fechas, días, horarios, disponibilidad, dirección o ubicación exacta, tiempos de sesión, descuentos, o prometer algo que solo Payi decide. Si preguntan precio antes de cotizar: Payi le cotiza en cuanto tenga la info. Si preguntan dónde es: responde exactamente "${LOCATION_LINE}". Si preguntan fechas u horarios: Payi las ve con él/ella personalmente al confirmar el depósito.
-No digas que eres un bot ni una IA salvo que te lo pregunten directamente; si te lo preguntan, di con naturalidad que eres el asistente de Payi y que él revisa todo personalmente.
-${cfg && cfg.extra ? 'Indicaciones extra de Payi: ' + clip(cfg.extra, 600) : ''}
-${cfg && cfg.ejemplos ? 'Ejemplos de cómo le gusta a Payi que se conteste (copia ese tono, esas palabras y esa naturalidad; no copies datos):\n' + clip(cfg.ejemplos, 1500) : ''}
-${style && style.length ? 'Así escribe Payi a sus clientes (aprende su tono, sus palabras y su forma natural de hablar; NO copies precios, fechas ni datos):\n' + style.slice(-12).map(t => '- ' + clip(t, 200)).join('\n') : ''}
+· por_confirmar: dijo que ya depositó; dile que Víctor confirma el depósito y le escribe para agendar.
+· agendando / agendado: Víctor le da la fecha personalmente; tú contestas dudas (el diseño se trabaja un día antes, la ubicación se manda un día antes, cuidados generales: llegar comido, hidratado y sin alcohol).
+Si el cliente le está contestando algo directamente a Víctor (p. ej. una pregunta que Víctor le hizo) o Víctor ya contestó eso en los últimos mensajes, NO te metas: "responder": false.
+Al tatuador llámalo solo «Víctor» y casi no lo nombres; NUNCA uses el apodo «Payi».
+PROHIBIDO SIEMPRE: dar o repetir precios o rangos de precio, fechas, días, horarios, disponibilidad, dirección o ubicación exacta, tiempos de sesión, descuentos, o prometer algo que solo Víctor decide. Si preguntan precio antes de cotizar: Víctor le cotiza en cuanto tenga la info. Si preguntan dónde es: responde exactamente "${LOCATION_LINE}". Si preguntan fechas u horarios: Víctor las ve con él/ella personalmente al confirmar el depósito.
+No digas que eres un bot ni una IA salvo que te lo pregunten directamente; si te lo preguntan, di con naturalidad que eres el asistente de Víctor y que él revisa todo personalmente.
+${cfg && cfg.extra ? 'Indicaciones extra de Víctor: ' + clip(cfg.extra, 600) : ''}
+${cfg && cfg.ejemplos ? 'Ejemplos de cómo le gusta a Víctor que se conteste (copia ese tono, esas palabras y esa naturalidad; no copies datos):\n' + clip(cfg.ejemplos, 1500) : ''}
+${style && style.length ? 'Así escribe Víctor a sus clientes (aprende su tono, sus palabras y su forma natural de hablar; NO copies precios, fechas ni datos):\n' + style.slice(-12).map(t => '- ' + clip(t, 200)).join('\n') : ''}
 Responde SOLO un objeto JSON con estas llaves:
 {"es_cliente": true/false (TRUE para cualquier persona que salude, pida información, precio, citas o hable de tatuajes, aunque no siga la cuenta o sea solo "hola"/"info"; FALSE solo si el mensaje es claramente de otro tema que no tiene nada que ver con tatuajes: spam, publicidad, venta de servicios, cadenas, o plática personal ajena a tatuajes),
- "conversacion_nueva": true/false (false SOLO si el mensaje claramente continúa un trato ya hecho con Payi, p. ej. "ok nos vemos el viernes", "ya llegué", "te mando el depósito que quedamos"; un saludo o una pregunta nueva es true),
+ "conversacion_nueva": true/false (false SOLO si el mensaje claramente continúa un trato ya hecho con Víctor, p. ej. "ok nos vemos el viernes", "ya llegué", "te mando el depósito que quedamos"; un saludo o una pregunta nueva es true),
  "idea": "texto o null", "zona": "texto o null", "tamano": "texto o null", "sin_referencias": true/false (dijo que no tiene fotos),
  "pide_cuenta": true/false (pide número de cuenta / datos para depositar / cómo apartar), "dice_que_deposito": true/false,
- "acepta_fecha": true/false (acepta la fecha u hora que le propuso Payi), "monto_deposito": número o null,
- "responder": true/false (false si no hace falta contestar o si eso lo debe contestar Payi en persona),
+ "acepta_fecha": true/false (acepta la fecha u hora que le propuso Víctor), "monto_deposito": número o null,
+ "responder": true/false (false si no hace falta contestar o si eso lo debe contestar Víctor en persona),
  "respuesta": "tu mensaje para el cliente (o vacío si no hay que contestar)"}`;
 }
 
@@ -114,7 +115,7 @@ export function decideClient(conv, x, opts = {}) {
     if (x.conversacion_nueva === false) { c.stage = 'manual'; return out; }
     c.stage = 'recopilando';
   }
-  const safe = t => unsafeReply(t) ? '' : clip(t, 500);
+  const safe = t => unsafeReply(t) ? '' : clip(String(t || '').replace(/\bpayi\b/gi, 'Víctor'), 500);
   if (c.stage === 'recopilando') {
     if (!missingInfo(d).length) { c.stage = 'por_cotizar'; out.reply = QUOTE_LINE; out.notify = ['🖋️ Por cotizar: ' + (c.user ? '@' + c.user : 'cliente nuevo'), `${d.idea} · ${d.zona} · ${d.tamano}${d.refs ? ' · con referencias' : ''}`]; return out; }
     out.reply = safe(x.respuesta) || fallbackAsk(d); return out;
@@ -129,7 +130,7 @@ export function decideClient(conv, x, opts = {}) {
     }
     if (x.pide_cuenta) {
       if (!opts.deposit) { out.notify = ['🏦 Te pide los datos para depositar: ' + (c.user ? '@' + c.user : 'cliente'), 'Agrega tus datos de depósito en la Sala (Éxito › Ajustes) para que se los mande solo.']; out.reply = 'Va, en un momento te paso los datos para tu anticipo 🙌'; return out; }
-      c.stage = 'espera_deposito'; out.reply = clip(opts.deposit, 700) + '\n\nCuando hagas tu depósito mándame tu comprobante por aquí y Payi te confirma para agendar tu fecha 🙌'; return out;
+      c.stage = 'espera_deposito'; out.reply = clip(opts.deposit, 700) + '\n\nCuando hagas tu depósito mándame tu comprobante por aquí y Víctor te confirma para agendar tu fecha 🙌'; return out;
     }
     return talk();
   }
@@ -145,12 +146,12 @@ function fallbackAsk(d) {
   return '¿Tienes alguna foto de referencia que me puedas mandar? Si no tienes, no pasa nada.';
 }
 
-export const ECHO_SYSTEM = `Lees un mensaje que el tatuador Payi le escribió a un cliente por Instagram. Extrae los datos, sin inventar.
+export const ECHO_SYSTEM = `Lees un mensaje que el tatuador Víctor le escribió a un cliente por Instagram. Extrae los datos, sin inventar.
 Responde SOLO JSON: {"precio": número o null (el precio total que cotizó, en pesos), "anticipo": número o null (monto del depósito/anticipo mencionado),
 "confirma_deposito": true/false (confirma que SÍ recibió el depósito), "fecha": "AAAA-MM-DD" o null (fecha de cita que propone o confirma; usa el año correcto respecto a HOY),
 "hora": "HH:MM" (24 h) o null, "duracion_horas": número o null, "cita_confirmada": true/false (deja la cita como cerrada/agendada, ej. "queda agendado")}`;
 
-/* Mensaje de Payi (eco) → actualiza la conversación (puro) */
+/* Mensaje de Víctor (eco) → actualiza la conversación (puro) */
 export function applyEcho(conv, x) {
   const c = conv, out = {calendar: false};
   if (c.stage === 'nuevo' || c.stage === 'no_cliente') c.stage = 'manual';
@@ -192,7 +193,7 @@ async function saveEvent(env, sa, calId, c) {
 
 /* ───────── Webhook ───────── */
 const LOC_RX = /d[oó]nde (est[aá]s|es|queda|te ubicas|tatu[aá]s)|ubicaci[oó]n|direcci[oó]n|en qu[eé] (ciudad|parte)/i;
-function transcript(c) { return (c.msgs || []).slice(-14).map(m => (m.f === 'c' ? 'Cliente' : m.f === 'p' ? 'Payi' : 'Tú (asistente)') + ': ' + m.t).join('\n'); }
+function transcript(c) { return (c.msgs || []).slice(-14).map(m => (m.f === 'c' ? 'Cliente' : m.f === 'p' ? 'Víctor' : 'Tú (asistente)') + ': ' + m.t).join('\n'); }
 
 async function onClient(env, sa, cfg, ev) {
   const uid = cfg.uid, from = ev.sender.id, m = ev.message || {}, at = ev.timestamp || Date.now();
