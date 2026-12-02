@@ -21,7 +21,7 @@ const WORKER = process.env.EXITO_URL || 'https://sala-exito.soobroon.workers.dev
 const GRAPH = 'https://graph.instagram.com/v25.0';
 const TZ = 'America/Mexico_City';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'exito-'));
-const DRY = process.argv.includes('--dry');
+const DRY = process.argv.includes('--dry') || !!process.env.PRUEBA; // PRUEBA: arma un reel de prueba con el material del último proyecto sin guardar, publicar ni avisar
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
 
 /* ───────── identidad SIN llaves: GitHub firma un token para esta corrida y el servidor de la Sala lo revisa ─────────
@@ -281,6 +281,7 @@ async function main() {
   try { const j = await (await W('/srv/brain')).json(); if (j.ok && j.learned) { BRAIN = j.learned.text; log('Cerebro de tatuaje (Neural Brain): conectado'); } else log('Cerebro de tatuaje: ' + (j.err || 'aún sin aprendizajes')); } catch (e) { log('Cerebro de tatuaje: ' + clip(e.message, 100)); }
   const notes = [], save = async () => { srv.at = Date.now(); if (!DRY) await W('/srv/save', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({s: JSON.stringify(srv)})}); };
 
+  if (process.env.PRUEBA) { const src = Object.values(srv.items).filter(x => x.projectId && (x.files || []).some(f => /^video/.test(f.type || ''))).sort((a, b) => (b.created || 0) - (a.created || 0))[0]; if (src) { srv.items['prueba-' + Date.now().toString(36)] = {status: 'nuevo', created: Date.now(), projectId: src.projectId, files: src.files, kind: 'reel', idea: src.idea || ''}; log('PRUEBA: reel de prueba con ' + src.files.length + ' archivo(s)'); } for (const [k, x] of Object.entries(srv.items)) if (!/^prueba-/.test(k) && x.status === 'nuevo') x.status = 'pausa-prueba'; }
   // 1) material suelto de antes (sin proyecto): cada envío es una pieza
   for (const it of app.items.filter(i => i && i.id && !i.deleted)) if (!srv.items[it.id]) srv.items[it.id] = {status: 'nuevo', created: Date.now(), files: it.files, kind: it.kind || '', about: it.about || '', legacy: true};
   // 2) proyectos: el Director arma piezas con el material nuevo (o con todo, si pediste «más contenido»)
@@ -371,6 +372,7 @@ async function main() {
           }
           engine = media.length > 1 ? 'carrusel 4:5' : 'foto 4:5';
         }
+        log('  equipo: ' + p.trail.map(t => t.a + ' → ' + clip(t.t, 140)).join(' | '));
         bev(id, 'creó', p.hook, `Agentes del Éxito armó un ${p.kind === 'reel' ? 'reel' : 'post'}: ${engine}. ${p.trail.map(t => t.a + ': ' + t.t).join(' · ')}`);
         Object.assign(st, {plan: p, beatStyle: p.beatStyle || '', media, engine, status: 'revisar', readyAt: Date.now(), err: '', tries: 0});
         if (!st.when || st.when < Date.now()) { st.when = nextSlot(p.kind, taken, c); taken.add(st.when); }

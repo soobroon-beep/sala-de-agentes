@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       calendario: {description: 'ID del calendario «🔥Tatuajes🔥» para guardar citas (opcional, solo una vez)', required: false, default: ''}
+      prueba: {description: 'Escribe «si» para armar un reel de PRUEBA (no guarda, no publica, no avisa)', required: false, default: ''}
       rehacer: {description: 'Escribe «revisar» para rehacer las piezas que esperan tu Sí/No', required: false, default: ''}
 permissions:
   contents: read
@@ -31,6 +32,7 @@ jobs:
           GROQ_KEY: ${{ secrets.GROQ_KEY }}
           CALENDARIO: ${{ inputs.calendario }}
           REHACER: ${{ inputs.rehacer }}
+          PRUEBA: ${{ inputs.prueba }}
       - name: Siguiente vuelta (respaldo por si el horario de GitHub no arranca)
         if: github.event_name != 'schedule'
         env:
