@@ -140,7 +140,7 @@ FÓRMULA VIRAL (obligatoria):
 4) LLAMADO: invitar a tatuarse («Agenda tu cita por DM», «¿El tuyo cuándo?»).
 NARRACIÓN (voz en off, la lee una voz mexicana): 25 a 35 palabras (el Reel ideal dura 15-25 s), primera persona como el tatuador, SIN decir su nombre (si hace falta, solo «Víctor»; NUNCA «Payi»), tono relajado y cercano de Orizaba/Veracruz pero serio, frases cortas, empieza con el gancho dicho distinto, cuenta la historia del tatuaje y TERMINA invitando a agendar por mensaje. Sin precios, sin fechas, sin direcciones.
 ORTOGRAFÍA PERFECTA en español: acentos (tatuaje, diseño, también, cómo, aquí), signos de apertura ¿ ¡, mayúscula inicial, sin errores ni palabras inventadas. Revisa dos veces cada texto.
-Caption: gancho + 1-2 frases de historia + llamado a la acción («Agenda por DM 📩»). 12 a 18 hashtags mezclando grandes y de nicho (japanese tattoo, neo japanese, tatuajes México, Veracruz, Orizaba).
+Caption: gancho + 1-2 frases de historia + llamado a la acción con PALABRA CLAVE para DM ligada al tatuaje (ej. «Escríbeme KOI por DM y te paso info 📩») + una línea de búsqueda local («📍 Tatuador en Orizaba, Veracruz») para que Instagram te muestre a quien busca tatuador en la zona. 12 a 18 hashtags mezclando grandes y de nicho (japanese tattoo, neo japanese, tatuajes México, Veracruz, Orizaba).
 Audio: recomienda un tipo de audio/canción en tendencia real para poner en TikTok/Instagram al publicar (ej. phonk japonés, lo-fi japonés, «trend» que esté sonando), en 1 frase.
 No menciones el nombre del tatuador en textos ni caption (basta @v.sobrontt); jamás escribas «Payi».
 NUNCA pongas precios ni promesas. No inventes datos del cliente.`;
@@ -163,6 +163,7 @@ Lo que el tatuador dice del material: ${clip(item.about || '(no explicó)', 600)
 Qué es cada archivo (todos se usan; lo que diga «resultado» o «final» va al final): ${item.files.map((f, i) => `${i + 1}. ${f.note || (/^video/.test(f.type) ? 'video' : 'foto')}`).join(' · ')}
 ${item.redo ? 'CAMBIOS QUE PIDIÓ EL TATUADOR A LA VERSIÓN ANTERIOR (PRIORIDAD MÁXIMA, cúmplelos todos): ' + clip(item.redo, 500) + '\nVersión anterior: ' + clip(JSON.stringify(ctx.prev || {}), 700) : ''}
 ${ctx.learn ? 'APRENDIZAJES DE LA ANALISTA (qué le funciona a esta cuenta): ' + clip(ctx.learn, 900) : ''}
+${ctx.brain ? 'CEREBRO DE TATUAJE DEL TATUADOR (lo que aprendió de sus gustos en InkBot, Neural Brain y aquí; síguelo, sobre todo sus reglas y lo que NO le gusta): ' + clip(ctx.brain, 1800) : ''}
 ${ctx.stats ? 'NÚMEROS REALES DE LA CUENTA (imita lo que rindió, evita lo que no): ' + clip(ctx.stats, 700) : ''}
 ${ctx.critique ? 'LA JUEZA VIRAL REGRESÓ TU GUION ANTERIOR (corrígelo a fondo, gancho nuevo y específico): ' + clip(ctx.critique, 600) + '\nGuion regresado: ' + clip(JSON.stringify(ctx.rejected || {}), 500) : ''}
 ${ctx.trends ? 'TENDENCIAS RECIENTES: ' + clip(ctx.trends, 500) : ''}
@@ -274,6 +275,10 @@ async function main() {
   const c = app.cfg;
   log(`Estado: Instagram ${cfg.igToken ? '@' + cfg.igUsername + ' ✓' : 'sin conectar'} · Sofi ${c.dmOn === false ? 'apagada' : 'encendida'} · datos de depósito ${c.deposit ? '✓' : 'faltan'} · carpeta de Drive ${c.folderId ? '✓' : 'aún no'} · ${app.projects.filter(p => !p.deleted).length} proyecto(s)`);
   if (c.on === false) { log('Agentes del Éxito en pausa'); return; }
+  // Neural Brain · cerebro «Tatuaje»: lo que ya aprendió de tus gustos (en InkBot y aquí) entra a todos los agentes
+  const BEV = [], bev = (id, act, title, text) => BEV.push({id: ('ex_' + String(id).replace(/[^A-Za-z0-9_-]/g, '').slice(-24) + '_' + act.replace(/[^a-z]/gi, '').slice(0, 10) + '_' + Date.now().toString(36)).slice(0, 60), act, type: 'reel de Agentes del Éxito', title: clip(String(title || '').replace(/\*/g, ''), 180), text: clip(text, 900), at: Date.now()});
+  let BRAIN = '';
+  try { const j = await (await W('/srv/brain')).json(); if (j.ok && j.learned) { BRAIN = j.learned.text; log('Cerebro de tatuaje (Neural Brain): conectado'); } else log('Cerebro de tatuaje: ' + (j.err || 'aún sin aprendizajes')); } catch (e) { log('Cerebro de tatuaje: ' + clip(e.message, 100)); }
   const notes = [], save = async () => { srv.at = Date.now(); if (!DRY) await W('/srv/save', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({s: JSON.stringify(srv)})}); };
 
   // 1) material suelto de antes (sin proyecto): cada envío es una pieza
@@ -282,7 +287,7 @@ async function main() {
   const projects = app.projects.filter(p => p && p.id && !p.deleted);
   for (const pr of projects) {
     const sp = srv.proj[pr.id] = srv.proj[pr.id] || {used: [], ideas: [], moreDone: 0};
-    const files = (pr.files || []).filter(f => f && f.driveId && !f.deleted), fresh = files.filter(f => !sp.used.includes(f.driveId));
+    const files = (pr.files || []).filter(f => f && f.driveId && !f.deleted && !f.ref), fresh = files.filter(f => !sp.used.includes(f.driveId));
     const busy = Object.values(srv.items).some(x => x.projectId === pr.id && ['nuevo', 'editando'].includes(x.status));
     const more = pr.more && pr.more !== sp.moreDone;
     const settle = fresh.length && Date.now() - Math.max(...fresh.map(f => f.at || 0)) > 10 * 6e4; // espera 10 min por si sigues subiendo
@@ -312,24 +317,26 @@ async function main() {
     try {
       log(`  pieza ${id.slice(-6)}: ${st.status}${st.tries ? ' · intentos ' + st.tries : ''}${st.err ? ' · ' + clip(st.err, 80) : ''}`);
       if (st.status === 'editando') { st.status = 'nuevo'; log('  la vuelta anterior se cortó a la mitad: la retomo'); } // solo corre una vuelta a la vez, así que «editando» al empezar = vuelta cortada
-      if (d.capAt && d.capAt !== st.capDone && st.plan) { st.capDone = d.capAt; if (typeof d.caption === 'string' && d.caption.trim()) st.plan.caption = clip(d.caption, 2000); if (typeof d.tags === 'string') st.plan.hashtags = d.tags.split(/[\s,]+/).filter(Boolean).map(t => '#' + t.replace(/^#+/, '')).slice(0, 25); log('  usé tu caption editado'); await save(); }
+      if (d.capAt && d.capAt !== st.capDone && st.plan) { st.capDone = d.capAt; if (typeof d.caption === 'string' && d.caption.trim()) st.plan.caption = clip(d.caption, 2000); if (typeof d.tags === 'string') st.plan.hashtags = d.tags.split(/[\s,]+/).filter(Boolean).map(t => '#' + t.replace(/^#+/, '')).slice(0, 25); log('  usé tu caption editado'); bev(id, 'editó el texto', st.plan.hook, 'Corrigió a mano la descripción/hashtags. Quedó así: ' + clip(st.plan.caption, 500)); await save(); }
       if (d.retry && d.retry !== st.retryDone) { st.retryDone = d.retry; if (['error', 'descartado'].includes(st.status)) { st.status = 'nuevo'; st.tries = 0; st.err = ''; } }
-      if (d.redo && d.redoAt && d.redoAt !== st.redoDone && ['revisar', 'aprobado', 'error'].includes(st.status)) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt; }
+      if (d.redo && d.redoAt && d.redoAt !== st.redoDone && ['revisar', 'aprobado', 'error'].includes(st.status)) { bev(id, 'pidió cambio', st.plan && st.plan.hook, 'Al ver el reel pidió: ' + d.redo); st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt; }
       if (process.env.REHACER === 'revisar' && st.status === 'revisar' && d.ok == null) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt || st.redoDone; piece.redo = piece.redo || 'Hazlo mucho más viral: gancho fuerte, voz narrada, música, usa TODOS los clips y termina con el resultado.'; log('  la rehago con el formato nuevo'); }
       if (st.status === 'nuevo' || (st.status === 'error' && (st.tries || 0) < 6 && Date.now() - (st.errAt || 0) > 20 * 6e4)) {
         if (rendered >= 3) continue; rendered++; st.status = 'editando'; st.editAt = Date.now(); await save();
         log(`Kai planea «${clip(piece.about, 50)}»`);
-        const stt = crew.stats(srv), trail = [], ctx = {learn: srv.learn, trends: srv.trends && srv.trends.list.join(' · '), recent, prev: st.prev, stats: crew.statsText(stt)};
+        const stt = crew.stats(srv), trail = [], ctx = {brain: BRAIN, learn: srv.learn, trends: srv.trends && srv.trends.list.join(' · '), recent, prev: st.prev, stats: crew.statsText(stt)};
         ctx.hookType = crew.nico(srv); trail.push({a: 'Nico', t: 'Tipo de gancho esta vez: ' + ctx.hookType});
         let p = await plan(piece, ctx); trail.push({a: 'Kai', t: `Guion: «${p.hook.replace(/\*/g, '')}»`}, {a: 'Lía', t: 'Corrigió ortografía, acentos y signos'});
         if (d.hookTxt) { p.hook = clip(d.hookTxt, 90); trail.push({a: 'Kai', t: 'Usé tu título: «' + p.hook + '»'}); }
         if (p.kind === 'reel' && !d.hookTxt) for (let r = 0; r < 3; r++) { // Vira revisa; si no engancha, se lo regresa a Kai (máx. 2 veces)
-          const v = await crew.vira(aiJSON, {item: piece, plan: p, recent, st: stt});
+          const v = await crew.vira(aiJSON, {item: piece, plan: p, recent, st: stt, brain: BRAIN});
           trail.push({a: 'Vira', t: `${v.score}/10 · ${v.ok ? 'pasa: engancha' : 'lo regresa: ' + v.notes.join(' ')}`}); log(`  Vira: ${v.score}/10${v.ok ? '' : ' · ' + clip(v.notes.join(' '), 140)}`);
           if (v.ok || r === 2) break;
           p = await plan(piece, Object.assign({}, ctx, {critique: [...v.notes, v.fix].filter(Boolean).join(' '), rejected: {gancho: p.hook, lineas: p.lines, narracion: p.narration}})); trail.push({a: 'Kai', t: `Nuevo guion: «${p.hook.replace(/\*/g, '')}»`});
         }
-        if (p.kind === 'reel') { try { const cz = await crew.ciro(aiJSON, {item: piece, plan: p, st: stt, learn: srv.learn}); if (cz) { p.tpl = cz.tpl; trail.push({a: 'Ciro', t: `Formato «${cz.tpl}»: ${cz.why}`}); } } catch {} }
+        if (p.kind === 'reel') { try { const cz = await crew.ciro(aiJSON, {item: piece, plan: p, st: stt, learn: srv.learn}); if (cz) { p.tpl = cz.tpl; p.hookMode = cz.hookMode; trail.push({a: 'Ciro', t: `Formato «${cz.tpl}»${cz.hookMode === 'teaser' ? ', abre con el resultado y rebobina' : cz.hookMode === 'order' ? ', resultado al final' : ''}: ${cz.why}`}); } } catch {}
+          if (c.musica !== false) { const bt = crew.beto(srv, p.tpl); p.beatStyle = bt.style; trail.push({a: 'Beto', t: bt.why}); }
+        }
         try { p.hashtags = await crew.tago(aiJSON, {plan: p, item: piece, st: stt}); trail.push({a: 'Tago', t: p.hashtags.slice(0, 6).join(' ') + '…'}); } catch {}
         p.trail = trail;
         if (st.carrusel && p.kind !== 'reel') p.kind = 'post';
@@ -347,7 +354,10 @@ async function main() {
           const raw = path.join(dir, 'reel-raw.mp4'), out = path.join(dir, 'reel.mp4');
           let renderInfo = null, voice = null; // voz narrada mexicana (gratis) con el tiempo de cada palabra
           if (p.narration && c.voz !== false) { try { voice = await require('./tts').narrate(p.narration, path.join(dir, 'voz'), {voice: c.vozTipo || 'jorge'}); log(`  voz narrada lista (${voice.words.length} palabras)`); } catch (e) { log('  sin voz narrada: ' + clip(e.message, 100)); } }
-          try { const {renderWithInkBot} = require('./inkbot-render'); const r = renderInfo = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw, voice, music: c.musica === false ? 'none' : 'beat', log}); engine = 'InkBot · ' + (r.tplName || r.tpl) + (r.voice ? ' · voz' : '') + (r.audioMode === 'beat' ? ' · música' : '') + ` · ${(r.clips || []).filter(x => !x.bad).length}/${clips.length} clips`; p.tpl = r.tpl; if ((r.clips || []).some(x => x.bad)) log('  clips que InkBot no abrió: ' + r.clips.filter(x => x.bad).map(x => x.name).join(', ')); }
+          try { const {renderWithInkBot} = require('./inkbot-render'); let ref = null; const rf = pr && (pr.files || []).filter(f => f && f.ref && f.driveId && !f.deleted).slice(-1)[0];
+            if (rf) { try { ref = {file: normVideo(await driveGet(rf.driveId, path.join(dir, 'ref-src' + ((String(rf.name).match(/\.[a-z0-9]+$/i) || ['.mp4'])[0]))), path.join(dir, 'ref.mp4')), note: rf.note || ''}; } catch (e) { log('  no pude abrir el viral de referencia: ' + clip(e.message, 80)); } }
+            const r = renderInfo = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw, voice, music: c.musica === false ? 'none' : 'beat', beatStyle: p.beatStyle, hookMode: p.hookMode, ref, log});
+            if (r.clone) p.trail.push({a: 'Rex', t: r.clone.err ? 'No pude copiar el ritmo del viral (' + clip(r.clone.err, 60) + ')' : `Copió el ritmo del viral de referencia (${r.clone.cuts} cortes)`}); engine = 'InkBot · ' + (r.tplName || r.tpl) + (r.voice ? ' · voz' : '') + (r.audioMode === 'beat' ? ' · música' : '') + ` · ${(r.clips || []).filter(x => !x.bad).length}/${clips.length} clips`; p.tpl = r.tpl; if ((r.clips || []).some(x => x.bad)) log('  clips que InkBot no abrió: ' + r.clips.filter(x => x.bad).map(x => x.name).join(', ')); }
           catch (e) { log('  InkBot no pudo (' + clip(e.message, 120) + '): editor de respaldo'); fallbackEdit(clips, p.hook, raw, +c.reelSecs || 30, voice); engine = 'respaldo (ffmpeg)' + (voice ? ' · voz' : ''); }
           igVideo(raw, out); const mel = crew.melo(out); p.trail.push({a: 'Rex', t: engine}, {a: 'Melo', t: mel.ok ? 'Voz y música al volumen de Instagram (-14 LUFS)' : '⚠ el audio salió muy bajo'}, {a: 'Remi', t: crew.remi(durOf(out), (renderInfo && renderInfo.edl) || [])});
           try { const vol = (require('child_process').spawnSync('ffmpeg', ['-i', out, '-af', 'volumedetect', '-f', 'null', '-'], {encoding: 'utf8'}).stderr.match(/mean_volume: (-?[\d.]+)/) || [])[1]; log(`  Rex: ${engine} · ${Math.round(durOf(out))} s · audio ${vol != null ? vol + ' dB' : 'NO'} · gancho «${clip(p.hook, 60)}» · voz «${clip(p.narration, 160)}»`); } catch {}
@@ -361,31 +371,34 @@ async function main() {
           }
           engine = media.length > 1 ? 'carrusel 4:5' : 'foto 4:5';
         }
-        Object.assign(st, {plan: p, media, engine, status: 'revisar', readyAt: Date.now(), err: '', tries: 0});
+        bev(id, 'creó', p.hook, `Agentes del Éxito armó un ${p.kind === 'reel' ? 'reel' : 'post'}: ${engine}. ${p.trail.map(t => t.a + ': ' + t.t).join(' · ')}`);
+        Object.assign(st, {plan: p, beatStyle: p.beatStyle || '', media, engine, status: 'revisar', readyAt: Date.now(), err: '', tries: 0});
         if (!st.when || st.when < Date.now()) { st.when = nextSlot(p.kind, taken, c); taken.add(st.when); }
         notes.push({title: '🎬 Listo para revisar' + (pr ? ' · ' + pr.name : ''), body: `${p.kind === 'reel' ? 'Reel' : media.length > 1 ? 'Carrusel' : 'Publicación'}: «${p.hook.replace(/\*/g, '')}». Dale Sí, No o pide cambios.`, tag: 'exito-rev', path: '/revisar'});
         await save();
       }
-      if (st.status === 'revisar' && d.ok === true) { st.status = 'aprobado'; if (!st.when || st.when < Date.now()) { st.when = nextSlot(st.plan.kind, taken, c); taken.add(st.when); } }
-      if (['revisar', 'aprobado'].includes(st.status) && d.ok === false) st.status = 'descartado';
+      if (st.status === 'revisar' && d.ok === true) { bev(id, 'le gustó 👍', st.plan.hook, `Aprobó este reel para publicar. Formato ${st.plan.tpl || '—'}, música ${st.beatStyle || '—'}, gancho tipo ${st.plan.hookType || '—'}. ${(st.plan.trail || []).filter(t => t.a === 'Vira' || t.a === 'Remi').map(t => t.a + ': ' + t.t).join(' · ')}`); st.status = 'aprobado'; if (!st.when || st.when < Date.now()) { st.when = nextSlot(st.plan.kind, taken, c); taken.add(st.when); } }
+      if (['revisar', 'aprobado'].includes(st.status) && d.ok === false) { bev(id, 'no le gustó 👎', st.plan && st.plan.hook, `Descartó este reel. Formato ${st.plan && st.plan.tpl || '—'}, música ${st.beatStyle || '—'}, gancho tipo ${st.plan && st.plan.hookType || '—'}.`); st.status = 'descartado'; }
       if (d.when && d.when !== st.whenSet) { st.when = d.when; st.whenSet = d.when; }
       if (st.status === 'aprobado' && d.now && d.now !== st.nowDone) { st.when = Date.now(); st.nowDone = d.now; }
       if (st.status === 'aprobado' && st.when <= Date.now() + 5 * 6e4) {
         if (!cfg.igToken) { if (!st.warned) { st.warned = 1; notes.push({title: '⚠️ Falta conectar Instagram', body: 'Tienes publicaciones aprobadas. Entra a Éxito › Ajustes y conecta Instagram.'}); } continue; }
         log(`Max publica «${clip(st.plan.hook, 40)}»`);
-        st.ig = DRY ? {id: 'dry', at: Date.now()} : await publishIG(cfg, st, app); st.status = 'publicado';
+        st.ig = DRY ? {id: 'dry', at: Date.now()} : await publishIG(cfg, st, app); st.status = 'publicado'; bev(id, 'publicó', st.plan.hook, 'Se publicó en Instagram.');
         notes.push({title: '✅ Publicado en Instagram', body: `«${st.plan.hook.replace(/\*/g, '')}»${st.plan.kind === 'reel' ? ' · el video para TikTok te espera en la Sala' : ''}`, tag: 'exito-pub', path: '/semana'});
         await save();
       }
       if (st.status === 'publicado' && st.ig && st.ig.id !== 'dry' && Date.now() - st.ig.at < 30 * 864e5 && Date.now() - (st.mAt || 0) > 6 * 3600e3) { st.metrics = await insights(cfg, st); st.mAt = Date.now(); }
+      if (st.metrics && !st.brainMet && st.ig && Date.now() - st.ig.at > 48 * 3600e3) { st.brainMet = 1; const m = st.metrics; bev(id, 'resultado', st.plan.hook, `A las 48 h: ${m.views || 0} reproducciones, ${m.reach || 0} cuentas, ${m.likes || 0} likes, ${m.comments || 0} comentarios, ${m.shares || 0} compartidos, ${m.saved || 0} guardados. Formato ${st.plan.tpl || '—'}, música ${st.beatStyle || '—'}, gancho tipo ${st.plan.hookType || '—'}.`); }
     } catch (e) { st.status = 'error'; st.err = clip(e.message, 300); st.errAt = Date.now(); st.tries = (st.tries || 0) + 1; log('  ✗ ' + st.err); if (st.tries === 1) notes.push({title: '⚠️ Algo falló en Agentes del Éxito', body: st.err}); }
   }
   for (const id of Object.keys(srv.items)) if (!ids.includes(id)) delete srv.items[id];
   for (const k of Object.keys(srv.proj)) if (!projects.some(p => p.id === k)) delete srv.proj[k];
   const live = ids.map(id => ({id}));
-  if (Date.now() - ((srv.report && srv.report.at) || 0) > 7 * 864e5) { try { await analyst(srv, live); } catch (e) { log('Vera: ' + e.message); } }
+  if (Date.now() - ((srv.report && srv.report.at) || 0) > 7 * 864e5) { try { await analyst(srv, live); if (srv.report && srv.report.at > Date.now() - 6e5) bev('vera', 'informe semanal', 'Informe de Vera (analista)', srv.report.resumen + ' Aprendizajes: ' + (srv.learn || '')); } catch (e) { log('Vera: ' + e.message); } }
   if (Date.now() - ((srv.trends && srv.trends.at) || 0) > 3 * 864e5) { try { await trends(srv); } catch (e) { log('Tito: ' + e.message); } }
   srv.ig = {connected: !!cfg.igToken, username: cfg.igUsername || ''};
+  if (BEV.length && !DRY) { try { const j = await (await W('/srv/brain', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({events: BEV})})).json(); log(`Cerebro de tatuaje: ${j.ok ? j.n + ' recuerdo(s) guardado(s)' : 'no se pudo (' + clip(j.err, 100) + ')'}`); } catch (e) { log('Cerebro de tatuaje: ' + clip(e.message, 100)); } }
   await save();
   if (notes.length && !DRY) await push(notes.map(n => Object.assign({tag: 'exito'}, n)));
   log(`Listo: ${projects.length} proyecto(s) · ${ids.length} pieza(s) · ${rendered} editada(s) · ${notes.length} aviso(s)`);

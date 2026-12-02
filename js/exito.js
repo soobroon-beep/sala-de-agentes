@@ -167,16 +167,16 @@
     const fresh = files.filter(f => Date.now() - (f.at || 0) < 10 * 6e4).length;
     return `<div class="ex-card glass"><div class="ex-ph"><button class="ex-pe big" data-a="exPEmoji" data-id="${id}" title="Cambiar ícono">${p.emoji || '📁'}</button><div><h3>${esc(p.name)}</h3><small class="muted">${files.length} archivo(s) en tu Drive · ${pc.length} pieza(s)</small></div></div>
       <textarea class="in" rows="2" data-pa="${id}" placeholder="¿De qué trata este proyecto? (ayuda mucho al equipo)">${esc(p.about || '')}</textarea></div>
-      <div class="ex-card glass"><h3>⬆️ Subir material a «${esc(p.name)}»</h3><p class="muted small">Videos del proceso y fotos del resultado, en orden: el primero abre el video y el último es el resultado. Puedes subir más cuando quieras.</p>
+      <div class="ex-card glass"><h3>⬆️ Subir material a «${esc(p.name)}»</h3><p class="muted small">Videos del proceso y fotos del resultado, en orden: el primero abre el video y el último es el resultado. Puedes subir más cuando quieras.</p><p class="muted small">🔥 Truco: si viste un Reel viral que te gustó, guárdalo (o haz grabación de pantalla) y súbelo aquí marcándolo como «viral de otra cuenta»: Rex copia su ritmo de cortes con tus clips.</p>
       <label class="btn wide ex-pick"><input type="file" accept="video/*,image/*" multiple data-a="exPick" data-pid="${id}" hidden>📁 Elegir fotos y videos</label>
       <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file glass"><div class="ex-th">${/^video/.test(f.file.type) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span>${i + 1}</span></div>
-        <div class="ex-fi"><small>${esc(f.file.name)} · ${(f.file.size / 1048576).toFixed(1)} MB</small><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué es? (opcional) ej. plantilla, sombras, resultado…" value="${esc(f.note || '')}">${f.p != null ? `<div class="ex-bar"><i style="width:${Math.round(f.p * 100)}%"></i></div>` : ''}</div>
+        <div class="ex-fi"><small>${esc(f.file.name)} · ${(f.file.size / 1048576).toFixed(1)} MB</small><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué es? (opcional) ej. plantilla, sombras, resultado…" value="${esc(f.note || '')}">${/^video/.test(f.file.type) ? `<label class="ex-refck"><input type="checkbox" data-a="exRefCk" data-i="${i}" ${f.ref ? 'checked' : ''}> 🔥 Es un Reel viral de otra cuenta: no se publica, solo copiamos su ritmo de cortes</label>` : ''}${f.p != null ? `<div class="ex-bar"><i style="width:${Math.round(f.p * 100)}%"></i></div>` : ''}</div>
         <button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button></div>`).join('')}</div>
       ${u.files.length ? `<button class="btn pri wide" data-a="exSend" data-pid="${id}" ${u.busy ? 'disabled' : ''}>${u.busy ? 'Subiendo…' : '🚀 Subir ' + u.files.length + ' archivo(s) al proyecto'}</button>` : ''}</div>
       ${fresh ? `<p class="ex-alert glass">⏳ El Director espera 10 minutos desde lo último que subiste (por si subes más) y luego decide qué Reels y publicaciones salen de este material.</p>` : ''}
       <div class="ex-acts"><button class="btn" data-a="exMore" data-id="${id}" ${!files.length ? 'disabled' : ''}>✨ Crear más contenido de este proyecto</button></div>
       <h3 class="ex-h">Contenido de este proyecto</h3>${pc.length ? pc.sort((a, b) => (b.s.created || 0) - (a.s.created || 0)).map(x => pieceCard(x.id, true)).join('') : '<p class="empty glass">Aún no hay piezas. Sube material y en la siguiente vuelta (máx. 1 hora) el equipo arma Reels y publicaciones.</p>'}
-      ${files.length ? `<details class="ex-cap"><summary>Material subido (${files.length})</summary><ul class="ex-mat">${files.map(f => `<li>${/^video/.test(f.type) ? '🎬' : '🖼️'} ${esc(f.name)}${f.note ? ' — ' + esc(f.note) : ''}</li>`).join('')}</ul></details>` : ''}
+      ${files.length ? `<details class="ex-cap"><summary>Material subido (${files.length})</summary><ul class="ex-mat">${files.map(f => `<li>${f.ref ? '🔥 <b>Viral de referencia</b> ·' : /^video/.test(f.type) ? '🎬' : '🖼️'} ${esc(f.name)}${f.note ? ' — ' + esc(f.note) : ''}</li>`).join('')}</ul></details>` : ''}
       <button class="btn sm ghost" data-a="exPDel" data-id="${id}">🗑️ Borrar proyecto</button>`;
   }
 
@@ -332,6 +332,7 @@
   });
   document.addEventListener('change', async e => {
     const t = e.target; if (!t.closest || !t.closest('.ex')) return;
+    if (t.dataset.a === 'exRefCk' && upl) { upl.files[+t.dataset.i].ref = t.checked; return; }
     if (t.dataset.a === 'exPick') { if (!upl || upl.pid !== t.dataset.pid) upl = {files: [], pid: t.dataset.pid}; [...t.files].forEach(f => upl.files.push({file: f, note: '', url: URL.createObjectURL(f)})); t.value = ''; paint(); }
     else if (t.dataset.a === 'exWhen' && t.value) { setDec(t.dataset.id, {when: Date.parse(t.value + ':00-06:00')}); await save(); toast('📅 Fecha cambiada'); }
     else if (t.dataset.pa) { projById(t.dataset.pa).about = t.value.trim().slice(0, 800); await save(); toast('Guardado'); }
@@ -353,7 +354,7 @@
       for (const f of upl.files.slice()) {
         f.p = 0; paint();
         const driveId = await putFile(f.file, fid, x => { f.p = x; const bar = $$('.ex-bar i')[upl.files.indexOf(f)]; if (bar) bar.style.width = Math.round(x * 100) + '%'; });
-        p.files.push({driveId, name: f.file.name, type: f.file.type || (/\.(mp4|mov|m4v|webm)$/i.test(f.file.name) ? 'video/mp4' : 'image/jpeg'), size: f.file.size, note: f.note || '', at: Date.now()});
+        p.files.push({driveId, name: f.file.name, type: f.file.type || (/\.(mp4|mov|m4v|webm)$/i.test(f.file.name) ? 'video/mp4' : 'image/jpeg'), size: f.file.size, note: f.note || '', ref: !!f.ref, at: Date.now()});
         await save(); // se guarda uno por uno: si se corta la señal no pierdes lo ya subido
       }
       upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; toast('🚀 Subido a «' + p.name + '». El equipo arma el contenido en la siguiente vuelta.'); paint();

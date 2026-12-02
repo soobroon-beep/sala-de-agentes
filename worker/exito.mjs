@@ -9,7 +9,7 @@
    Secretos: FB_SA (cuenta de servicio de Firebase), GROQ_KEY (IA gratis), IG_APP_SECRET (clave secreta de la app de Instagram),
              MEDIA_KEY (firma de la bodega y de los avisos que manda el servidor de contenido). Avisos al celular: propios (webpush.mjs). */
 
-import {verifyIdToken, saOf, fsGet, fsMerge, b64u} from './fbauth.mjs';
+import {verifyIdToken, saOf, fsGet, fsMerge, b64u, accessToken, encode, decode} from './fbauth.mjs';
 import {pushAll, addSub, vapidKeys} from './webpush.mjs';
 import {verifyGitHub} from './ghoidc.mjs';
 import {groqJSON} from './groq.mjs';
@@ -328,6 +328,19 @@ async function trusted(req, env) {
   return !!(env.MEDIA_KEY && sameStr(req.headers.get('x-key') || '', env.MEDIA_KEY));
 }
 const SRV_DOCS = new Set(['exito', 'exito_srv']);
+/* ───────── Neural Brain · cerebro «Tatuaje» (mismo cerebro que usa INKBOT) ─────────
+   Usa la cuenta de servicio que ya tiene permiso en neural-brain-148a4 (la de VORTEX). Tu cuenta de Neural Brain se encuentra por tu correo de Google. */
+const NB = 'neural-brain-148a4', NBDOC = `projects/${NB}/databases/(default)/documents`;
+async function nbFetch(sa, url, body) {
+  const r = await fetch('https://firestore.googleapis.com/v1/' + url, {method: body ? 'POST' : 'GET', headers: {authorization: 'Bearer ' + await accessToken(sa), 'content-type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('Neural Brain ' + r.status + ': ' + JSON.stringify(j.error && j.error.message || j).slice(0, 140)); return j;
+}
+async function nbUser(sa, cfg) {
+  if (cfg.nbUid) return cfg.nbUid; if (!cfg.email) throw new Error('Abre Agentes del Éxito en la Sala una vez para enlazar tu correo');
+  const j = await nbFetch(sa, NBDOC + ':runQuery', {structuredQuery: {from: [{collectionId: 'users'}], where: {fieldFilter: {field: {fieldPath: 'email'}, op: 'EQUAL', value: {stringValue: cfg.email}}}, limit: 1}});
+  const d = (j || []).find(x => x.document); if (!d) throw new Error('No encontré tu cuenta de Neural Brain con ese correo (entra una vez a Neural Brain)');
+  const uid = d.document.name.split('/').pop(); await fsMerge(sa, 'exito/config', {nbUid: uid}); return uid;
+}
 async function srv(req, env, path) {
   if (!await trusted(req, env)) return new Response('No autorizado', {status: 401});
   const sa = saOf(env); if (!sa) return new Response('Falta FB_SA', {status: 500});
@@ -342,6 +355,18 @@ async function srv(req, env, path) {
     await fsMerge(sa, `users/${cfg.uid}/data/exito_srv`, {s: b.s, at: Date.now()}); return J({ok: true});
   }
   if (path === '/srv/config' && req.method === 'POST') { const b = await req.json(); const o = {}; if (typeof b.calendarId === 'string' && b.calendarId.length < 200) o.calendarId = b.calendarId; if (Object.keys(o).length) await fsMerge(sa, 'exito/config', o); return J({ok: true}); }
+  if (path === '/srv/brain') { // GET: lo que sabe tu cerebro de tatuaje · POST {events}: le manda lo que hizo el equipo
+    try {
+      const uid = await nbUser(sa, cfg), base = `${NBDOC}/users/${uid}/brains/tatuaje`;
+      if (req.method === 'POST') {
+        const b = await req.json(), evs = (Array.isArray(b.events) ? b.events : []).slice(0, 100).filter(e => e && /^ex_[A-Za-z0-9_-]{4,60}$/.test(e.id || ''));
+        if (evs.length) await nbFetch(sa, NBDOC + ':commit', {writes: evs.map(e => ({update: {name: `${base}/inkbot/${e.id}`, fields: Object.fromEntries(Object.entries({app: 'inkbot', via: 'exito', act: String(e.act || '').slice(0, 40), type: String(e.type || '').slice(0, 40), title: String(e.title || '').slice(0, 180), text: String(e.text || '').slice(0, 900), at: +e.at || Date.now()}).map(([k, v]) => [k, encode(v)]))}}))});
+        return J({ok: true, n: evs.length});
+      }
+      const j = await nbFetch(sa, base).catch(e => { if (/ 404/.test(e.message)) return {}; throw e; }), l = j.fields && j.fields.learned ? decode(j.fields.learned) : null;
+      return J({ok: true, learned: l && l.text ? {text: String(l.text).slice(0, 4000), at: l.at || 0} : null});
+    } catch (e) { return J({ok: false, err: String(e.message).slice(0, 200)}); }
+  }
   if (path.startsWith('/srv/drive/')) { // baja tu material de Google Drive (la carpeta que la Sala compartió con el servidor), sin guardarlo
     const id = path.split('/')[3]; if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) return new Response('id', {status: 400});
     const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {headers: {authorization: 'Bearer ' + await gToken(sa, 'https://www.googleapis.com/auth/drive.readonly')}});
@@ -373,7 +398,7 @@ export default {
       if (path === '/hello' && req.method === 'POST') { // la Sala avisa quién es el dueño (la primera vez que abres Agentes del Éxito)
         const b = await req.json().catch(() => ({})), who = await verifyIdToken(b.t || ''), sa = saOf(env), cfg = sa ? await config(sa) : {};
         if (!who || (cfg.uid && cfg.uid !== who.uid)) return new Response(JSON.stringify({ok: false}), {status: 401, headers: cors(req)});
-        if (!cfg.uid) await fsMerge(sa, 'exito/config', {uid: who.uid});
+        if (!cfg.uid || (who.emailVerified && who.email && cfg.email !== who.email)) await fsMerge(sa, 'exito/config', Object.assign({uid: who.uid}, who.emailVerified && who.email ? {email: who.email} : {}));
         return new Response(JSON.stringify({ok: true}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
       if (path === '/push/key') return new Response(JSON.stringify({key: (await vapidKeys(env)).pub}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});

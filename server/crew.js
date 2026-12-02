@@ -43,8 +43,9 @@ Gancho de Kai: «${plan.hook}» · Narración: «${clip(plan.narration, 200)}»
 ${statsText(st) ? 'DATOS REALES: ' + statsText(st) : 'Aún no hay datos de la cuenta.'}
 ${learn ? 'Aprendizajes de la analista: ' + clip(learn, 500) : ''}
 ${item.redo ? 'El tatuador pidió: ' + clip(item.redo, 300) : ''}
-Responde SOLO JSON: {"formato": "una clave de la lista", "porque": "1 frase"}`);
-  return FORMATS[j.formato] ? {tpl: j.formato, why: clip(j.porque, 160)} : null;
+Apertura: «teaser» = abre 1 segundo con el resultado y «rebobina» al inicio (engancha mucho si el resultado es espectacular); «orden» = cuenta la historia en orden y guarda el resultado para el final (mejor si el suspenso es el gancho).
+Responde SOLO JSON: {"formato": "una clave de la lista", "apertura": "teaser|orden", "porque": "1 frase"}`);
+  return FORMATS[j.formato] ? {tpl: j.formato, hookMode: j.apertura === 'teaser' ? 'teaser' : j.apertura === 'orden' ? 'order' : '', why: clip(j.porque, 160)} : null;
 }
 
 /* ── Vira · Juez viral (antes de editar: si el gancho no engancha, se regresa) ── */
@@ -57,7 +58,7 @@ function hardChecks(plan, recent) {
   if (plan.narration && !/mensaje|dm|agenda|cita/i.test(plan.narration)) out.push('La narración no invita a agendar al final.');
   return out;
 }
-async function vira(aiJSON, {item, plan, recent, st}) {
+async function vira(aiJSON, {item, plan, recent, st, brain}) {
   const hard = hardChecks(plan, recent);
   let j = {calificacion: hard.length ? 5 : 8, problemas: [], arreglo: ''};
   try {
@@ -67,6 +68,7 @@ Gancho en pantalla: «${plan.hook}»
 Textos: ${JSON.stringify(plan.lines)}
 Voz en off: «${plan.narration}»
 ${statsText(st) ? 'Lo que le ha funcionado a esta cuenta: ' + statsText(st) : ''}
+${brain ? 'Gustos aprendidos del tatuador (su cerebro de tatuaje; si el guion va contra esto, bájale la calificación): ' + clip(brain, 1200) : ''}
 ${hard.length ? 'Fallas ya detectadas: ' + hard.join(' ') : ''}
 Responde SOLO JSON: {"calificacion": 1-10, "problemas": ["máx 3, cortos"], "arreglo": "instrucción concreta para que el guionista lo mejore"}`);
   } catch {}
@@ -140,4 +142,16 @@ function remi(dur, edl) {
   if (cuts) out.push(`${cuts} tomas (cambio cada ${avg.toFixed(1)} s${avg > 4 ? ' ⚠ lento' : ''})`);
   return out.join(' · ');
 }
-module.exports = {nico, remi, HOOK_TYPES, ciro, vira, hardChecks, tago, melo, pia, stats, statsText, FORMATS, BANNED_HOOKS, LOCAL};
+/* ── Beto · Música: elige el estilo del beat INKBOT (todos libres de derechos) según el ánimo y lo que mejor te ha rendido ── */
+const BEAT_STYLES = {taiko: 'Taiko japonés', phonk: 'Phonk', trap: 'Trap japonés', lofi: 'Lo-fi', drill: 'Drill oscuro'};
+function beto(srv, tpl) {
+  const pub = Object.values(srv.items || {}).filter(s => s.ig && s.metrics && s.beatStyle), by = {};
+  pub.forEach(s => { const v = +(s.metrics.views || s.metrics.reach || 0); by[s.beatStyle] = by[s.beatStyle] || {n: 0, v: 0}; by[s.beatStyle].n++; by[s.beatStyle].v += v; });
+  const calm = ['narrado', 'significado', 'asmr'].includes(tpl), pool = calm ? ['lofi', 'taiko', 'lofi'] : ['phonk', 'trap', 'taiko', 'drill', 'phonk'];
+  const best = Object.entries(by).filter(([k, o]) => o.n >= 2 && pool.includes(k)).sort((a, b) => b[1].v / b[1].n - a[1].v / a[1].n)[0];
+  const recent = Object.values(srv.items || {}).filter(s => s.beatStyle).sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).slice(0, 2).map(s => s.beatStyle);
+  if (best && Math.random() < .5) return {style: best[0], why: `${BEAT_STYLES[best[0]]}: es el que mejor te ha rendido (${Math.round(best[1].v / best[1].n)} reproducciones promedio)`};
+  const fresh = pool.filter(x => !recent.includes(x)), pick = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
+  return {style: pick, why: `${BEAT_STYLES[pick]}${calm ? ' (video calmado)' : ' (video con energía)'}, distinto a los últimos`};
+}
+module.exports = {beto, BEAT_STYLES, nico, remi, HOOK_TYPES, ciro, vira, hardChecks, tago, melo, pia, stats, statsText, FORMATS, BANNED_HOOKS, LOCAL};
