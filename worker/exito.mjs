@@ -287,22 +287,38 @@ async function refreshToken(env) {
   else await notify(env, cfg.uid, '⚠️ Instagram se desconectó de la Sala', 'Entra a Éxito › Ajustes y vuelve a conectar Instagram.');
 }
 
-/* ───────── Bodega de medios (KV «exm:») ───────── */
-async function media(req, env, path) {
-  const id = path.split('/')[2] || ''; if (!/^[A-Za-z0-9_.-]{4,80}$/.test(id)) return new Response('id', {status: 400});
-  if (req.method === 'PUT' || req.method === 'DELETE') {
+/* ───────── Bodega de medios (KV): los videos llegan en pedazos de 4 MB y se sirven como un solo archivo ───────── */
+const CHUNK = 4 * 1024 * 1024;
+async function media(req, env, path, ctx) {
+  const parts = path.split('/'), id = parts[2] || ''; if (!/^[A-Za-z0-9_.-]{4,80}$/.test(id)) return new Response('id', {status: 400});
+  const J = (o, st) => new Response(JSON.stringify(o), {status: st || 200, headers: {'content-type': 'application/json'}});
+  if (req.method === 'PUT' || req.method === 'DELETE' || req.method === 'POST') {
     if (!await trusted(req, env)) return new Response('No autorizado', {status: 401});
-    if (req.method === 'DELETE') { await env.KV.delete('exm:' + id); return new Response('ok'); }
-    const buf = await req.arrayBuffer(); if (buf.byteLength > 25 * 1024 * 1024) return new Response('Muy grande', {status: 413});
-    await env.KV.put('exm:' + id, buf, {expirationTtl: 40 * 864e5, metadata: {type: req.headers.get('content-type') || 'application/octet-stream', size: buf.byteLength}});
-    return new Response(JSON.stringify({ok: true, url: new URL(req.url).origin + '/m/' + id + '?s=' + await mediaSig(env.MEDIA_KEY, id)}), {headers: {'content-type': 'application/json'}});
+    const meta = await env.KV.get('exmeta:' + id, 'json');
+    if (req.method === 'DELETE') { if (meta) for (let k = 0; k < meta.parts; k++) await env.KV.delete(`exm:${id}:${k}`); await env.KV.delete('exmeta:' + id); return J({ok: true}); }
+    const q = new URL(req.url).searchParams;
+    if (req.method === 'PUT') { // un pedazo
+      const k = +q.get('part') || 0, buf = await req.arrayBuffer(); if (buf.byteLength > CHUNK + 1024) return J({ok: false, error: 'pedazo muy grande'}, 413);
+      await env.KV.put(`exm:${id}:${k}`, buf, {expirationTtl: 40 * 864e5}); return J({ok: true, part: k});
+    }
+    const b = await req.json().catch(() => ({})); // POST = terminar: cuántos pedazos, tamaño y tipo
+    const m = {parts: +b.parts || 1, size: +b.size || 0, type: String(b.type || 'application/octet-stream').slice(0, 60), chunk: CHUNK, at: Date.now()};
+    await env.KV.put('exmeta:' + id, JSON.stringify(m), {expirationTtl: 40 * 864e5});
+    return J({ok: true, url: new URL(req.url).origin + '/m/' + id + '?s=' + await mediaSig(env.MEDIA_KEY || env.IG_APP_SECRET, id)});
   }
-  const s = new URL(req.url).searchParams.get('s') || ''; if (!env.MEDIA_KEY || !sameStr(s, await mediaSig(env.MEDIA_KEY, id))) return new Response('No autorizado', {status: 401});
-  const {value, metadata} = await env.KV.getWithMetadata('exm:' + id, {type: 'arrayBuffer'}); if (!value) return new Response('No existe', {status: 404});
-  const h = {'content-type': (metadata && metadata.type) || 'application/octet-stream', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600', 'access-control-allow-origin': '*'};
-  const rg = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') || '');
-  if (rg) { const n = value.byteLength, a = rg[1] ? +rg[1] : n - +rg[2], z = rg[1] && rg[2] ? Math.min(+rg[2], n - 1) : n - 1; if (a >= n || a < 0) return new Response('', {status: 416, headers: {'content-range': 'bytes */' + n}}); return new Response(value.slice(a, z + 1), {status: 206, headers: Object.assign(h, {'content-range': `bytes ${a}-${z}/${n}`})}); }
-  return new Response(value, {headers: h});
+  const s = new URL(req.url).searchParams.get('s') || ''; if (!sameStr(s, await mediaSig(env.MEDIA_KEY || env.IG_APP_SECRET, id))) return new Response('No autorizado', {status: 401});
+  const m = await env.KV.get('exmeta:' + id, 'json'); if (!m) return new Response('No existe', {status: 404});
+  const n = m.size, h = {'content-type': m.type, 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600', 'access-control-allow-origin': '*'};
+  let a = 0, z = n - 1, status = 200; const rg = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') || '');
+  if (rg) { a = rg[1] ? +rg[1] : n - +rg[2]; z = rg[1] && rg[2] ? Math.min(+rg[2], n - 1) : n - 1; if (a >= n || a < 0 || a > z) return new Response('', {status: 416, headers: {'content-range': 'bytes */' + n}}); status = 206; h['content-range'] = `bytes ${a}-${z}/${n}`; }
+  h['content-length'] = String(z - a + 1);
+  if (req.method === 'HEAD') return new Response(null, {status, headers: h});
+  const {readable, writable} = new TransformStream(), w = writable.getWriter();
+  ctx.waitUntil((async () => {
+    try { for (let k = Math.floor(a / m.chunk); k <= Math.floor(z / m.chunk); k++) { const buf = new Uint8Array(await env.KV.get(`exm:${id}:${k}`, 'arrayBuffer')), off = k * m.chunk; await w.write(buf.subarray(Math.max(0, a - off), Math.min(buf.length, z - off + 1))); } await w.close(); }
+    catch (e) { try { await w.abort(e); } catch {} }
+  })());
+  return new Response(readable, {status, headers: h});
 }
 
 /* ───────── puerta para el trabajo de contenido (GitHub Actions de la Sala, sin llaves en el repo) ───────── */
@@ -345,7 +361,7 @@ export default {
       if (path === '/ig/webhook' && req.method === 'POST') return webhook(req, env, ctx);
       if (path === '/ig/start') return igStart(req, env);
       if (path === '/ig/callback') return igCallback(req, env);
-      if (path.startsWith('/m/') || path.startsWith('/media/')) return media(req, env, path.replace('/media/', '/m/'));
+      if (path.startsWith('/m/') || path.startsWith('/media/')) return media(req, env, path.replace('/media/', '/m/'), ctx);
       if (req.method === 'OPTIONS') return new Response(null, {headers: cors(req)});
       if (path === '/info') {
         const sa = saOf(env), cfg = sa ? await config(sa).catch(() => ({})) : {};

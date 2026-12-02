@@ -94,3 +94,17 @@ test('IA a prueba de fallas: usa los modelos que existen, espera el límite y sa
   const out = await G.groqJSON('k', 's', 'u', {fetchFn, maxWaitMs: 5000});
   assert.equal(out.gancho, 'Koi'); assert.ok(!calls.some(c => /llama-3.3|whisper/.test(c))); assert.ok(calls[calls.length - 1].endsWith(':txt'));
 });
+
+test('bodega: guarda un video de 10 MB en pedazos y lo sirve entero y por rangos', async () => {
+  const W = (await import('../worker/exito.mjs')).default, store = new Map();
+  const KV = {get: async (k, t) => { const v = store.get(k); if (v == null) return null; return t === 'json' ? JSON.parse(v) : t === 'arrayBuffer' ? v : v; }, put: async (k, v) => { store.set(k, typeof v === 'string' ? v : v.slice(0)); }, delete: async k => store.delete(k), getWithMetadata: async () => ({})};
+  const env = {KV, MEDIA_KEY: 'k'}, waits = [], ctx = {waitUntil: p => waits.push(p)};
+  const data = new Uint8Array(10 * 1024 * 1024 + 123).map((_, i) => i % 251), C = 4 * 1024 * 1024, n = Math.ceil(data.length / C);
+  for (let k = 0; k < n; k++) { const r = await W.fetch(new Request(`https://x.dev/media/vid1.mp4?part=${k}`, {method: 'PUT', headers: {'x-key': 'k'}, body: data.slice(k * C, (k + 1) * C)}), env, ctx); assert.equal(r.status, 200); }
+  const done = await (await W.fetch(new Request('https://x.dev/media/vid1.mp4', {method: 'POST', headers: {'x-key': 'k', 'content-type': 'application/json'}, body: JSON.stringify({parts: n, size: data.length, type: 'video/mp4'})}), env, ctx)).json();
+  const url = done.url.replace('https://x.dev', 'https://x.dev');
+  const full = new Uint8Array(await (await W.fetch(new Request(url), env, ctx)).arrayBuffer()); assert.equal(full.length, data.length); assert.equal(full[C + 5], data[C + 5]); assert.equal(full[data.length - 1], data[data.length - 1]);
+  const r = await W.fetch(new Request(url, {headers: {range: `bytes=${C - 10}-${C + 9}`}}), env, ctx); assert.equal(r.status, 206); const part = new Uint8Array(await r.arrayBuffer()); assert.equal(part.length, 20); assert.equal(part[0], data[C - 10]); assert.equal(part[19], data[C + 9]);
+  assert.equal((await W.fetch(new Request('https://x.dev/m/vid1.mp4?s=mal'), env, ctx)).status, 401);
+  await Promise.all(waits);
+});

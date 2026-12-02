@@ -50,9 +50,13 @@ async function driveGet(id, out) {
 }
 
 /* ───────── bodega del Worker ───────── */
-async function putMedia(id, file, type) {
-  const buf = fs.readFileSync(file); if (buf.length > 25 * 1024 * 1024) throw new Error('El archivo editado pesa más de 25 MB');
-  const j = await (await W(`/media/${id}`, {method: 'PUT', headers: {'content-type': type}, body: buf})).json(); if (!j.url) throw new Error('Bodega sin URL'); return j.url;
+async function putMedia(id, file, type) { // en pedazos de 4 MB (el servidor de la Sala no recibe archivos grandes de un jalón)
+  const buf = fs.readFileSync(file), C = 4 * 1024 * 1024, n = Math.max(1, Math.ceil(buf.length / C));
+  for (let k = 0; k < n; k++) {
+    for (let t = 0; ; t++) { try { await W(`/media/${id}?part=${k}`, {method: 'PUT', headers: {'content-type': 'application/octet-stream'}, body: buf.subarray(k * C, (k + 1) * C)}); break; } catch (e) { if (t >= 3) throw e; await sleep(2000 * (t + 1)); } }
+  }
+  const j = await (await W(`/media/${id}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({parts: n, size: buf.length, type})})).json();
+  if (!j.url) throw new Error('Bodega sin URL'); return j.url;
 }
 
 /* ───────── IA (la gratis de siempre: Groq) en JSON ───────── */
