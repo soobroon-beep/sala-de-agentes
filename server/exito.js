@@ -60,6 +60,7 @@ async function putMedia(id, file, type) { // en pedazos de 4 MB (el servidor de 
 }
 
 /* ───────── IA (la gratis de siempre: Groq) en JSON ───────── */
+const crew = require('./crew');
 let groq = null;
 async function aiJSON(system, user) { groq = groq || await import('../worker/groq.mjs'); return groq.groqJSON(process.env.GROQ_KEY, system, user, {temperature: .6, max: 3000, maxWaitMs: 90e3}); }
 
@@ -97,6 +98,7 @@ function normVideo(src, out) {
 }
 function normPhoto(src, out) { ff(['-i', src, '-frames:v', '1', '-q:v', '2', out]); return out; }
 function igPhoto(src, out) { ff(['-i', src, '-vf', 'scale=1080:1350:force_original_aspect_ratio=increase,crop=1080:1350', '-frames:v', '1', '-q:v', '2', out]); return out; }
+function thumb2(src, out) { ff(['-i', src, '-vf', 'scale=360:-2', '-frames:v', '1', '-q:v', '4', out]); return out; }
 function thumb(src, out) { ff(['-ss', '1', '-i', src, '-vf', 'scale=360:-2', '-frames:v', '1', '-q:v', '4', out]); return out; }
 
 /* Editor de respaldo (si InkBot no puede): los mejores momentos de cada clip (más movimiento), en tu orden, con el gancho arriba */
@@ -157,12 +159,15 @@ async function plan(item, ctx) {
   const vids = item.files.filter(f => /^video/.test(f.type)).length, pics = item.files.length - vids;
   const kind = item.kind || (vids ? 'reel' : 'post');
   const u = `MATERIAL: ${vids} video(s) y ${pics} foto(s), en este orden. Formato: ${kind === 'reel' ? 'REEL vertical con voz narrada y música' : pics > 1 ? 'CARRUSEL de fotos' : 'PUBLICACIÓN con foto'}.
-Lo que Payi dice del material: ${clip(item.about || '(no explicó)', 600)}
+Lo que el tatuador dice del material: ${clip(item.about || '(no explicó)', 600)}
 Qué es cada archivo (todos se usan; lo que diga «resultado» o «final» va al final): ${item.files.map((f, i) => `${i + 1}. ${f.note || (/^video/.test(f.type) ? 'video' : 'foto')}`).join(' · ')}
-${item.redo ? 'CAMBIOS QUE PIDIÓ PAYI A LA VERSIÓN ANTERIOR (PRIORIDAD MÁXIMA, cúmplelos todos): ' + clip(item.redo, 500) + '\nVersión anterior: ' + clip(JSON.stringify(ctx.prev || {}), 700) : ''}
+${item.redo ? 'CAMBIOS QUE PIDIÓ EL TATUADOR A LA VERSIÓN ANTERIOR (PRIORIDAD MÁXIMA, cúmplelos todos): ' + clip(item.redo, 500) + '\nVersión anterior: ' + clip(JSON.stringify(ctx.prev || {}), 700) : ''}
 ${ctx.learn ? 'APRENDIZAJES DE LA ANALISTA (qué le funciona a esta cuenta): ' + clip(ctx.learn, 900) : ''}
+${ctx.stats ? 'NÚMEROS REALES DE LA CUENTA (imita lo que rindió, evita lo que no): ' + clip(ctx.stats, 700) : ''}
+${ctx.critique ? 'LA JUEZA VIRAL REGRESÓ TU GUION ANTERIOR (corrígelo a fondo, gancho nuevo y específico): ' + clip(ctx.critique, 600) + '\nGuion regresado: ' + clip(JSON.stringify(ctx.rejected || {}), 500) : ''}
 ${ctx.trends ? 'TENDENCIAS RECIENTES: ' + clip(ctx.trends, 500) : ''}
 Ganchos recientes (NO repetir): ${ctx.recent.join(' | ') || '—'}
+Ganchos PROHIBIDOS por gastados: «Nadie vio cómo quedó», «Nadie esperaba…», «Mira cómo quedó», «Así quedó», «Espera al final». El gancho debe nombrar algo concreto de ESTE tatuaje (la mascota, el koi, la zona, el reto, el detalle).
 Responde SOLO JSON: {"gancho": "gancho en pantalla (máx 8 palabras; marca la palabra clave con *asteriscos*)", "lineas": ["3 a 5 textos cortos en pantalla, en orden de la historia"],
 "narracion": "voz en off de 25 a 35 palabras que termina invitando a agendar por mensaje", "caption": "caption completo", "hashtags": ["#..."], "formato": "uno de: revelacion, narrado, antesdespues, timelapse, pov, etapas, significado, encuesta, asmr, marca, local, tendencia, mitos", "audio": "audio/canción en tendencia para ponerle al publicar", "porque": "en 1 frase por qué este enfoque"}`;
   let j;
@@ -189,7 +194,7 @@ async function ig(cfg, pathq, method = 'GET', params) {
 async function waitReady(cfg, id) { for (let i = 0; i < 60; i++) { const s = await ig(cfg, `/${id}?fields=status_code,status`); if (s.status_code === 'FINISHED') return; if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error('Instagram no pudo procesar el archivo: ' + (s.status || s.status_code)); await sleep(10000); } throw new Error('Instagram tardó demasiado en procesar'); }
 async function publishIG(cfg, st, app) {
   const caption = clip(st.plan.caption + '\n.\n' + st.plan.hashtags.join(' '), 2200), me = cfg.igUserId; let cid;
-  if (st.plan.kind === 'reel') { const c = await ig(cfg, `/${me}/media`, 'POST', {media_type: 'REELS', video_url: st.media[0].url, caption, share_to_feed: app.cfg.reelsInFeed ? 'true' : 'false'}); cid = c.id; await waitReady(cfg, cid); }
+  if (st.plan.kind === 'reel') { const c = await ig(cfg, `/${me}/media`, 'POST', {media_type: 'REELS', video_url: st.media[0].url, caption, ...(st.media[0].cover ? {cover_url: st.media[0].cover} : {}), share_to_feed: app.cfg.reelsInFeed ? 'true' : 'false'}); cid = c.id; await waitReady(cfg, cid); }
   else if (st.media.length === 1) { const c = await ig(cfg, `/${me}/media`, 'POST', {image_url: st.media[0].url, caption}); cid = c.id; await waitReady(cfg, cid); }
   else { const kids = []; for (const m of st.media.slice(0, 10)) { const c = await ig(cfg, `/${me}/media`, 'POST', m.type === 'video' ? {media_type: 'VIDEO', video_url: m.url, is_carousel_item: 'true'} : {image_url: m.url, is_carousel_item: 'true'}); kids.push(c.id); } for (const k of kids) await waitReady(cfg, k);
     const c = await ig(cfg, `/${me}/media`, 'POST', {media_type: 'CAROUSEL', children: kids.join(','), caption}); cid = c.id; await waitReady(cfg, cid); }
@@ -306,13 +311,25 @@ async function main() {
     try {
       log(`  pieza ${id.slice(-6)}: ${st.status}${st.tries ? ' · intentos ' + st.tries : ''}${st.err ? ' · ' + clip(st.err, 80) : ''}`);
       if (st.status === 'editando') { st.status = 'nuevo'; log('  la vuelta anterior se cortó a la mitad: la retomo'); } // solo corre una vuelta a la vez, así que «editando» al empezar = vuelta cortada
+      if (d.capAt && d.capAt !== st.capDone && st.plan) { st.capDone = d.capAt; if (typeof d.caption === 'string' && d.caption.trim()) st.plan.caption = clip(d.caption, 2000); if (typeof d.tags === 'string') st.plan.hashtags = d.tags.split(/[\s,]+/).filter(Boolean).map(t => '#' + t.replace(/^#+/, '')).slice(0, 25); log('  usé tu caption editado'); await save(); }
       if (d.retry && d.retry !== st.retryDone) { st.retryDone = d.retry; if (['error', 'descartado'].includes(st.status)) { st.status = 'nuevo'; st.tries = 0; st.err = ''; } }
       if (d.redo && d.redoAt && d.redoAt !== st.redoDone && ['revisar', 'aprobado', 'error'].includes(st.status)) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt; }
       if (process.env.REHACER === 'revisar' && st.status === 'revisar' && d.ok == null) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt || st.redoDone; piece.redo = piece.redo || 'Hazlo mucho más viral: gancho fuerte, voz narrada, música, usa TODOS los clips y termina con el resultado.'; log('  la rehago con el formato nuevo'); }
       if (st.status === 'nuevo' || (st.status === 'error' && (st.tries || 0) < 6 && Date.now() - (st.errAt || 0) > 20 * 6e4)) {
         if (rendered >= 3) continue; rendered++; st.status = 'editando'; st.editAt = Date.now(); await save();
         log(`Kai planea «${clip(piece.about, 50)}»`);
-        const p = await plan(piece, {learn: srv.learn, trends: srv.trends && srv.trends.list.join(' · '), recent, prev: st.prev});
+        const stt = crew.stats(srv), trail = [], ctx = {learn: srv.learn, trends: srv.trends && srv.trends.list.join(' · '), recent, prev: st.prev, stats: crew.statsText(stt)};
+        let p = await plan(piece, ctx); trail.push({a: 'Kai', t: `Guion: «${p.hook.replace(/\*/g, '')}»`}, {a: 'Lía', t: 'Corrigió ortografía, acentos y signos'});
+        if (d.hookTxt) { p.hook = clip(d.hookTxt, 90); trail.push({a: 'Kai', t: 'Usé tu título: «' + p.hook + '»'}); }
+        if (p.kind === 'reel' && !d.hookTxt) for (let r = 0; r < 3; r++) { // Vira revisa; si no engancha, se lo regresa a Kai (máx. 2 veces)
+          const v = await crew.vira(aiJSON, {item: piece, plan: p, recent, st: stt});
+          trail.push({a: 'Vira', t: `${v.score}/10 · ${v.ok ? 'pasa: engancha' : 'lo regresa: ' + v.notes.join(' ')}`}); log(`  Vira: ${v.score}/10${v.ok ? '' : ' · ' + clip(v.notes.join(' '), 140)}`);
+          if (v.ok || r === 2) break;
+          p = await plan(piece, Object.assign({}, ctx, {critique: [...v.notes, v.fix].filter(Boolean).join(' '), rejected: {gancho: p.hook, lineas: p.lines, narracion: p.narration}})); trail.push({a: 'Kai', t: `Nuevo guion: «${p.hook.replace(/\*/g, '')}»`});
+        }
+        if (p.kind === 'reel') { try { const cz = await crew.ciro(aiJSON, {item: piece, plan: p, st: stt, learn: srv.learn}); if (cz) { p.tpl = cz.tpl; trail.push({a: 'Ciro', t: `Formato «${cz.tpl}»: ${cz.why}`}); } } catch {} }
+        try { p.hashtags = await crew.tago(aiJSON, {plan: p, item: piece, st: stt}); trail.push({a: 'Tago', t: p.hashtags.slice(0, 6).join(' ') + '…'}); } catch {}
+        p.trail = trail;
         if (st.carrusel && p.kind !== 'reel') p.kind = 'post';
         const dir = fs.mkdtempSync(path.join(TMP, id.slice(0, 20) + '-'));
         const clips = []; for (const [k, f] of piece.files.entries()) { const ext = (String(f.name || '').match(/\.[a-z0-9]+$/i) || [isVid(f) ? '.mp4' : '.jpg'])[0]; clips.push(Object.assign({}, f, {file: await driveGet(f.driveId, path.join(dir, k + ext))})); }
@@ -330,10 +347,11 @@ async function main() {
           if (p.narration && c.voz !== false) { try { voice = await require('./tts').narrate(p.narration, path.join(dir, 'voz'), {voice: c.vozTipo || 'jorge'}); log(`  voz narrada lista (${voice.words.length} palabras)`); } catch (e) { log('  sin voz narrada: ' + clip(e.message, 100)); } }
           try { const {renderWithInkBot} = require('./inkbot-render'); const r = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw, voice, music: c.musica === false ? 'none' : 'beat', log}); engine = 'InkBot · ' + (r.tplName || r.tpl) + (r.voice ? ' · voz' : '') + (r.audioMode === 'beat' ? ' · música' : '') + ` · ${(r.clips || []).filter(x => !x.bad).length}/${clips.length} clips`; p.tpl = r.tpl; if ((r.clips || []).some(x => x.bad)) log('  clips que InkBot no abrió: ' + r.clips.filter(x => x.bad).map(x => x.name).join(', ')); }
           catch (e) { log('  InkBot no pudo (' + clip(e.message, 120) + '): editor de respaldo'); fallbackEdit(clips, p.hook, raw, +c.reelSecs || 30, voice); engine = 'respaldo (ffmpeg)' + (voice ? ' · voz' : ''); }
-          igVideo(raw, out);
+          igVideo(raw, out); const mel = crew.melo(out); p.trail.push({a: 'Rex', t: engine}, {a: 'Melo', t: mel.ok ? 'Voz y música al volumen de Instagram (-14 LUFS)' : '⚠ el audio salió muy bajo'});
           try { const vol = (require('child_process').spawnSync('ffmpeg', ['-i', out, '-af', 'volumedetect', '-f', 'null', '-'], {encoding: 'utf8'}).stderr.match(/mean_volume: (-?[\d.]+)/) || [])[1]; log(`  Rex: ${engine} · ${Math.round(durOf(out))} s · audio ${vol != null ? vol + ' dB' : 'NO'} · gancho «${clip(p.hook, 60)}» · voz «${clip(p.narration, 160)}»`); } catch {}
-          const th = thumb(out, path.join(dir, 'th.jpg')), tag = Date.now().toString(36);
-          media.push({type: 'video', url: await putMedia(`${id}-v${tag}.mp4`, out, 'video/mp4'), secs: Math.round(durOf(out)), thumb: await putMedia(`${id}-t${tag}.jpg`, th, 'image/jpeg')});
+          const tag = Date.now().toString(36); let cover = null, th;
+          try { cover = await crew.pia({video: out, hook: p.hook, out: path.join(dir, 'cover.jpg'), chrome: require('./inkbot-render').CHROME, dur: durOf(out)}); th = thumb2(cover, path.join(dir, 'th.jpg')); p.trail.push({a: 'Pía', t: 'Portada con la mejor toma del resultado y el gancho en grande'}); } catch (e) { log('  Pía: ' + clip(e.message, 100)); th = thumb(out, path.join(dir, 'th.jpg')); }
+          media.push({type: 'video', url: await putMedia(`${id}-v${tag}.mp4`, out, 'video/mp4'), secs: Math.round(durOf(out)), thumb: await putMedia(`${id}-t${tag}.jpg`, th, 'image/jpeg'), cover: cover ? await putMedia(`${id}-c${tag}.jpg`, cover, 'image/jpeg') : ''});
         } else {
           for (const [k, cl] of clips.entries()) {
             if (isImg(cl)) { const o = igPhoto(cl.file, path.join(dir, `p${k}.jpg`)); media.push({type: 'image', url: await putMedia(`${id}-p${k}-${Date.now().toString(36)}.jpg`, o, 'image/jpeg')}); }

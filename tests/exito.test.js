@@ -108,3 +108,24 @@ test('bodega: guarda un video de 10 MB en pedazos y lo sirve entero y por rangos
   assert.equal((await W.fetch(new Request('https://x.dev/m/vid1.mp4?s=mal'), env, ctx)).status, 401);
   await Promise.all(waits);
 });
+
+/* Equipo de video (Vira, Tago, Ciro, Stats) sin red: la IA se simula */
+const crew = require('../server/crew.js');
+test('Vira regresa ganchos genéricos, con «Payi» o sin invitación a agendar', async () => {
+  const bad = await crew.vira(async () => ({calificacion: 9, problemas: [], arreglo: ''}), {item: {about: 'perrito'}, plan: {hook: '*Nadie* vio cómo quedó', lines: [], narration: 'Soy Payi, quedó chido'}, recent: []});
+  assert.equal(bad.ok, false); assert.ok(bad.notes.some(n => /genérico/.test(n))); assert.ok(bad.notes.some(n => /Payi/.test(n)));
+  const good = await crew.vira(async () => ({calificacion: 9, problemas: [], arreglo: ''}), {item: {about: 'perrito'}, plan: {hook: 'Su *salchicha* ya vive en su brazo', lines: [], narration: 'Si quieres el tuyo mándame mensaje'}, recent: []});
+  assert.equal(good.ok, true); assert.equal(good.score, 9);
+  const meh = await crew.vira(async () => ({calificacion: 6, problemas: ['lento'], arreglo: 'más directo'}), {item: {}, plan: {hook: 'Un koi para Mario', lines: [], narration: 'agenda por mensaje'}, recent: []});
+  assert.equal(meh.ok, false);
+});
+test('Tago siempre incluye Orizaba/Veracruz, limpia acentos y no pasa de 18', async () => {
+  const t = await crew.tago(async () => ({hashtags: ['#Tatuaje Japonés', 'koi', ...Array.from({length: 30}, (_, i) => '#tag' + i)]}), {plan: {hook: 'x', hashtags: []}, item: {about: 'koi'}});
+  assert.ok(t.includes('#orizaba') && t.includes('#veracruz')); assert.ok(t.includes('#tatuajejapones')); assert.ok(t.length <= 18);
+});
+test('Ciro solo acepta formatos válidos; Stats calcula promedios reales', async () => {
+  assert.equal((await crew.ciro(async () => ({formato: 'revelacion', porque: 'x'}), {item: {files: [], about: ''}, plan: {hook: '', narration: ''}})).tpl, 'revelacion');
+  assert.equal(await crew.ciro(async () => ({formato: 'inventado'}), {item: {files: [], about: ''}, plan: {hook: '', narration: ''}}), null);
+  const st = crew.stats({items: {a: {ig: {}, metrics: {views: 100}, plan: {tpl: 'etapas', hook: 'A', hashtags: ['#koi']}}, b: {ig: {}, metrics: {views: 300}, plan: {tpl: 'revelacion', hook: 'B', hashtags: ['#koi']}}}});
+  assert.equal(st.avg, 200); assert.equal(st.best[0].gancho, 'B'); assert.equal(st.formats[0].k, 'revelacion'); assert.equal(st.tags[0].k, '#koi');
+});

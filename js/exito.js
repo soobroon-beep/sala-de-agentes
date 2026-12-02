@@ -20,15 +20,21 @@
   const ago = t => { if (!t) return '—'; const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'ahora' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; };
   const hk = s => esc(String(s || '').replace(/\*/g, ''));
 
-  const TEAM = [
-    {id: 'kai', name: 'Kai', role: 'Estratega', icon: 'cohete', color: '#E8B64A', what: 'Decide qué publicar, el gancho, el caption y el día'},
-    {id: 'rex', name: 'Rex', role: 'Editor', icon: 'robot', color: '#CC0000', what: 'Edita tus Reels con el motor de INKBOT'},
-    {id: 'luna', name: 'Luna', role: 'Revisión', icon: 'luna', color: '#a78bfa', what: 'Te lo pasa para tu Sí / No'},
-    {id: 'max', name: 'Max', role: 'Publicador', icon: 'satelite', color: '#548fff', what: 'Publica a su hora y deja listo TikTok'},
-    {id: 'sofi', name: 'Sofi', role: 'Recepcionista', icon: 'estrella', color: '#00A86B', what: 'Contesta Instagram y junta la info para cotizar'},
-    {id: 'vera', name: 'Vera', role: 'Analista', icon: 'planeta', color: '#fb923c', what: 'Audita qué funcionó, qué no y por qué'},
-    {id: 'tito', name: 'Tito', role: 'Tendencias', icon: 'cometa', color: '#20bf9f', what: 'Novedades del tatuaje japonés'}
+  const TEAM = [ // g: v = equipo de videos (en orden de trabajo), c = equipo de clientes, a = aprendizaje
+    {id: 'kai', g: 'v', name: 'Kai', role: 'Guionista', icon: 'cohete', color: '#E8B64A', what: 'Escribe el gancho, los textos, la voz y el caption con fórmula viral'},
+    {id: 'lia', g: 'v', name: 'Lía', role: 'Correctora', icon: 'luna', color: '#a78bfa', what: 'Revisa ortografía, acentos y signos de todo el texto'},
+    {id: 'vira', g: 'v', name: 'Vira', role: 'Jueza viral', icon: 'vortice', color: '#ff4d8d', what: 'Califica el gancho y los primeros 2 segundos; si no engancha, se lo regresa a Kai'},
+    {id: 'ciro', g: 'v', name: 'Ciro', role: 'Cinematógrafo', icon: 'astronauta', color: '#38bdf8', what: 'Elige el formato y el ritmo según tu material y lo que te ha funcionado'},
+    {id: 'rex', g: 'v', name: 'Rex', role: 'Editor', icon: 'robot', color: '#CC0000', what: 'Edita con el motor de INKBOT usando todos tus clips'},
+    {id: 'melo', g: 'v', name: 'Melo', role: 'Audio', icon: 'ovni', color: '#22d3ee', what: 'Voz narrada + música al ritmo, al volumen que pide Instagram'},
+    {id: 'pia', g: 'v', name: 'Pía', role: 'Portadista', icon: 'estrella', color: '#f59e0b', what: 'Arma la portada con la mejor toma del resultado y el gancho en grande'},
+    {id: 'tago', g: 'v', name: 'Tago', role: 'Hashtags', icon: 'pulpo', color: '#84cc16', what: 'Hashtags de Orizaba/Veracruz, de tu estilo y los que ya te dieron alcance'},
+    {id: 'max', g: 'v', name: 'Max', role: 'Publicador', icon: 'satelite', color: '#548fff', what: 'Publica a su hora con su portada y deja listo TikTok'},
+    {id: 'vera', g: 'a', name: 'Vera', role: 'Analista', icon: 'planeta', color: '#fb923c', what: 'Mide cada publicación y le enseña al equipo qué funcionó y qué no'},
+    {id: 'tito', g: 'a', name: 'Tito', role: 'Tendencias', icon: 'cometa', color: '#20bf9f', what: 'Novedades y tendencias del tatuaje japonés'},
+    {id: 'sofi', g: 'c', name: 'Sofi', role: 'Recepcionista', icon: 'alien', color: '#00A86B', what: 'Contesta Instagram y junta la info para cotizar'}
   ];
+  const AG = Object.fromEntries(TEAM.map(a => [a.name, a]));
   const av = (a, n) => `<span class="av" style="--c:${a.color};width:${n}px;height:${n}px"><img src="${BASE}icons/bots/${a.icon}.png" alt=""></span>`;
   const STAGE = {nuevo: ['Nuevo', ''], recopilando: ['Sofi le pregunta', 'run'], por_cotizar: ['🖋️ Te toca cotizar', 'tu'], cotizado: ['Cotizado', ''], espera_deposito: ['Esperando depósito', 'run'],
     por_confirmar: ['💸 Dice que depositó', 'tu'], agendando: ['Agendando fecha', 'tu'], agendado: ['📅 Agendado', 'ok'], manual: ['Lo llevas tú', ''], no_cliente: ['Otro tema (Sofi no contesta)', 'mute']};
@@ -85,11 +91,19 @@
   }
 
   /* ───────── pantallas ───────── */
-  const TABS = [['', 'Equipo'], ['proyectos', 'Proyectos'], ['revisar', 'Revisar'], ['semana', '📅 Programado'], ['clientes', 'Clientes'], ['analista', 'Analista'], ['ajustes', 'Ajustes']];
+  const GROUPS = [
+    {k: 'equipo', n: '👥 Equipo', tabs: [['', 'Cómo funciona']]},
+    {k: 'videos', n: '🎬 Videos', tabs: [['proyectos', '📁 Proyectos'], ['revisar', '👀 Revisar'], ['semana', '📅 Programado'], ['analista', '📊 Analista']]},
+    {k: 'clientes', n: '💬 Clientes', tabs: [['clientes', 'Clientes'], ['ajustes', '⚙️ Ajustes']]}
+  ];
   function shell(body) {
-    const nRev = pieces().filter(x => x.s.status === 'revisar' && x.d.ok == null).length, nCli = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length;
+    const nRev = pieces().filter(x => x.s.status === 'revisar' && x.d.ok == null).length, nCli = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length, nProg = pieces().filter(isProg).length;
+    const g = GROUPS.find(x => x.tabs.some(t => t[0] === (sub === 'subir' ? 'proyectos' : sub))) || GROUPS[0];
+    const badge = k => k === 'revisar' && nRev ? ` <i>${nRev}</i>` : k === 'semana' && nProg ? ` <i>${nProg}</i>` : k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
+    const gBadge = x => x.k === 'videos' && nRev ? ` <i>${nRev}</i>` : x.k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
     return `<section class="ex"><div class="room-bar"><a class="ib" href="${ENV.home || '#/'}" aria-label="Volver">‹</a><div><h1>${ENV.title || 'Agentes del Éxito'}</h1><small>Tu equipo de Instagram y TikTok · ${D.cfg.on === false ? 'en pausa' : 'trabajando 24/7'}</small></div></div>
-      <nav class="ex-tabs">${TABS.map(([k, n]) => `<a href="#/exito${k ? '/' + k : ''}" class="${sub === k ? 'on' : ''}">${n}${k === 'revisar' && nRev ? ` <i>${nRev}</i>` : ''}${k === 'semana' && pieces().filter(isProg).length ? ` <i>${pieces().filter(isProg).length}</i>` : ''}${k === 'clientes' && nCli ? ` <i>${nCli}</i>` : ''}</a>`).join('')}</nav>${body}</section>`;
+      <nav class="ex-groups">${GROUPS.map(x => `<a href="#/exito${x.tabs[0][0] ? '/' + x.tabs[0][0] : ''}" class="${x === g ? 'on' : ''}">${x.n}${gBadge(x)}</a>`).join('')}</nav>
+      ${g.tabs.length > 1 ? `<nav class="ex-tabs">${g.tabs.map(([k, n]) => `<a href="#/exito${k ? '/' + k : ''}" class="${sub === k || (k === 'proyectos' && sub === 'subir') ? 'on' : ''}">${n}${badge(k)}</a>`).join('')}</nav>` : ''}${body}</section>`;
   }
   function needLogin() { return `<p class="empty glass">Inicia sesión con tu cuenta de Google para usar a tus Agentes del Éxito. <a href="#" data-a="exLogin">Iniciar sesión</a></p>`; }
 
@@ -102,7 +116,10 @@
   function vEquipo() {
     const ps = pieces(), pub = ps.filter(x => x.s.status === 'publicado'), next = ps.filter(isProg).sort((a, b) => a.s.when - b.s.when)[0];
     const wk = weekCount(), cs = convs(), tu = cs.filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu');
-    return `${checklist()}<div class="ex-team">${TEAM.map(a => `<div class="ex-ag glass" style="--c:${a.color}">${av(a, 40)}<div><b>${a.name} · ${a.role}</b><small>${a.what}</small></div></div>`).join('')}</div>
+    const agc = a => `<div class="ex-ag glass" style="--c:${a.color}">${av(a, 40)}<div><b>${a.name} · ${a.role}</b><small>${a.what}</small></div></div>`;
+    return `${checklist()}<h3 class="ex-h">🎬 Equipo de videos <small class="muted">(en este orden, con cada pieza)</small></h3><div class="ex-team ex-flow">${TEAM.filter(a => a.g === 'v').map(agc).join('')}</div>
+      <h3 class="ex-h">📊 Aprenden y mejoran cada semana</h3><div class="ex-team">${TEAM.filter(a => a.g === 'a').map(agc).join('')}</div>
+      <h3 class="ex-h">💬 Equipo de clientes</h3><div class="ex-team">${TEAM.filter(a => a.g === 'c').map(agc).join('')}</div>
       <div class="ex-grid">
         <a class="ex-kpi glass" href="#/exito/semana"><small>Esta semana</small><b>${wk.reel}/3 Reels · ${wk.post}/2 posts</b><span>${next ? 'Siguiente: ' + when(next.s.when) : 'Nada programado'}</span></a>
         <a class="ex-kpi glass ${tu.length ? 'hot' : ''}" href="#/exito/clientes"><small>Clientes</small><b>${tu.length ? tu.length + ' te esperan' : cs.length + ' pláticas'}</b><span>${tu.length ? 'Cotizar o confirmar depósito' : 'Sofi contesta por ti'}</span></a>
@@ -147,7 +164,7 @@
 
   function mediaHTML(s) {
     const m = s.media || []; if (!m.length) return '';
-    if (m[0].type === 'video' && m.length === 1) return `<video class="ex-vid" src="${esc(m[0].url)}" poster="${esc(m[0].thumb || '')}" controls playsinline preload="none"></video>`;
+    if (m[0].type === 'video' && m.length === 1) return `<video class="ex-vid" src="${esc(m[0].url)}" poster="${esc(m[0].cover || m[0].thumb || '')}" controls playsinline preload="none"></video>`;
     return `<div class="ex-car">${m.map(x => x.type === 'video' ? `<video src="${esc(x.url)}" controls playsinline preload="none"></video>` : `<img src="${esc(x.url)}" alt="" loading="lazy">`).join('')}</div>`;
   }
   function pieceCard(id, full) {
@@ -157,6 +174,12 @@
       ${(d.redoAt && d.redoAt !== s.redoDone) || (s.redoDone && ['nuevo', 'editando'].includes(s.status)) ? `<div class="ex-redoing"><span class="ex-spin"></span><div><b>${s.status === 'editando' ? '🎬 Rex está rehaciendo tu video…' : '✏️ Rehaciendo con tus cambios…'}</b><small>Kai reescribe el guion, la voz y los textos; Rex vuelve a editar con todos tus clips. Regresa en 10–15 min: te llega una notificación cuando esté listo.</small></div></div>` : s.status === 'editando' ? '<p class="muted">Rex está editando…</p>' : s.status === 'nuevo' ? '<p class="muted">En fila: el equipo la toma en su siguiente vuelta (cada hora).</p>' : ''}
       ${s.err && s.status === 'error' ? `<p class="bad">⚠ ${esc(s.err)}</p><button class="btn sm" data-a="exRetry" data-id="${id}">🔁 Reintentar ahora</button>` : ''}
       ${full ? mediaHTML(s) : ''}
+      ${p && full && p.trail && p.trail.length ? `<details class="ex-cap"><summary>🤝 Cómo lo hizo el equipo</summary><ul class="ex-trail">${p.trail.map(t => `<li>${AG[t.a] ? av(AG[t.a], 22) : ''}<b>${esc(t.a)}</b> ${esc(t.t)}</li>`).join('')}</ul></details>` : ''}
+      ${p && full && ['revisar', 'aprobado'].includes(s.status) ? `<details class="ex-cap"><summary>✏️ Editar título o descripción</summary>
+        <label class="small muted">Título del video (el texto grande del inicio). Si lo cambias, Rex rehace el video (~15 min) y se queda programado.</label><input class="in" data-e="hook" data-id="${id}" value="${esc(String(d.hookTxt || p.hook || '').replace(/\*/g, ''))}">
+        <label class="small muted">Descripción (caption)</label><textarea class="in" rows="5" data-e="cap" data-id="${id}">${esc(d.caption || p.caption)}</textarea>
+        <label class="small muted">Hashtags</label><textarea class="in" rows="2" data-e="tags" data-id="${id}">${esc(d.tags || (p.hashtags || []).join(' '))}</textarea>
+        <button class="btn pri wide" data-a="exEditSave" data-id="${id}">💾 Guardar cambios</button></details>` : ''}
       ${p && full ? `<details class="ex-cap"><summary>Caption y hashtags</summary><pre>${esc(p.caption)}\n\n${esc(p.hashtags.join(' '))}</pre><button class="btn sm" data-a="exCopy" data-id="${id}">Copiar</button></details>
         <p class="muted small">${p.why ? '💡 ' + esc(p.why) + ' · ' : ''}${p.audio ? '🎵 ' + esc(p.audio) : ''}${s.engine ? ' · ✂️ ' + esc(s.engine) : ''}</p>` : ''}
       ${full && s.status === 'revisar' && d.ok == null && !(d.redoAt && d.redoAt !== s.redoDone) ? `<div class="ex-acts"><button class="btn pri" data-a="exOk" data-id="${id}">✅ Sí, programar</button><button class="btn" data-a="exNo" data-id="${id}">❌ No</button></div>
@@ -262,6 +285,16 @@
       else if (a === 'exMore') { projById(id).more = Date.now(); await save(); toast('✨ Listo: en la siguiente vuelta (máx. 1 hora) el equipo saca más contenido con ángulos nuevos.'); }
       else if (a === 'exPDel') { if (!confirm('¿Borrar este proyecto y su contenido de la Sala? (Tus archivos se quedan en tu Drive.)')) return; projById(id).deleted = Date.now(); await save(); location.hash = '#/exito/proyectos'; }
       else if (a === 'exOk') { setDec(id, {ok: true}); await save(); const w = srvOf(id).when; toast('✅ Programado' + (w ? ' para el ' + when(w) : '') + '. Lo ves en la pestaña 📅 Programado.'); paint(); }
+      else if (a === 'exEditSave') {
+        const v = k => { const el = $(`[data-e="${k}"][data-id="${id}"]`); return el ? el.value.trim() : ''; }, s0 = srvOf(id), p0 = s0.plan || {}, ch = {};
+        const hook = v('hook'), cap = v('cap'), tags = v('tags');
+        if (cap && cap !== (dec(id).caption || p0.caption)) { ch.caption = cap; ch.capAt = Date.now(); }
+        if (tags && tags !== (dec(id).tags || (p0.hashtags || []).join(' '))) { ch.tags = tags; ch.capAt = Date.now(); }
+        const redo = hook && hook !== String(dec(id).hookTxt || p0.hook || '').replace(/\*/g, '');
+        if (redo) Object.assign(ch, {hookTxt: hook, redo: 'Usa EXACTAMENTE este título en pantalla: «' + hook + '». Lo demás igual.', redoAt: Date.now()});
+        if (!Object.keys(ch).length) return toast('No cambiaste nada');
+        setDec(id, ch); await save(); toast(redo ? '✏️ Guardado. Rex rehace el video con tu título (~15 min) y se queda programado.' : '💾 Guardado. Se publica con tu descripción.'); paint();
+      }
       else if (a === 'exGo') { const g = document.getElementById('exp-' + id); if (g) g.scrollIntoView({behavior: 'smooth', block: 'start'}); }
       else if (a === 'exTTdone') { setDec(id, {tt: dec(id).tt ? 0 : Date.now()}); await save(); paint(); }
       else if (a === 'exNo') { if (!confirm('¿Descartar esta pieza?')) return; setDec(id, {ok: false}); await save(); paint(); }
@@ -333,5 +366,5 @@
       <h2>Agentes del Éxito</h2><p>Tu equipo de Instagram y TikTok: edita y publica tus tatuajes, contesta a tus clientes hasta cotizar y audita qué funciona.</p>
       <div class="chips"><span class="on247">Funciona solo · 24/7</span><span>7 agentes</span><span>Instagram · TikTok</span></div><span class="btn pri">Entrar</span></a>`;
   }
-  window.SalaExito = {render, card, load};
+  window.SalaExito = {render, card, load}
 })();
