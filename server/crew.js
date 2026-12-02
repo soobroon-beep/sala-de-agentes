@@ -70,7 +70,7 @@ Voz en off: «${plan.narration}»
 ${statsText(st) ? 'Lo que le ha funcionado a esta cuenta: ' + statsText(st) : ''}
 ${brain ? 'Gustos aprendidos del tatuador (su cerebro de tatuaje; si el guion va contra esto, bájale la calificación): ' + clip(brain, 1200) : ''}
 ${hard.length ? 'Fallas ya detectadas: ' + hard.join(' ') : ''}
-Si calificas menos de 8, escribe tú 3 ganchos alternativos de 9-10 (máx 8 palabras, específicos de este tatuaje, con curiosidad o emoción real; marca la palabra clave con *asteriscos*) y una primera frase de voz con impacto.
+Si calificas menos de 8, escribe tú 3 ganchos alternativos de 9-10 (máx 8 palabras, específicos de este tatuaje, con curiosidad o emoción real, SIN inventar nada que no diga el material (ni estilos, ni datos del cliente); marca la palabra clave con *asteriscos*) y una primera frase de voz con impacto.
 Responde SOLO JSON: {"calificacion": 1-10, "problemas": ["máx 3, cortos"], "arreglo": "instrucción concreta para que el guionista lo mejore", "ganchos": ["3 alternativas"], "arranque": "primera frase de voz con impacto"}`);
   } catch {}
   const score = Math.max(1, Math.min(10, Math.round(+j.calificacion || 6))) - (hard.length ? 2 : 0);
