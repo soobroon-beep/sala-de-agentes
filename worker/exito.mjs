@@ -12,6 +12,7 @@
 import {verifyIdToken, saOf, fsGet, fsMerge, b64u} from './fbauth.mjs';
 import {pushAll, addSub, vapidKeys} from './webpush.mjs';
 import {verifyGitHub} from './ghoidc.mjs';
+import {groqJSON} from './groq.mjs';
 
 export const SALA = 'https://soobroon-beep.github.io/sala-de-agentes/';
 const GRAPH = 'https://graph.instagram.com/v25.0';
@@ -58,19 +59,7 @@ async function notify(env, uid, title, body, tag) {
 }
 
 /* ───────── IA (Groq, gratis) en JSON ───────── */
-export async function aiJSON(env, system, user, fetchFn = fetch) {
-  if (!env.GROQ_KEY) throw new Error('Falta GROQ_KEY');
-  let last = '';
-  for (const model of ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b']) {
-    try {
-      const r = await fetchFn('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + env.GROQ_KEY},
-        body: JSON.stringify({model, temperature: .35, max_tokens: 900, response_format: {type: 'json_object'}, messages: [{role: 'system', content: system}, {role: 'user', content: user}]})});
-      if (!r.ok) { last = model + ' ' + r.status; if (r.status === 429) await sleep(1500); continue; }
-      const j = await r.json(); return JSON.parse(String(j.choices[0].message.content || '{}'));
-    } catch (e) { last = model + ': ' + e.message; }
-  }
-  throw new Error('IA sin respuesta (' + last + ')');
-}
+export async function aiJSON(env, system, user, fetchFn = fetch) { return groqJSON(env.GROQ_KEY, system, user, {temperature: .35, max: 1500, fetchFn, maxWaitMs: 12e3}); }
 
 /* ───────── Recepcionista: reglas fijas (el código manda, aunque la IA se equivoque) ───────── */
 export const STAGES = ['nuevo', 'recopilando', 'por_cotizar', 'cotizado', 'espera_deposito', 'por_confirmar', 'agendando', 'agendado', 'manual', 'no_cliente'];

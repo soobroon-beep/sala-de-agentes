@@ -79,3 +79,18 @@ test('después de cotizar sigue guiando: explica el proceso, no repite precios y
   o = W.decideClient(c, {responder: false, respuesta: 'x'}, {text: 'sí, en el brazo izquierdo'}); assert.equal(o.reply, '');
   o = W.decideClient(Object.assign(c, {stage: 'agendado'}), {responder: true, respuesta: 'El diseño lo trabaja Payi un día antes de tu cita 🙌'}, {text: 'cuándo veo el diseño?'}); assert.match(o.reply, /un día antes/);
 });
+
+test('IA a prueba de fallas: usa los modelos que existen, espera el límite y saca el JSON aunque falle el modo JSON', async () => {
+  const G = await import('../worker/groq.mjs'), calls = [];
+  const res = (status, body, h = {}) => ({ok: status < 300, status, headers: {get: k => h[k] || null}, json: async () => body, text: async () => JSON.stringify(body)});
+  let n = 0;
+  const fetchFn = async (url, o) => {
+    if (url.endsWith('/models')) return res(200, {data: [{id: 'openai/gpt-oss-120b'}, {id: 'whisper-large-v3'}, {id: 'qwen/qwen3-32b'}]});
+    const b = JSON.parse(o.body); calls.push(b.model + (b.response_format ? ':json' : ':txt')); n++;
+    if (n === 1) return res(429, {}, {'retry-after': '0'});
+    if (n === 2) return res(400, {error: {message: 'json_validate_failed'}});
+    return res(200, {choices: [{message: {content: 'Aquí va: {"gancho": "Koi"}'}}]});
+  };
+  const out = await G.groqJSON('k', 's', 'u', {fetchFn, maxWaitMs: 5000});
+  assert.equal(out.gancho, 'Koi'); assert.ok(!calls.some(c => /llama-3.3|whisper/.test(c))); assert.ok(calls[calls.length - 1].endsWith(':txt'));
+});

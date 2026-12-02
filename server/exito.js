@@ -56,18 +56,8 @@ async function putMedia(id, file, type) {
 }
 
 /* ───────── IA (la gratis de siempre: Groq) en JSON ───────── */
-async function aiJSON(system, user) {
-  const key = process.env.GROQ_KEY; if (!key) throw new Error('Falta GROQ_KEY'); let last = '';
-  for (const model of ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b']) for (let t = 0; t < 2; t++) {
-    try {
-      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key},
-        body: JSON.stringify({model, temperature: .6, max_tokens: 2200, response_format: {type: 'json_object'}, messages: [{role: 'system', content: system}, {role: 'user', content: user}]})});
-      if (r.status === 429) { await sleep(9000); continue; } if (!r.ok) { last = model + ' ' + r.status; break; }
-      const j = await r.json(); return JSON.parse(j.choices[0].message.content);
-    } catch (e) { last = model + ': ' + e.message; break; }
-  }
-  throw new Error('IA sin respuesta: ' + last);
-}
+let groq = null;
+async function aiJSON(system, user) { groq = groq || await import('../worker/groq.mjs'); return groq.groqJSON(process.env.GROQ_KEY, system, user, {temperature: .6, max: 3000, maxWaitMs: 90e3}); }
 
 /* ───────── semana: 3 Reels + 2 publicaciones (L Reel · M Post · Mi Reel · V Post · S Reel, 7 p. m.) ───────── */
 const DEF_SLOTS = [{d: 1, k: 'reel'}, {d: 2, k: 'post'}, {d: 3, k: 'reel'}, {d: 5, k: 'post'}, {d: 6, k: 'reel'}];
@@ -96,6 +86,12 @@ function igVideo(src, out) {
   }
   return out;
 }
+/* Clips del celular → H.264 1080p (los Samsung/iPhone graban en HEVC, que el Chrome del servidor no puede leer) */
+function normVideo(src, out) {
+  ff(['-i', src, '-vf', "scale='if(gt(iw,ih),-2,min(1080,iw))':'if(gt(iw,ih),min(1080,ih),-2)',fps=30,format=yuv420p", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-movflags', '+faststart', out]);
+  return out;
+}
+function normPhoto(src, out) { ff(['-i', src, '-frames:v', '1', '-q:v', '2', out]); return out; }
 function igPhoto(src, out) { ff(['-i', src, '-vf', 'scale=1080:1350:force_original_aspect_ratio=increase,crop=1080:1350', '-frames:v', '1', '-q:v', '2', out]); return out; }
 function thumb(src, out) { ff(['-ss', '1', '-i', src, '-vf', 'scale=360:-2', '-frames:v', '1', '-q:v', '4', out]); return out; }
 
@@ -144,7 +140,13 @@ ${ctx.trends ? 'TENDENCIAS RECIENTES: ' + clip(ctx.trends, 500) : ''}
 Ganchos recientes (NO repetir): ${ctx.recent.join(' | ') || '—'}
 Responde SOLO JSON: {"gancho": "texto del gancho en pantalla (máx 9 palabras; puedes marcar la palabra clave con *asteriscos*)", "lineas": ["3 a 5 textos cortos en pantalla, en orden"],
 "caption": "caption completo", "hashtags": ["#..."], "formato": "uno de: revelacion, pov, etapas, narrado, significado, encuesta, asmr, marca, antesdespues, timelapse, local, tendencia, mitos", "audio": "qué tipo de audio en tendencia ponerle al publicar", "porque": "en 1 frase por qué este enfoque"}`;
-  const j = await aiJSON(KAI, u);
+  let j;
+  try { j = await aiJSON(KAI, u); }
+  catch (e) { // sin IA no se detiene el trabajo: plan sencillo con lo que tú escribiste
+    log('  Kai sin IA (' + clip(e.message, 100) + '): plan sencillo');
+    const base = String(item.about || '').split('\n').map(x => x.replace(/^Proyecto «[^»]*»:\s*|^Ángulo de esta pieza:\s*/, '').trim()).filter(Boolean);
+    j = {gancho: clip(base[0] || 'Así quedó este tatuaje', 60), lineas: [], caption: (base.join(' ') || 'Nuevo tatuaje') + '\n\nAgenda por DM 📩 · Orizaba, Veracruz', hashtags: ['#tattoo', '#tatuajes', '#tattooartist', '#orizaba', '#veracruz', '#tatuajesmexico', '#japanesetattoo', '#neojapanese', '#inked', '#tattoomexico'], formato: kind === 'reel' ? 'revelacion' : 'marca', audio: '', porque: 'Plan sencillo (la IA no respondió en ese momento)'};
+  }
   const tags = (Array.isArray(j.hashtags) ? j.hashtags : String(j.hashtags || '').split(/\s+/)).map(x => String(x).trim().replace(/^#?/, '#').normalize('NFD').replace(/[̀-ͯ]/g, '')).filter(x => x.length > 2).slice(0, 18);
   return {kind, hook: clip(j.gancho, 90) || 'Así quedó este tatuaje', lines: (Array.isArray(j.lineas) ? j.lineas : []).map(x => clip(x, 60)).slice(0, 5), caption: clip(String(j.caption || '').replace(/\$\s?\d[\d,.]*/g, ''), 2000), hashtags: tags, tpl: String(j.formato || ''), audio: clip(j.audio, 140), why: clip(j.porque, 200)};
 }
@@ -275,14 +277,21 @@ async function main() {
     const piece = {id, files: st.files || [], kind: st.kind, about: [pr ? `Proyecto «${pr.name}»: ${pr.about || ''}` : st.about, st.idea ? 'Ángulo de esta pieza: ' + st.idea : ''].filter(Boolean).join('\n'), redo: d.redo};
     try {
       if (d.redo && d.redoAt && d.redoAt !== st.redoDone && ['revisar', 'aprobado', 'error'].includes(st.status)) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt; }
-      if (st.status === 'nuevo' || (st.status === 'error' && (st.tries || 0) < 3 && Date.now() - (st.errAt || 0) > 2 * 3600e3)) {
+      if (st.status === 'nuevo' || (st.status === 'error' && (st.tries || 0) < 4 && Date.now() - (st.errAt || 0) > 25 * 6e4)) {
         if (rendered >= 3) continue; rendered++; st.status = 'editando'; await save();
         log(`Kai planea «${clip(piece.about, 50)}»`);
         const p = await plan(piece, {learn: srv.learn, trends: srv.trends && srv.trends.list.join(' · '), recent, prev: st.prev});
         if (st.carrusel && p.kind !== 'reel') p.kind = 'post';
         const dir = fs.mkdtempSync(path.join(TMP, id.slice(0, 20) + '-'));
         const clips = []; for (const [k, f] of piece.files.entries()) { const ext = (String(f.name || '').match(/\.[a-z0-9]+$/i) || [isVid(f) ? '.mp4' : '.jpg'])[0]; clips.push(Object.assign({}, f, {file: await driveGet(f.driveId, path.join(dir, k + ext))})); }
+        for (const [k, cl] of clips.entries()) { // todo a formatos que cualquier editor lee
+          try { if (isVid(cl)) { cl.file = normVideo(cl.file, path.join(dir, `n${k}.mp4`)); cl.type = 'video/mp4'; cl.name = `clip${k + 1}.mp4`; } else if (isImg(cl) && !/\.jpe?g$/i.test(cl.file)) { cl.file = normPhoto(cl.file, path.join(dir, `n${k}.jpg`)); cl.type = 'image/jpeg'; cl.name = `foto${k + 1}.jpg`; } }
+          catch (e) { log(`  no pude leer «${clip(cl.name, 40)}»: se omite`); cl.bad = true; }
+        }
+        for (let k = clips.length - 1; k >= 0; k--) if (clips[k].bad) clips.splice(k, 1);
+        if (!clips.length) throw new Error('No pude abrir ningún archivo de esta pieza (¿formato raro?)');
         const media = []; let engine = '';
+        if (p.kind === 'reel' && !clips.some(isVid)) p.kind = 'post';
         if (p.kind === 'reel') {
           const raw = path.join(dir, 'reel-raw.mp4'), out = path.join(dir, 'reel.mp4');
           try { const {renderWithInkBot} = require('./inkbot-render'); const r = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw, log}); engine = 'InkBot · ' + (r.tplName || r.tpl); p.tpl = r.tpl; }

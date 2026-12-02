@@ -1,0 +1,44 @@
+/* IA gratis (Groq) a prueba de fallas, para la Sala: la usan Sofi (Worker) y el equipo de contenido (GitHub Actions).
+   · Pregunta a Groq qué modelos existen HOY y usa el mejor disponible (si retiran uno, no se rompe nada).
+   · Respeta los límites gratuitos (429): espera lo que Groq pide y reintenta.
+   · Si el modo JSON falla, reintenta pidiendo texto y saca el JSON de la respuesta. */
+const PREF = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'moonshotai/kimi-k2-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct', 'openai/gpt-oss-20b', 'qwen/qwen3-32b', 'meta-llama/llama-4-scout-17b-16e-instruct', 'llama-3.1-8b-instant'];
+const SKIP = /whisper|guard|tts|orpheus|playai|compound|prompt-guard|distil|embed/i;
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+let cache = {at: 0, list: null};
+export async function groqModels(key, fetchFn = fetch, now = Date.now()) {
+  if (cache.list && now - cache.at < 3600e3) return cache.list;
+  let list = PREF;
+  try {
+    const r = await fetchFn('https://api.groq.com/openai/v1/models', {headers: {authorization: 'Bearer ' + key}});
+    if (r.ok) { const ids = ((await r.json()).data || []).filter(m => m && m.id && m.active !== false && !SKIP.test(m.id)).map(m => m.id); const pref = PREF.filter(m => ids.includes(m)); list = pref.length ? pref.concat(ids.filter(m => !pref.includes(m)).slice(0, 2)) : ids.slice(0, 4); if (!list.length) list = PREF; }
+  } catch {}
+  cache = {at: now, list}; return list;
+}
+export function parseJSON(t) {
+  t = String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  try { return JSON.parse(t); } catch {}
+  const m = t.match(/\{[\s\S]*\}/); if (m) { try { return JSON.parse(m[0]); } catch {} }
+  throw new Error('la respuesta no traía JSON');
+}
+export async function groqJSON(key, system, user, {temperature = .5, max = 2500, fetchFn = fetch, maxWaitMs = 60e3} = {}) {
+  if (!key) throw new Error('Falta la llave de la IA (GROQ_KEY)');
+  const list = await groqModels(key, fetchFn), t0 = Date.now(); let last = '';
+  for (const model of list) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const body = {model, temperature, max_tokens: max, messages: [{role: 'system', content: system + (attempt === 2 ? '\nResponde ÚNICAMENTE con el objeto JSON, sin texto antes ni después.' : '')}, {role: 'user', content: user}]};
+      if (attempt < 2) body.response_format = {type: 'json_object'};
+      if (/gpt-oss/.test(model)) body.reasoning_effort = 'low';
+      try {
+        const r = await fetchFn('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key}, body: JSON.stringify(body)});
+        if (r.status === 429) { const ra = Math.min(30, +(r.headers.get('retry-after') || 0) || 4 * (attempt + 1)); if (Date.now() - t0 + ra * 1000 > maxWaitMs) { last = model + ': límite gratuito por minuto'; break; } await sleep(ra * 1000 + 300); continue; }
+        if (r.status === 400 || r.status === 422) { const txt = await r.text().catch(() => ''); last = model + ' ' + r.status + ' ' + txt.slice(0, 90); if (/model/i.test(txt) && /not|decommission|exist/i.test(txt)) break; attempt = Math.max(attempt, 1); continue; } // JSON inválido → reintenta sin modo JSON
+        if (!r.ok) { last = model + ' ' + r.status; if (r.status === 401) throw new Error('La llave de Groq no sirve (401): revisa el secreto GROQ_KEY'); break; }
+        const j = await r.json(); const out = parseJSON(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content);
+        if (out && typeof out === 'object') return out;
+      } catch (e) { if (/401/.test(e.message)) throw e; last = model + ': ' + e.message; }
+    }
+  }
+  cache.at = 0; // la próxima vez vuelve a preguntar qué modelos hay
+  throw new Error('IA sin respuesta (' + last + ')');
+}
