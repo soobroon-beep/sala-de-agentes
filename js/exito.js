@@ -153,12 +153,12 @@
     const s = srvOf(id), d = dec(id), st = ST[s.status] || [s.status, ''], p = s.plan, pr = projById(s.projectId), kindTxt = p ? (p.kind === 'reel' ? '🎬 Reel' : (s.media || []).length > 1 ? '🖼️ Carrusel' : '🖼️ Publicación') : s.kind === 'reel' ? '🎬 Reel' : '🖼️ Publicación';
     return `<article class="ex-piece glass" data-id="${id}"><header><span class="pill ${st[1]}">${st[0]}</span><small>${kindTxt}${pr && sub !== 'proyectos' ? ' · ' + (pr.emoji || '📁') + ' ' + esc(pr.name) : ''} · ${s.when && ['revisar', 'aprobado'].includes(s.status) ? '📅 ' + when(s.when) : s.ig ? 'Publicado ' + when(s.ig.at) : ago(s.created)}</small></header>
       ${p ? `<h3>${hk(p.hook)}</h3>` : `<h3 class="muted">${esc(s.idea || s.about || 'Pieza nueva')}</h3>`}
-      ${s.status === 'editando' ? '<p class="muted">Rex está editando…</p>' : s.status === 'nuevo' ? '<p class="muted">En fila: el equipo la toma en su siguiente vuelta (cada hora).</p>' : ''}
+      ${(d.redoAt && d.redoAt !== s.redoDone) || (s.redoDone && ['nuevo', 'editando'].includes(s.status)) ? `<div class="ex-redoing"><span class="ex-spin"></span><div><b>${s.status === 'editando' ? '🎬 Rex está rehaciendo tu video…' : '✏️ Rehaciendo con tus cambios…'}</b><small>Kai reescribe el guion, la voz y los textos; Rex vuelve a editar con todos tus clips. Regresa en 10–15 min: te llega una notificación cuando esté listo.</small></div></div>` : s.status === 'editando' ? '<p class="muted">Rex está editando…</p>' : s.status === 'nuevo' ? '<p class="muted">En fila: el equipo la toma en su siguiente vuelta (cada hora).</p>' : ''}
       ${s.err && s.status === 'error' ? `<p class="bad">⚠ ${esc(s.err)}</p><button class="btn sm" data-a="exRetry" data-id="${id}">🔁 Reintentar ahora</button>` : ''}
       ${full ? mediaHTML(s) : ''}
       ${p && full ? `<details class="ex-cap"><summary>Caption y hashtags</summary><pre>${esc(p.caption)}\n\n${esc(p.hashtags.join(' '))}</pre><button class="btn sm" data-a="exCopy" data-id="${id}">Copiar</button></details>
         <p class="muted small">${p.why ? '💡 ' + esc(p.why) + ' · ' : ''}${p.audio ? '🎵 ' + esc(p.audio) : ''}${s.engine ? ' · ✂️ ' + esc(s.engine) : ''}</p>` : ''}
-      ${full && s.status === 'revisar' && d.ok == null ? `<div class="ex-acts"><button class="btn pri" data-a="exOk" data-id="${id}">✅ Sí, programar</button><button class="btn" data-a="exNo" data-id="${id}">❌ No</button></div>
+      ${full && s.status === 'revisar' && d.ok == null && !(d.redoAt && d.redoAt !== s.redoDone) ? `<div class="ex-acts"><button class="btn pri" data-a="exOk" data-id="${id}">✅ Sí, programar</button><button class="btn" data-a="exNo" data-id="${id}">❌ No</button></div>
         <div class="ex-edit"><textarea class="in" rows="2" placeholder="Pídele cambios a Rex y Kai: «gancho más corto», «empieza con el resultado», «más dinámico», «otro caption»…" data-r="${id}"></textarea>
         <div class="ex-chips">${['Gancho más fuerte', 'Empieza con el resultado', 'Más dinámico', 'Más corto', 'Otro caption', 'Habla de Orizaba'].map(c => `<button class="chip" data-a="exChip" data-id="${id}" data-t="${c}">${c}</button>`).join('')}</div>
         <button class="btn wide" data-a="exRedo" data-id="${id}">✏️ Rehacer con estos cambios</button></div>` : ''}
@@ -257,7 +257,7 @@
       else if (a === 'exOk') { setDec(id, {ok: true}); await save(); toast('✅ Programado. Max lo publica a su hora.'); paint(); }
       else if (a === 'exNo') { if (!confirm('¿Descartar esta pieza?')) return; setDec(id, {ok: false}); await save(); paint(); }
       else if (a === 'exChip') { const t = $(`textarea[data-r="${id}"]`); t.value = (t.value ? t.value + '. ' : '') + b.dataset.t; }
-      else if (a === 'exRedo') { const t = $(`textarea[data-r="${id}"]`).value.trim(); if (!t) return toast('Escribe qué le cambio'); setDec(id, {redo: t, redoAt: Date.now(), ok: null}); await save(); toast('✏️ Listo: lo rehacen en la siguiente vuelta (máx. 1 hora).'); paint(); }
+      else if (a === 'exRedo') { const t = $(`textarea[data-r="${id}"]`).value.trim(); if (!t) return toast('Escribe qué le cambio'); setDec(id, {redo: t, redoAt: Date.now(), ok: null}); await save(); toast('✏️ Rehaciendo… regresa en 10–15 min, te aviso cuando esté listo.'); paint(); }
       else if (a === 'exRetry') { setDec(id, {retry: Date.now()}); await save(); toast('🔁 Listo: lo reintentan en la siguiente vuelta.'); }
       else if (a === 'exNow') { setDec(id, {now: Date.now()}); await save(); toast('🚀 Se publica en la próxima vuelta (máx. 1 hora).'); }
       else if (a === 'exDel') { setDec(id, {deleted: Date.now()}); await save(); paint(); }

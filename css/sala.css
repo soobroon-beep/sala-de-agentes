@@ -356,3 +356,8 @@ a.rv-app{text-decoration:none;color:inherit}
 .ex-pe{font-size:26px;width:46px;height:46px;display:grid;place-items:center;border-radius:14px;background:rgba(232,182,74,.12);flex:none;border:0;cursor:pointer}.ex-pe.big{font-size:30px;width:56px;height:56px}
 .ex-ph{display:flex;gap:12px;align-items:center;margin-bottom:6px}.ex-ph h3{margin:0}
 .ex-mat{margin:6px 0;padding-left:18px;font-size:13px;line-height:1.6;opacity:.85}
+
+.ex-redoing{display:flex;gap:12px;align-items:center;padding:12px 14px;margin:8px 0;border-radius:14px;background:linear-gradient(110deg,rgba(232,182,74,.10),rgba(232,182,74,.22),rgba(232,182,74,.10));background-size:220% 100%;animation:exShim 2.2s linear infinite;border:1px solid rgba(232,182,74,.35)}
+.ex-redoing b{display:block;margin-bottom:3px}.ex-redoing small{opacity:.8;line-height:1.35;display:block}
+.ex-spin{flex:0 0 26px;height:26px;border-radius:50%;border:3px solid rgba(232,182,74,.25);border-top-color:#E8B64A;animation:exRot .9s linear infinite}
+@keyframes exRot{to{transform:rotate(360deg)}}@keyframes exShim{to{background-position:-220% 0}}

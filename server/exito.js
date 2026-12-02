@@ -106,7 +106,7 @@ function motionWindows(f, win = 2) {
   for (let i = 0; i + per <= vals.length; i += per) w.push({t: i / 4, s: vals.slice(i, i + per).reduce((a, b) => a + b, 0) / per});
   return w;
 }
-function fallbackEdit(clips, hook, outFile, target = 30) {
+function fallbackEdit(clips, hook, outFile, target = 30, voice) {
   const vids = clips.filter(c => /^video/.test(c.type)), parts = [], per = Math.max(2, target / Math.max(1, vids.length));
   const font = ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'].find(f => fs.existsSync(f));
   vids.forEach((c, i) => {
@@ -122,39 +122,61 @@ function fallbackEdit(clips, hook, outFile, target = 30) {
   const txt = path.join(TMP, 'hook.txt'); fs.writeFileSync(txt, wrap(String(hook || '').replace(/\*/g, ''), 22));
   const end = path.join(TMP, 'end.txt'); fs.writeFileSync(end, '@v.sobrontt · Orizaba\nAgenda por DM');
   const vf = font ? `drawtext=fontfile=${font}:textfile=${txt}:fontsize=74:fontcolor=white:borderw=6:bordercolor=black:line_spacing=12:x=(w-text_w)/2:y=h*0.18:enable='lt(t,3.2)',drawtext=fontfile=${font}:textfile=${end}:fontsize=50:fontcolor=0xE8B64A:borderw=5:bordercolor=black:line_spacing=10:x=(w-text_w)/2:y=h*0.78:enable='gt(t,${Math.max(1, durOf(raw) - 3)})'` : 'null';
-  ff(['-i', raw, '-vf', vf, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', outFile]); return outFile;
+  if (voice && voice.file && fs.existsSync(voice.file)) ff(['-i', raw, '-i', voice.file, '-vf', vf, '-filter_complex', '[1:a]apad,volume=1.6[a]', '-map', '0:v', '-map', '[a]', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-c:a', 'aac', '-b:a', '128k', outFile]);
+  else ff(['-i', raw, '-vf', vf, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', outFile]);
+  return outFile;
 }
 function wrap(t, n) { const w = t.split(/\s+/), L = []; let cur = ''; for (const x of w) { if ((cur + ' ' + x).trim().length > n) { if (cur) L.push(cur); cur = x; } else cur = (cur + ' ' + x).trim(); } if (cur) L.push(cur); return L.slice(0, 4).join('\n'); }
 
 /* ───────── Kai · Estratega ───────── */
-const KAI = `Eres Kai, estratega de redes de Payi (@v.sobrontt): tatuador de Orizaba, Veracruz, 10 años de experiencia, especialista en tatuaje japonés / neo-japonés (paleta carmesí, oro, jade y negro, contraste extremo).
-Meta: más seguidores y más clientes en Instagram y TikTok, sobre todo para tatuajes japoneses (koi, dragones, hannya, tigres, peonías, olas, samuráis, kitsune…), sin cerrarse a otros clientes.
-Reglas: el gancho de los primeros 2 segundos es lo más importante (curiosidad, resultado, dato llamativo, orgullo de Orizaba / Veracruz); nada de introducciones lentas.
-Español de México, natural, cercano, sin sonar a anuncio. Caption con gancho + 1-2 frases de contexto/historia + llamado a la acción («Agenda por DM 📩»). 12 a 18 hashtags mezclando grandes y de nicho (japanese tattoo, neo japanese, tatuajes México, Veracruz, Orizaba).
+const KAI = `Eres Kai, director creativo de contenido viral para Payi (@v.sobrontt): tatuador de Orizaba, Veracruz, 10 años de experiencia, especialista en tatuaje japonés / neo-japonés (paleta carmesí, oro, jade y negro, contraste extremo).
+Meta: que el video se vea COMPLETO, se comparta y se guarde, y que la gente escriba por DM para tatuarse (sobre todo japonés: koi, dragones, hannya, tigres, peonías, olas, samuráis, kitsune… sin cerrarse a otros estilos).
+FÓRMULA VIRAL (obligatoria):
+1) GANCHO 0-2 s: una frase que abra un bucle de curiosidad o muestre tensión/resultado. Tipos que funcionan: «Nadie esperaba que quedara así», «Esto me pidió y esto le hice», «POV: llegaste con una idea y te vas con esto», «Espera al final», dato sorprendente, reto. Máx 8 palabras, sin emojis, sin signos raros.
+2) RETENCIÓN: textos cortos que cuenten una mini-historia en orden (idea → proceso → resultado). Cada línea máx 6 palabras.
+3) PAGO: el resultado final al final, nunca al inicio (salvo que pidan lo contrario).
+4) LLAMADO: invitar a tatuarse con Payi («Agenda tu cita por DM», «¿El tuyo cuándo?»).
+NARRACIÓN (voz en off, la lee una voz mexicana): 30 a 45 palabras, primera persona como Payi, tono relajado y cercano de Orizaba/Veracruz pero serio, frases cortas, empieza con el gancho dicho distinto, cuenta la historia del tatuaje y TERMINA invitando a agendar por mensaje. Sin precios, sin fechas, sin direcciones.
+ORTOGRAFÍA PERFECTA en español: acentos (tatuaje, diseño, también, cómo, aquí), signos de apertura ¿ ¡, mayúscula inicial, sin errores ni palabras inventadas. Revisa dos veces cada texto.
+Caption: gancho + 1-2 frases de historia + llamado a la acción («Agenda por DM 📩»). 12 a 18 hashtags mezclando grandes y de nicho (japanese tattoo, neo japanese, tatuajes México, Veracruz, Orizaba).
+Audio: recomienda un tipo de audio/canción en tendencia real para poner en TikTok/Instagram al publicar (ej. phonk japonés, lo-fi japonés, «trend» que esté sonando), en 1 frase.
 NUNCA pongas precios ni promesas. No inventes datos del cliente.`;
+const PROOF = `Eres corrector de estilo profesional de español de México. Corrige SOLO ortografía, acentos, signos ¿¡, mayúsculas y gramática de los textos que te den, sin cambiar el sentido ni alargar. Conserva los *asteriscos* y los emojis. Responde SOLO el mismo JSON con los textos corregidos.`;
+async function proofread(p) {
+  try {
+    const j = await aiJSON(PROOF, JSON.stringify({gancho: p.hook, lineas: p.lines, narracion: p.narration, caption: p.caption}));
+    if (j && typeof j.gancho === 'string' && j.gancho.trim()) p.hook = clip(j.gancho, 90);
+    if (Array.isArray(j.lineas) && j.lineas.length === p.lines.length) p.lines = j.lineas.map(x => clip(x, 60));
+    if (typeof j.narracion === 'string' && j.narracion.trim().length > 20) p.narration = clip(j.narracion, 420);
+    if (typeof j.caption === 'string' && j.caption.trim().length > 20) p.caption = clip(j.caption, 2000);
+  } catch (e) { log('  corrector sin IA: ' + clip(e.message, 80)); }
+  return p;
+}
 async function plan(item, ctx) {
   const vids = item.files.filter(f => /^video/.test(f.type)).length, pics = item.files.length - vids;
   const kind = item.kind || (vids ? 'reel' : 'post');
-  const u = `MATERIAL: ${vids} video(s) y ${pics} foto(s). Formato: ${kind === 'reel' ? 'REEL vertical' : pics > 1 ? 'CARRUSEL de fotos' : 'PUBLICACIÓN con foto'}.
+  const u = `MATERIAL: ${vids} video(s) y ${pics} foto(s), en este orden. Formato: ${kind === 'reel' ? 'REEL vertical con voz narrada y música' : pics > 1 ? 'CARRUSEL de fotos' : 'PUBLICACIÓN con foto'}.
 Lo que Payi dice del material: ${clip(item.about || '(no explicó)', 600)}
-Qué es cada archivo: ${item.files.map((f, i) => `${i + 1}. ${f.note || (/^video/.test(f.type) ? 'video' : 'foto')}`).join(' · ')}
-${item.redo ? 'CAMBIOS QUE PIDIÓ PAYI A LA VERSIÓN ANTERIOR (PRIORIDAD): ' + clip(item.redo, 500) + '\nVersión anterior: ' + clip(JSON.stringify(ctx.prev || {}), 700) : ''}
+Qué es cada archivo (todos se usan; lo que diga «resultado» o «final» va al final): ${item.files.map((f, i) => `${i + 1}. ${f.note || (/^video/.test(f.type) ? 'video' : 'foto')}`).join(' · ')}
+${item.redo ? 'CAMBIOS QUE PIDIÓ PAYI A LA VERSIÓN ANTERIOR (PRIORIDAD MÁXIMA, cúmplelos todos): ' + clip(item.redo, 500) + '\nVersión anterior: ' + clip(JSON.stringify(ctx.prev || {}), 700) : ''}
 ${ctx.learn ? 'APRENDIZAJES DE LA ANALISTA (qué le funciona a esta cuenta): ' + clip(ctx.learn, 900) : ''}
 ${ctx.trends ? 'TENDENCIAS RECIENTES: ' + clip(ctx.trends, 500) : ''}
 Ganchos recientes (NO repetir): ${ctx.recent.join(' | ') || '—'}
-Responde SOLO JSON: {"gancho": "texto del gancho en pantalla (máx 9 palabras; puedes marcar la palabra clave con *asteriscos*)", "lineas": ["3 a 5 textos cortos en pantalla, en orden"],
-"caption": "caption completo", "hashtags": ["#..."], "formato": "uno de: revelacion, pov, etapas, narrado, significado, encuesta, asmr, marca, antesdespues, timelapse, local, tendencia, mitos", "audio": "qué tipo de audio en tendencia ponerle al publicar", "porque": "en 1 frase por qué este enfoque"}`;
+Responde SOLO JSON: {"gancho": "gancho en pantalla (máx 8 palabras; marca la palabra clave con *asteriscos*)", "lineas": ["3 a 5 textos cortos en pantalla, en orden de la historia"],
+"narracion": "voz en off de 30 a 45 palabras que termina invitando a agendar por mensaje", "caption": "caption completo", "hashtags": ["#..."], "formato": "uno de: revelacion, narrado, antesdespues, timelapse, pov, etapas, significado, encuesta, asmr, marca, local, tendencia, mitos", "audio": "audio/canción en tendencia para ponerle al publicar", "porque": "en 1 frase por qué este enfoque"}`;
   let j;
   try { j = await aiJSON(KAI, u); }
   catch (e) { // sin IA no se detiene el trabajo: plan sencillo con lo que tú escribiste
     log('  Kai sin IA (' + clip(e.message, 100) + '): plan sencillo');
     const base = String(item.about || '').split('\n').map(x => x.replace(/^Proyecto «[^»]*»:\s*|^Ángulo de esta pieza:\s*/, '').trim()).filter(Boolean);
-    j = {gancho: clip(base[0] || 'Así quedó este tatuaje', 60), lineas: [], caption: (base.join(' ') || 'Nuevo tatuaje') + '\n\nAgenda por DM 📩 · Orizaba, Veracruz', hashtags: ['#tattoo', '#tatuajes', '#tattooartist', '#orizaba', '#veracruz', '#tatuajesmexico', '#japanesetattoo', '#neojapanese', '#inked', '#tattoomexico'], formato: kind === 'reel' ? 'revelacion' : 'marca', audio: '', porque: 'Plan sencillo (la IA no respondió en ese momento)'};
+    j = {gancho: 'Nadie esperaba que quedara *así*', lineas: ['La idea', 'El proceso', 'El resultado'], narracion: `Mira nada más cómo quedó este tatuaje. ${clip(base[0] || 'Un trabajo hecho con calma y a detalle', 120)}. Cada pieza la diseño a la medida. Si quieres el tuyo, mándame mensaje y agendamos tu cita aquí en Orizaba.`, caption: (base.join(' ') || 'Nuevo tatuaje') + '\n\nAgenda por DM 📩 · Orizaba, Veracruz', hashtags: ['#tattoo', '#tatuajes', '#tattooartist', '#orizaba', '#veracruz', '#tatuajesmexico', '#japanesetattoo', '#neojapanese', '#inked', '#tattoomexico'], formato: kind === 'reel' ? 'revelacion' : 'marca', audio: 'Phonk japonés o lo-fi japonés en tendencia', porque: 'Plan sencillo (la IA no respondió en ese momento)'};
   }
   const tags = (Array.isArray(j.hashtags) ? j.hashtags : String(j.hashtags || '').split(/\s+/)).map(x => String(x).trim().replace(/^#?/, '#').normalize('NFD').replace(/[̀-ͯ]/g, '')).filter(x => x.length > 2).slice(0, 18);
-  return {kind, hook: clip(j.gancho, 90) || 'Así quedó este tatuaje', lines: (Array.isArray(j.lineas) ? j.lineas : []).map(x => clip(x, 60)).slice(0, 5), caption: clip(String(j.caption || '').replace(/\$\s?\d[\d,.]*/g, ''), 2000), hashtags: tags, tpl: String(j.formato || ''), audio: clip(j.audio, 140), why: clip(j.porque, 200)};
+  const p = {kind, hook: clip(j.gancho, 90) || 'Así quedó este tatuaje', lines: (Array.isArray(j.lineas) ? j.lineas : []).map(x => clip(x, 60)).slice(0, 5), narration: clip(String(j.narracion || '').replace(/\$\s?\d[\d,.]*/g, ''), 420), caption: clip(String(j.caption || '').replace(/\$\s?\d[\d,.]*/g, ''), 2000), hashtags: tags, tpl: String(j.formato || ''), audio: clip(j.audio, 140), why: clip(j.porque, 200)};
+  if (!/dm|mensaje|agenda|cita/i.test(p.narration)) p.narration = (p.narration + ' Si quieres el tuyo, mándame mensaje y agendamos tu cita.').trim();
+  return proofread(p);
 }
-const inkPlan = p => ({hook: p.hook, lines: p.lines.length ? p.lines : ['Resultado final ✨'], narration: '', question: p.tpl === 'encuesta' ? p.hook : '', seconds: 0, caption: p.caption, hashtags: p.hashtags, day: '', time: '', audioTip: p.audio, endText: 'Agenda por DM 📩', ai: true});
+const inkPlan = p => ({hook: p.hook, lines: p.lines.length ? p.lines : ['Resultado final ✨'], narration: p.narration || '', question: p.tpl === 'encuesta' ? p.hook : '', seconds: 0, caption: p.caption, hashtags: p.hashtags, day: '', time: '', audioTip: p.audio, endText: 'Agenda por DM 📩', ai: true});
 
 /* ───────── Instagram ───────── */
 async function ig(cfg, pathq, method = 'GET', params) {
@@ -284,6 +306,7 @@ async function main() {
       if (st.status === 'editando' && Date.now() - (st.editAt || 0) > 70 * 6e4) { st.status = 'error'; st.err = 'Se cortó la edición: lo reintento'; st.errAt = 0; } // vuelta cortada a la mitad
       if (d.retry && d.retry !== st.retryDone) { st.retryDone = d.retry; if (['error', 'descartado'].includes(st.status)) { st.status = 'nuevo'; st.tries = 0; st.err = ''; } }
       if (d.redo && d.redoAt && d.redoAt !== st.redoDone && ['revisar', 'aprobado', 'error'].includes(st.status)) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt; }
+      if (process.env.REHACER === 'revisar' && st.status === 'revisar' && d.ok == null) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = 'v-' + Date.now(); piece.redo = piece.redo || 'Hazlo mucho más viral: gancho fuerte, voz narrada, música, usa TODOS los clips y termina con el resultado.'; log('  la rehago con el formato nuevo'); }
       if (st.status === 'nuevo' || (st.status === 'error' && (st.tries || 0) < 6 && Date.now() - (st.errAt || 0) > 20 * 6e4)) {
         if (rendered >= 3) continue; rendered++; st.status = 'editando'; st.editAt = Date.now(); await save();
         log(`Kai planea «${clip(piece.about, 50)}»`);
@@ -301,8 +324,10 @@ async function main() {
         if (p.kind === 'reel' && !clips.some(isVid)) p.kind = 'post';
         if (p.kind === 'reel') {
           const raw = path.join(dir, 'reel-raw.mp4'), out = path.join(dir, 'reel.mp4');
-          try { const {renderWithInkBot} = require('./inkbot-render'); const r = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw, log}); engine = 'InkBot · ' + (r.tplName || r.tpl); p.tpl = r.tpl; }
-          catch (e) { log('  InkBot no pudo (' + clip(e.message, 120) + '): editor de respaldo'); fallbackEdit(clips, p.hook, raw, +c.reelSecs || 30); engine = 'respaldo (ffmpeg)'; }
+          let voice = null; // voz narrada mexicana (gratis) con el tiempo de cada palabra
+          if (p.narration && c.voz !== false) { try { voice = await require('./tts').narrate(p.narration, path.join(dir, 'voz'), {voice: c.vozTipo || 'jorge'}); log(`  voz narrada lista (${voice.words.length} palabras)`); } catch (e) { log('  sin voz narrada: ' + clip(e.message, 100)); } }
+          try { const {renderWithInkBot} = require('./inkbot-render'); const r = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw, voice, music: c.musica === false ? 'none' : 'beat', log}); engine = 'InkBot · ' + (r.tplName || r.tpl) + (r.voice ? ' · voz' : '') + (r.audioMode === 'beat' ? ' · música' : '') + ` · ${(r.clips || []).filter(x => !x.bad).length}/${clips.length} clips`; p.tpl = r.tpl; if ((r.clips || []).some(x => x.bad)) log('  clips que InkBot no abrió: ' + r.clips.filter(x => x.bad).map(x => x.name).join(', ')); }
+          catch (e) { log('  InkBot no pudo (' + clip(e.message, 120) + '): editor de respaldo'); fallbackEdit(clips, p.hook, raw, +c.reelSecs || 30, voice); engine = 'respaldo (ffmpeg)' + (voice ? ' · voz' : ''); }
           igVideo(raw, out); const th = thumb(out, path.join(dir, 'th.jpg')), tag = Date.now().toString(36);
           media.push({type: 'video', url: await putMedia(`${id}-v${tag}.mp4`, out, 'video/mp4'), secs: Math.round(durOf(out)), thumb: await putMedia(`${id}-t${tag}.jpg`, th, 'image/jpeg')});
         } else {
