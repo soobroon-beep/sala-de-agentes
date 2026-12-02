@@ -269,7 +269,7 @@
         <div class="ex-copy"><code>${esc(inf.sa || 'cargando…')}</code>${inf.sa ? `<button class="btn sm" data-a="exCopyTxt" data-t="${esc(inf.sa)}">Copiar</button>` : ''}</div>
         <label class="lbl">ID del calendario (Configuración del calendario › Integrar calendario)</label><input class="in" data-c="calendarId" value="${esc(c.calendarId || '')}" placeholder="…@group.calendar.google.com"></div>
       <div class="ex-card glass"><h3>🗓️ Publicaciones</h3><label class="lbl">Hora de publicar</label><input class="in" type="time" data-c="hour" value="${esc(c.hour || '19:00')}">
-        <label class="lbl">Duración de los Reels de respaldo (s)</label><input class="in" type="number" min="10" max="90" data-c="reelSecs" value="${esc(c.reelSecs || 30)}">
+        <label class="lbl">Duración ideal de los Reels (segundos; lo viral suele ser 15–25)</label><input class="in" type="number" min="10" max="90" data-c="reelSecs" value="${esc(c.reelSecs || 24)}">
         <label class="ex-row"><input type="checkbox" data-c="on" ${c.on !== false ? 'checked' : ''}> Equipo trabajando (apágalo para pausar todo)</label></div>
       <div class="ex-card glass"><h3>🎵 TikTok</h3><p class="muted small">Cada Reel aprobado trae el botón «Abrir en TikTok»: se abre TikTok con el video y el caption copiado; queda como borrador para que solo le des publicar.</p></div>
       <div class="ex-card glass"><h3>📁 Tu carpeta de Drive</h3><p class="muted small">${c.folderId ? `<a href="https://drive.google.com/drive/folders/${esc(c.folderId)}" target="_blank" rel="noopener">Agentes del Éxito (Sala) ↗</a> · compartida con el servidor` : 'Se crea sola la primera vez que subas material.'}</p></div>`;

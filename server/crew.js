@@ -70,10 +70,12 @@ Voz en off: «${plan.narration}»
 ${statsText(st) ? 'Lo que le ha funcionado a esta cuenta: ' + statsText(st) : ''}
 ${brain ? 'Gustos aprendidos del tatuador (su cerebro de tatuaje; si el guion va contra esto, bájale la calificación): ' + clip(brain, 1200) : ''}
 ${hard.length ? 'Fallas ya detectadas: ' + hard.join(' ') : ''}
-Responde SOLO JSON: {"calificacion": 1-10, "problemas": ["máx 3, cortos"], "arreglo": "instrucción concreta para que el guionista lo mejore"}`);
+Si calificas menos de 8, escribe tú 3 ganchos alternativos de 9-10 (máx 8 palabras, específicos de este tatuaje, con curiosidad o emoción real; marca la palabra clave con *asteriscos*) y una primera frase de voz con impacto.
+Responde SOLO JSON: {"calificacion": 1-10, "problemas": ["máx 3, cortos"], "arreglo": "instrucción concreta para que el guionista lo mejore", "ganchos": ["3 alternativas"], "arranque": "primera frase de voz con impacto"}`);
   } catch {}
   const score = Math.max(1, Math.min(10, Math.round(+j.calificacion || 6))) - (hard.length ? 2 : 0);
-  return {score: Math.max(1, score), ok: score >= 8 && !hard.length, notes: [...hard, ...(Array.isArray(j.problemas) ? j.problemas : [])].slice(0, 4).map(x => clip(x, 160)), fix: clip(j.arreglo, 300)};
+  const alts = (Array.isArray(j.ganchos) ? j.ganchos : []).map(x => clip(x, 80)).filter(x => x && !hardChecks({hook: x}, recent).length);
+  return {alts, opener: clip(j.arranque, 200), score: Math.max(1, score), ok: score >= 8 && !hard.length, notes: [...hard, ...(Array.isArray(j.problemas) ? j.problemas : [])].slice(0, 4).map(x => clip(x, 160)), fix: clip(j.arreglo, 300)};
 }
 
 /* ── Tago · Hashtags (Instagram no deja buscar hashtags con esta conexión: usa conocimiento + tus resultados reales) ── */

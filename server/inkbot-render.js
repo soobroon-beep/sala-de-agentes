@@ -8,7 +8,7 @@ const INKBOT = process.env.INKBOT_URL || 'https://soobroon-beep.github.io/InkBot
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/chrome'].find(p => { try { return fs.existsSync(p); } catch { return false; } });
 
 /* clips: [{file, name, type, note, city}] · plan: formato de InkBot {hook, lines, narration, caption, hashtags, day, time, audioTip, endText} */
-async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, music = 'beat', beatStyle, hookMode, ref, log = console.log, timeoutMs = 25 * 60e3}) {
+async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, music = 'beat', beatStyle, hookMode, ref, T: secs, log = console.log, timeoutMs = 25 * 60e3}) {
   if (!CHROME) throw new Error('No hay Google Chrome en este servidor');
   const {chromium} = require('playwright-core');
   const browser = await chromium.launch({executablePath: CHROME, headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--enable-features=VaapiVideoEncoder', '--disable-dev-shm-usage']});
@@ -32,7 +32,7 @@ async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, 
       await page.setInputFiles('#exito-ref', ref.file); hasRef = true;
     }
     const dl = page.waitForEvent('download', {timeout: timeoutMs});
-    const res = await page.evaluate(async ({info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, hasRef, refNote}) => {
+    const res = await page.evaluate(async ({info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, hasRef, refNote, secs}) => {
       const R = window.REELS, T = R._t; R.open();
       try { await document.fonts.load('150px "Bebas Neue"'); await document.fonts.load('900 70px Montserrat'); await document.fonts.load('800 50px Montserrat'); } catch {}
       T.S.clips.forEach((c, i) => { c.city = info[i] && info[i].city; });
@@ -44,11 +44,11 @@ async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, 
       if (hasRef) { try { const f = document.getElementById('exito-ref').files[0], c = await T.cloneFromVideo(f, '', refNote || '', () => {}); c.hasAudio = false; c.name = 'Ritmo del viral de referencia'; const LSK = 'reels-tpl-v1', cur = JSON.parse(localStorage.getItem(LSK) || '[]'); cur.push(c); localStorage.setItem(LSK, JSON.stringify(cur)); key2 = c.id; cloneInfo = {cuts: c.cuts.length, dur: c.dur}; } catch (e) { cloneInfo = {err: String(e && e.message || e)}; } }
       let voice = null; // voz narrada (hecha en el servidor) con el tiempo de cada palabra → subtítulos karaoke
       if (vb) { try { const bin = Uint8Array.from(atob(vb.b64), ch => ch.charCodeAt(0)), buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bin.buffer); voice = {buffer: buf, words: vb.words && vb.words.length ? vb.words : null, engine: 'edge', dur: buf.duration}; if (!voice.words) { const ws = String(plan.narration || '').split(/\s+/).filter(Boolean), d = buf.duration / Math.max(1, ws.length); voice.words = ws.map((w, i) => ({w, start: i * d, end: (i + 1) * d - .03})); } } catch (e) { voice = null; } }
-      const extra = {beatStyle: beatStyle || undefined, hookMode: hookMode || undefined};
+      const extra = {beatStyle: beatStyle || undefined, hookMode: hookMode || undefined, T: secs || undefined};
       const r = await T.createOne(key2, 0, () => {}, Object.assign(extra, voice ? {plan: plan || undefined, voiceOn: true, voice} : {plan: plan || undefined, voiceOff: true}));
       const a = document.createElement('a'); a.href = r.url; a.download = 'reel.mp4'; document.body.appendChild(a); a.click();
       return {clone: cloneInfo, beatStyle: r.beatStyle || '', voice: !!voice, audioMode: T.S.audio, tpl: cloneInfo && !cloneInfo.err ? key : key, tplName: r.tplName, T: r.T, hook: r.hook, warn: r.warn || '', plan: r.plan, clips: report, edl: T.lastEDL || null};
-    }, {info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, hasRef, refNote: ref && ref.note});
+    }, {info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, hasRef, refNote: ref && ref.note, secs});
     const d = await dl; await d.saveAs(outFile);
     if (!fs.existsSync(outFile) || fs.statSync(outFile).size < 50e3) throw new Error('InkBot entregó un video vacío');
     return res;

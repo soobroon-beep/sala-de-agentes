@@ -167,7 +167,7 @@ ${ctx.brain ? 'CEREBRO DE TATUAJE DEL TATUADOR (lo que aprendió de sus gustos e
 ${ctx.stats ? 'NÚMEROS REALES DE LA CUENTA (imita lo que rindió, evita lo que no): ' + clip(ctx.stats, 700) : ''}
 ${ctx.critique ? 'LA JUEZA VIRAL REGRESÓ TU GUION ANTERIOR (corrígelo a fondo, gancho nuevo y específico): ' + clip(ctx.critique, 600) + '\nGuion regresado: ' + clip(JSON.stringify(ctx.rejected || {}), 500) : ''}
 ${ctx.trends ? 'TENDENCIAS RECIENTES: ' + clip(ctx.trends, 500) : ''}
-TIPO DE GANCHO OBLIGATORIO esta vez (Nico, variedad): ${ctx.hookType || 'el que mejor funcione'}. Usa frases y estructura distintas a las recientes.
+TIPO DE GANCHO SUGERIDO esta vez (Nico, variedad): ${ctx.hookType || 'el que mejor funcione'}. Si no encaja con este material, usa otro tipo distinto a los recientes que sí enganche. La PRIMERA frase de la voz debe pegar fuerte (nada de preguntas flojas ni «hola»).
 Ganchos recientes (NO repetir): ${ctx.recent.join(' | ') || '—'}
 Ganchos PROHIBIDOS por gastados: «Nadie vio cómo quedó», «Nadie esperaba…», «Mira cómo quedó», «Así quedó», «Espera al final». El gancho debe nombrar algo concreto de ESTE tatuaje (la mascota, el koi, la zona, el reto, el detalle).
 Responde SOLO JSON: {"gancho": "gancho en pantalla (máx 8 palabras; marca la palabra clave con *asteriscos*)", "lineas": ["3 a 5 textos cortos en pantalla, en orden de la historia"],
@@ -332,8 +332,9 @@ async function main() {
         if (p.kind === 'reel' && !d.hookTxt) for (let r = 0; r < 3; r++) { // Vira revisa; si no engancha, se lo regresa a Kai (máx. 2 veces)
           const v = await crew.vira(aiJSON, {item: piece, plan: p, recent, st: stt, brain: BRAIN});
           trail.push({a: 'Vira', t: `${v.score}/10 · ${v.ok ? 'pasa: engancha' : 'lo regresa: ' + v.notes.join(' ')}`}); log(`  Vira: ${v.score}/10${v.ok ? '' : ' · ' + clip(v.notes.join(' '), 140)}`);
-          if (v.ok || r === 2) break;
-          p = await plan(piece, Object.assign({}, ctx, {critique: [...v.notes, v.fix].filter(Boolean).join(' '), rejected: {gancho: p.hook, lineas: p.lines, narracion: p.narration}})); trail.push({a: 'Kai', t: `Nuevo guion: «${p.hook.replace(/\*/g, '')}»`});
+          if (v.ok) break;
+          if (r === 2) { if (v.alts && v.alts[0]) { p.hook = v.alts[0]; if (v.opener && p.narration) p.narration = v.opener + ' ' + p.narration.split(/(?<=[.!?])\s+/).slice(1).join(' '); trail.push({a: 'Vira', t: `Usé mi mejor gancho: «${p.hook.replace(/\*/g, '')}»`}); } break; }
+          p = await plan(piece, Object.assign({}, ctx, {critique: [...v.notes, v.fix, v.alts && v.alts.length ? 'Ganchos que propone la jueza (úsalos o mejóralos): ' + v.alts.join(' | ') : '', v.opener ? 'Primera frase de voz sugerida: ' + v.opener : ''].filter(Boolean).join(' '), rejected: {gancho: p.hook, lineas: p.lines, narracion: p.narration}})); trail.push({a: 'Kai', t: `Nuevo guion: «${p.hook.replace(/\*/g, '')}»`});
         }
         if (p.kind === 'reel') { try { const cz = await crew.ciro(aiJSON, {item: piece, plan: p, st: stt, learn: srv.learn}); if (cz) { p.tpl = cz.tpl; p.hookMode = cz.hookMode; trail.push({a: 'Ciro', t: `Formato «${cz.tpl}»${cz.hookMode === 'teaser' ? ', abre con el resultado y rebobina' : cz.hookMode === 'order' ? ', resultado al final' : ''}: ${cz.why}`}); } } catch {}
           if (c.musica !== false) { const bt = crew.beto(srv, p.tpl); p.beatStyle = bt.style; trail.push({a: 'Beto', t: bt.why}); }
@@ -357,7 +358,7 @@ async function main() {
           if (p.narration && c.voz !== false) { try { voice = await require('./tts').narrate(p.narration, path.join(dir, 'voz'), {voice: c.vozTipo || 'jorge'}); log(`  voz narrada lista (${voice.words.length} palabras)`); } catch (e) { log('  sin voz narrada: ' + clip(e.message, 100)); } }
           try { const {renderWithInkBot} = require('./inkbot-render'); let ref = null; const rf = pr && (pr.files || []).filter(f => f && f.ref && f.driveId && !f.deleted).slice(-1)[0];
             if (rf) { try { ref = {file: normVideo(await driveGet(rf.driveId, path.join(dir, 'ref-src' + ((String(rf.name).match(/\.[a-z0-9]+$/i) || ['.mp4'])[0]))), path.join(dir, 'ref.mp4')), note: rf.note || ''}; } catch (e) { log('  no pude abrir el viral de referencia: ' + clip(e.message, 80)); } }
-            const r = renderInfo = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw, voice, music: c.musica === false ? 'none' : 'beat', beatStyle: p.beatStyle, hookMode: p.hookMode, ref, log});
+            const r = renderInfo = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw, voice, music: c.musica === false ? 'none' : 'beat', beatStyle: p.beatStyle, hookMode: p.hookMode, ref, T: Math.max(12, Math.min(45, +c.reelSecs || 24)), log});
             if (r.clone) p.trail.push({a: 'Rex', t: r.clone.err ? 'No pude copiar el ritmo del viral (' + clip(r.clone.err, 60) + ')' : `Copió el ritmo del viral de referencia (${r.clone.cuts} cortes)`}); engine = 'InkBot · ' + (r.tplName || r.tpl) + (r.voice ? ' · voz' : '') + (r.audioMode === 'beat' ? ' · música' : '') + ` · ${(r.clips || []).filter(x => !x.bad).length}/${clips.length} clips`; p.tpl = r.tpl; if ((r.clips || []).some(x => x.bad)) log('  clips que InkBot no abrió: ' + r.clips.filter(x => x.bad).map(x => x.name).join(', ')); }
           catch (e) { log('  InkBot no pudo (' + clip(e.message, 120) + '): editor de respaldo'); fallbackEdit(clips, p.hook, raw, +c.reelSecs || 30, voice); engine = 'respaldo (ffmpeg)' + (voice ? ' · voz' : ''); }
           igVideo(raw, out); const mel = crew.melo(out); p.trail.push({a: 'Rex', t: engine}, {a: 'Melo', t: mel.ok ? 'Voz y música al volumen de Instagram (-14 LUFS)' : '⚠ el audio salió muy bajo'}, {a: 'Remi', t: crew.remi(durOf(out), (renderInfo && renderInfo.edl) || [])});
