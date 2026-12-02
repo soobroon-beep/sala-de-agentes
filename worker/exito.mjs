@@ -299,11 +299,11 @@ async function media(req, env, path, ctx) {
     const q = new URL(req.url).searchParams;
     if (req.method === 'PUT') { // un pedazo
       const k = +q.get('part') || 0, buf = await req.arrayBuffer(); if (buf.byteLength > CHUNK + 1024) return J({ok: false, error: 'pedazo muy grande'}, 413);
-      await env.KV.put(`exm:${id}:${k}`, buf, {expirationTtl: 40 * 864e5}); return J({ok: true, part: k});
+      await env.KV.put(`exm:${id}:${k}`, buf, {expirationTtl: 40 * 86400}); return J({ok: true, part: k});
     }
     const b = await req.json().catch(() => ({})); // POST = terminar: cuántos pedazos, tamaño y tipo
     const m = {parts: +b.parts || 1, size: +b.size || 0, type: String(b.type || 'application/octet-stream').slice(0, 60), chunk: CHUNK, at: Date.now()};
-    await env.KV.put('exmeta:' + id, JSON.stringify(m), {expirationTtl: 40 * 864e5});
+    await env.KV.put('exmeta:' + id, JSON.stringify(m), {expirationTtl: 40 * 86400});
     return J({ok: true, url: new URL(req.url).origin + '/m/' + id + '?s=' + await mediaSig(env.MEDIA_KEY || env.IG_APP_SECRET, id)});
   }
   const s = new URL(req.url).searchParams.get('s') || ''; if (!sameStr(s, await mediaSig(env.MEDIA_KEY || env.IG_APP_SECRET, id))) return new Response('No autorizado', {status: 401});
