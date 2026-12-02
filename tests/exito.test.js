@@ -97,7 +97,7 @@ test('IA a prueba de fallas: usa los modelos que existen, espera el límite y sa
 
 test('bodega: guarda un video de 10 MB en pedazos y lo sirve entero y por rangos', async () => {
   const W = (await import('../worker/exito.mjs')).default, store = new Map();
-  const KV = {get: async (k, t) => { const v = store.get(k); if (v == null) return null; return t === 'json' ? JSON.parse(v) : t === 'arrayBuffer' ? v : v; }, put: async (k, v) => { store.set(k, typeof v === 'string' ? v : v.slice(0)); }, delete: async k => store.delete(k), getWithMetadata: async () => ({})};
+  const KV = {get: async (k, t) => { const v = store.get(k); if (v == null) return null; return t === 'json' ? JSON.parse(v) : t === 'arrayBuffer' ? v : v; }, put: async (k, v, o) => { if (o && o.expirationTtl) assert.ok(o.expirationTtl < 2147483647 && o.expirationTtl <= 365 * 86400, 'expirationTtl en segundos'); store.set(k, typeof v === 'string' ? v : v.slice(0)); }, delete: async k => store.delete(k), getWithMetadata: async () => ({})};
   const env = {KV, MEDIA_KEY: 'k'}, waits = [], ctx = {waitUntil: p => waits.push(p)};
   const data = new Uint8Array(10 * 1024 * 1024 + 123).map((_, i) => i % 251), C = 4 * 1024 * 1024, n = Math.ceil(data.length / C);
   for (let k = 0; k < n; k++) { const r = await W.fetch(new Request(`https://x.dev/media/vid1.mp4?part=${k}`, {method: 'PUT', headers: {'x-key': 'k'}, body: data.slice(k * C, (k + 1) * C)}), env, ctx); assert.equal(r.status, 200); }
