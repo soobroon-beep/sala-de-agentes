@@ -1,0 +1,26 @@
+# Prueba la recepcionista de Instagram con ~100 clientes simulados y la IA real (solo se corre a mano).
+# Cuida el límite diario de la IA gratis: casi todo va a modelos de reserva; una muestra con tope al modelo principal.
+name: Simular clientes (recepcionista)
+on:
+  workflow_dispatch:
+    inputs:
+      only: {description: 'Números de clientes separados por coma (vacío = todos)', required: false, default: ''}
+      live_every: {description: 'Cada cuántos clientes uno va al modelo principal', required: false, default: '9'}
+permissions: {contents: read}
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node tests/sim/run.mjs
+        env:
+          GROQ_KEY: ${{ secrets.GROQ_KEY }}
+          ONLY: ${{ inputs.only }}
+          LIVE_EVERY: ${{ inputs.live_every }}
+          OUT: sim-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: simulacion, path: sim-out}

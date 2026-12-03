@@ -253,8 +253,9 @@ async function saveEvent(env, sa, calId, c) {
 }
 
 /* ───────── Webhook ───────── */
-const LOC_RX = /d[oó]nde (est[aá]s|es|queda|te ubicas|tatu[aá]s)|ubicaci[oó]n|direcci[oó]n|en qu[eé] (ciudad|parte)/i;
-function transcript(c) { return (c.msgs || []).slice(-14).map(m => (m.f === 'c' ? 'Cliente' : m.f === 'p' ? 'Víctor' : 'Tú (asistente)') + ': ' + m.t).join('\n'); }
+export const LOC_RX = /d[oó]nde (est[aá]s|es|queda|te ubicas|tatu[aá]s)|ubicaci[oó]n|direcci[oó]n|en qu[eé] (ciudad|parte)/i;
+export const clientUser = (c, now = new Date()) => `HOY: ${now.toLocaleDateString('es-MX', {timeZone: TZ, dateStyle: 'full'})}\nETAPA: ${c.stage}\nDATOS YA JUNTADOS: ${JSON.stringify(c.data || {})}\nPLÁTICA (lo más reciente al final):\n${transcript(c)}`;
+export function transcript(c) { return (c.msgs || []).slice(-14).map(m => (m.f === 'c' ? 'Cliente' : m.f === 'p' ? 'Víctor' : 'Tú (asistente)') + ': ' + m.t).join('\n'); }
 
 async function onClient(env, sa, cfg, ev) {
   const uid = cfg.uid, from = ev.sender.id, m = ev.message || {}, at = ev.timestamp || Date.now();
@@ -269,7 +270,7 @@ async function onClient(env, sa, cfg, ev) {
   const app = await appCfg(sa, uid); if (app.dmOn === false || (app.paused || {})[from]) return;
   if (c.stage === 'manual') return; // pláticas que empezaste tú: ahí no se mete
   let x = {};
-  try { x = await aiJSON(env, clientSystem(app, cfg.style), `HOY: ${new Date().toLocaleDateString('es-MX', {timeZone: TZ, dateStyle: 'full'})}\nETAPA: ${c.stage}\nDATOS YA JUNTADOS: ${JSON.stringify(c.data || {})}\nPLÁTICA (lo más reciente al final):\n${transcript(c)}`); }
+  try { x = await aiJSON(env, clientSystem(app, cfg.style), clientUser(c)); }
   catch (e) { console.warn('IA', e.message); if (!['nuevo', 'recopilando', 'no_cliente'].includes(c.stage)) return; x = {es_cliente: true, conversacion_nueva: true, intencion: isGreeting(text) ? 'saludo' : (TATTOO_RX.test(text) || image ? 'tatuaje' : 'otro'), respuesta: ''}; }
   const out = decideClient(c, x, {image, text, askedLocation: LOC_RX.test(text), deposit: clip(app.deposit || '', 700)});
   if (out.reply) { try { const mid = await igSend(cfg, from, out.reply); c.msgs.push({f: 'b', t: out.reply, at: Date.now(), mid}); (c.botMids = c.botMids || []).push(mid); c.botMids = c.botMids.slice(-20); } catch (e) { c.err = clip(e.message, 200); } }
