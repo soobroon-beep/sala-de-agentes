@@ -309,6 +309,7 @@ async function main() {
   const decOf = id => { const it = app.items.find(i => i.id === id); return Object.assign({}, it ? {ok: it.ok, redo: it.redo, redoAt: it.redoAt, when: it.when, now: it.now, deleted: it.deleted} : {}, app.dec[id] || {}); };
   const projOf = id => projects.find(p => p.id === id);
   const ids = Object.keys(srv.items).filter(id => { const st = srv.items[id], d = decOf(id); if (d.deleted) return false; if (st.projectId && !projOf(st.projectId)) return false; if (st.legacy && !app.items.some(i => i.id === id && !i.deleted)) return false; return true; });
+  ids.sort((a, b) => (srv.items[b].status === 'aprobado') - (srv.items[a].status === 'aprobado')); // lo que ya toca publicar va primero, antes de editar videos nuevos
   const taken = new Set(ids.map(id => srv.items[id].when).filter(Boolean));
   const recent = ids.map(id => srv.items[id].plan && srv.items[id].plan.hook).filter(Boolean).slice(-12);
   let rendered = 0;

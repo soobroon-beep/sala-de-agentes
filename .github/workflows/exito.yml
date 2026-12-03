@@ -33,13 +33,16 @@ jobs:
           CALENDARIO: ${{ inputs.calendario }}
           REHACER: ${{ inputs.rehacer }}
           PRUEBA: ${{ inputs.prueba }}
-      - name: Siguiente vuelta (respaldo por si el horario de GitHub no arranca)
-        if: github.event_name != 'schedule'
+      - name: Siguiente vuelta (siempre, aunque esta vuelta falle; no depende del horario de GitHub, que a veces no arranca)
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          last=$(gh api "repos/${{ github.repository }}/actions/workflows/exito.yml/runs?event=schedule&per_page=1" --jq '.workflow_runs[0].created_at // ""')
-          if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 7200 ]; then echo "El horario de GitHub ya funciona solo"; exit 0; fi
-          echo "El horario de GitHub no ha corrido: la siguiente vuelta la lanzo yo en 8 minutos"
-          sleep 480
-          gh workflow run exito.yml -R ${{ github.repository }} --ref main
+          R=${{ github.repository }}
+          otras=$(gh api "repos/$R/actions/workflows/exito.yml/runs?per_page=10" --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select(.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\")] | length")
+          if [ "${otras:-0}" != "0" ]; then echo "Ya hay otra vuelta en camino: no lanzo otra"; exit 0; fi
+          echo "La siguiente vuelta la lanzo yo en 6 minutos"
+          sleep 360
+          otras=$(gh api "repos/$R/actions/workflows/exito.yml/runs?per_page=10" --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select(.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\")] | length")
+          if [ "${otras:-0}" != "0" ]; then echo "Ya hay otra vuelta en camino: no lanzo otra"; exit 0; fi
+          gh workflow run exito.yml -R $R --ref main
