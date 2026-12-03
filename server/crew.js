@@ -3,7 +3,9 @@
    Vira · Juez viral     → califica el gancho y los primeros 3-5 segundos; si no engancha, lo regresa a Kai con notas
    Tago · Hashtags       → mezcla locales (Orizaba / Veracruz), de nicho japonés y grandes; prefiere los que ya te dieron alcance
    Melo · Audio          → voz + música al nivel que pide Instagram (-14 LUFS) y revisa que el video sí suene
-   Pía  · Portadista     → arma la portada del Reel con la mejor toma del resultado y el gancho en grande
+   Pía  · Portadista     → busca la mejor toma; si sirve, portada con esa toma, y si no, portada diseñada estilo INKBOT
+   Dani · Horarios       → elige la mejor hora de cada día (tus seguidores conectados, tus resultados o lo que funciona en México)
+   Olmo · Supervisor     → revisa el trabajo de todos (portada, caption, video, audio) antes de que te llegue y antes de publicar
    Stats                 → números reales de tus publicaciones para que todos aprendan (qué formato, gancho y hashtag rinden más) */
 'use strict';
 const fs = require('fs'), {execFileSync} = require('child_process');
@@ -106,27 +108,119 @@ function melo(file) {
   return {ok: isFinite(mean) && mean > -40, mean};
 }
 
-/* ── Pía · Portadista: mejor toma del resultado + gancho grande (Chrome con la tipografía Bebas) ── */
-async function pia({video, hook, out, chrome, dur}) {
-  const frame = out.replace(/\.jpg$/, '-f.jpg'), start = Math.max(0, dur * .58);
-  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(start), '-t', String(Math.max(1, dur * .3)), '-i', video, '-vf', 'thumbnail=90,scale=1080:1920', '-frames:v', '1', '-q:v', '2', frame]);
-  if (!chrome) { fs.copyFileSync(frame, out); return out; }
+/* ── Pía · Portadista ──
+   1) Revisa ~12 cuadros del video (sobre todo el final, donde está el resultado) y califica nitidez, luz y color.
+   2) Si hay una toma buena: portada FOTO (esa toma realzada + el gancho en grande).
+   3) Si ninguna toma sirve (borrosa, oscura o sin color): portada DISEÑADA (fondo INKBOT negro/rojo/dorado, la mejor toma
+      enmarcada como tarjeta y el gancho enorme) para que igual llame la atención en el perfil y en el feed.
+   Devuelve {file, mode, at (segundo de la toma), score}. */
+function frameScore(img) {
+  const r = require('child_process').spawnSync('ffmpeg', ['-hide_banner', '-i', img, '-vf', 'scale=360:-2,blurdetect,signalstats,metadata=print', '-f', 'null', '-'], {encoding: 'utf8'}).stderr || '';
+  const num = k => { const m = r.match(new RegExp('lavfi\\.' + k + '=(-?[\\d.]+)')); return m ? +m[1] : NaN; };
+  const blur = num('blur'), y = num('signalstats.YAVG'), sat = num('signalstats.SATAVG'), ylo = num('signalstats.YLOW'), yhi = num('signalstats.YHIGH');
+  const sharp = isFinite(blur) ? Math.max(0, 10 - blur) / 10 : .5;                     // 1 = muy nítido
+  const light = isFinite(y) ? Math.max(0, 1 - Math.abs(y - 120) / 90) : .5;             // 1 = bien iluminado
+  const color = isFinite(sat) ? Math.min(1, sat / 45) : .5;                             // 1 = buen color
+  const contrast = isFinite(ylo) && isFinite(yhi) ? Math.min(1, (yhi - ylo) / 150) : .5; // 1 = buen contraste
+  return {score: sharp * .45 + light * .25 + color * .15 + contrast * .15, sharp, light, color, contrast};
+}
+function bestFrame(video, dur, dir, n = 12) {
+  const out = []; dur = dur || 10;
+  for (let i = 0; i < n; i++) {
+    const t = dur * (i < 8 ? .45 + .52 * i / 7 : .1 + .3 * (i - 8) / 3), f = `${dir}-c${i}.jpg`; // 8 del final (resultado) + 4 del proceso
+    try { execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920', '-q:v', '2', f]); }
+    catch { continue; }
+    if (!fs.existsSync(f)) continue;
+    const sc = frameScore(f); sc.score += t > dur * .6 ? .08 : 0; // el resultado pesa un poco más
+    out.push(Object.assign({file: f, at: +t.toFixed(2)}, sc));
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+const coverHtml = (img, parts, mode) => mode === 'foto' ? `<html><head><link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=block" rel="stylesheet"><style>
+  body{margin:0;width:1080px;height:1920px;background:#000 url(${img}) center/cover;font-family:'Bebas Neue',Impact,sans-serif;overflow:hidden}
+  .g{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.8) 0%,rgba(0,0,0,.2) 40%,rgba(0,0,0,0) 58%,rgba(0,0,0,.6) 100%)}
+  h1{position:absolute;left:60px;right:60px;top:400px;margin:0;color:#fff;font-size:158px;line-height:.93;text-align:center;text-transform:uppercase;letter-spacing:2px;text-shadow:0 8px 30px rgba(0,0,0,.85)}
+  em{font-style:normal;color:#111;background:#E8B64A;padding:0 18px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+  .h{position:absolute;bottom:560px;width:100%;text-align:center;color:#fff;font-size:58px;letter-spacing:4px;text-shadow:0 4px 18px #000}</style></head>
+  <body><div class="g"></div><h1>${parts}</h1><div class="h">@v.sobrontt · Orizaba</div></body></html>`
+  : `<html><head><link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=block" rel="stylesheet"><style>
+  body{margin:0;width:1080px;height:1920px;overflow:hidden;font-family:'Bebas Neue',Impact,sans-serif;background:#0a0606}
+  .bg{position:absolute;inset:-60px;background:url(${img}) center/cover;filter:blur(38px) brightness(.45) saturate(1.4)}
+  .sun{position:absolute;left:50%;top:1040px;width:1500px;height:1500px;margin-left:-750px;margin-top:-750px;border-radius:50%;
+    background:repeating-conic-gradient(rgba(200,30,40,.55) 0 7deg,rgba(0,0,0,0) 7deg 15deg);-webkit-mask:radial-gradient(circle,#000 30%,transparent 70%);mask:radial-gradient(circle,#000 30%,transparent 70%)}
+  .disc{position:absolute;left:50%;top:1040px;width:620px;height:620px;margin:-310px 0 0 -310px;border-radius:50%;background:radial-gradient(circle,#d4202c 0%,#8e0f17 70%);box-shadow:0 0 120px rgba(212,32,44,.6)}
+  .card{position:absolute;left:200px;top:700px;width:680px;height:900px;border:14px solid #E8B64A;border-radius:22px;background:url(${img}) center/cover;transform:rotate(-3deg);box-shadow:0 30px 90px rgba(0,0,0,.85);filter:contrast(1.12) saturate(1.2)}
+  h1{position:absolute;left:50px;right:50px;top:110px;margin:0;color:#fff;font-size:168px;line-height:.9;text-align:center;text-transform:uppercase;text-shadow:0 10px 30px #000,0 0 2px #000}
+  em{font-style:normal;color:#111;background:#E8B64A;padding:0 18px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+  .h{position:absolute;bottom:170px;width:100%;text-align:center;color:#E8B64A;font-size:66px;letter-spacing:6px;text-shadow:0 4px 18px #000}
+  .tag{position:absolute;right:120px;top:1560px;background:#d4202c;color:#fff;font-size:64px;padding:6px 30px;transform:rotate(-6deg);box-shadow:0 10px 30px rgba(0,0,0,.6)}</style></head>
+  <body><div class="bg"></div><div class="sun"></div><div class="disc"></div><div class="card"></div><h1>${parts}</h1><div class="tag">▶ MÍRALO</div><div class="h">@v.sobrontt · ORIZABA</div></body></html>`;
+async function pia({video, hook, out, chrome, dur, force, skipAt, text, fontScale, noTag, part}) {
+  const base = out.replace(/\.jpg$/, ''); let cands = bestFrame(video, dur, base);
+  if (part === 'final') cands = cands.filter(c => c.at > dur * .55).concat(cands.filter(c => c.at <= dur * .55)); else if (part === 'proceso') cands = cands.filter(c => c.at <= dur * .55).concat(cands.filter(c => c.at > dur * .55));
+  if (skipAt != null && cands.length > 1) cands = cands.filter(c => Math.abs(c.at - skipAt) > 1.2).concat(cands.filter(c => Math.abs(c.at - skipAt) <= 1.2)); // «otra toma»
+  if (text) hook = text;
+  if (!cands.length) throw new Error('no pude sacar cuadros del video');
+  const best = cands[0], mode = force || (best.score >= .55 && best.sharp >= .45 && best.light >= .35 ? 'foto' : 'disenada');
+  const frame = base + '-f.jpg'; // la toma realzada: un poco más de contraste, color y nitidez
+  try { execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', best.file, '-vf', 'eq=contrast=1.08:saturation=1.18:brightness=0.02,unsharp=5:5:0.8', '-q:v', '2', frame]); } catch { fs.copyFileSync(best.file, frame); }
+  const res = {file: out, mode, at: best.at, score: +best.score.toFixed(2)};
+  if (!chrome) { fs.copyFileSync(frame, out); res.mode = 'foto-sin-texto'; return res; }
   const {chromium} = require('playwright-core'), b = await chromium.launch({executablePath: chrome, headless: true});
   try {
     const page = await b.newPage({viewport: {width: 1080, height: 1920}});
-    const parts = String(hook || '').split(/(\*[^*]+\*)/).filter(Boolean).map(p => /^\*.*\*$/.test(p) ? `<em>${p.slice(1, -1)}</em>` : p.replace(/[<>&]/g, ''));
+    const words = String(hook || '').replace(/\*/g, '').split(/\s+/).length;
+    const parts = String(hook || '').split(/(\*[^*]+\*)/).filter(Boolean).map(p => /^\*.*\*$/.test(p) ? `<em>${p.slice(1, -1).replace(/[<>&]/g, '')}</em>` : p.replace(/[<>&]/g, '')).join('');
     const img = 'data:image/jpeg;base64,' + fs.readFileSync(frame).toString('base64');
-    await page.setContent(`<html><head><link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=block" rel="stylesheet"><style>
-      body{margin:0;width:1080px;height:1920px;background:#000 url(${img}) center/cover;font-family:'Bebas Neue',Impact,sans-serif;overflow:hidden}
-      .g{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.78) 0%,rgba(0,0,0,.15) 42%,rgba(0,0,0,0) 60%,rgba(0,0,0,.55) 100%)}
-      h1{position:absolute;left:70px;right:70px;top:430px;margin:0;color:#fff;font-size:150px;line-height:.95;text-align:center;text-transform:uppercase;letter-spacing:2px;text-shadow:0 8px 30px rgba(0,0,0,.8)}
-      em{font-style:normal;color:#111;background:#E8B64A;padding:0 18px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-      .h{position:absolute;bottom:560px;width:100%;text-align:center;color:#fff;font-size:58px;letter-spacing:4px;text-shadow:0 4px 18px #000}</style></head>
-      <body><div class="g"></div><h1>${parts.join('')}</h1><div class="h">@v.sobrontt · Orizaba</div></body></html>`, {waitUntil: 'networkidle', timeout: 30e3}).catch(() => {});
+    await page.setContent(coverHtml(img, parts, mode), {waitUntil: 'networkidle', timeout: 30e3}).catch(() => {});
+    if (noTag) await page.evaluate(() => { const t = document.querySelector('.tag'); if (t) t.remove(); }).catch(() => {});
+    if (fontScale && fontScale !== 1) await page.evaluate(k => { const h = document.querySelector('h1'); h.style.fontSize = Math.round(parseInt(getComputedStyle(h).fontSize) * k) + 'px'; }, fontScale).catch(() => {});
     await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
+    await page.evaluate(max => { const h = document.querySelector('h1'); let f = parseInt(getComputedStyle(h).fontSize); while (h.offsetHeight > max && f > 70) { f -= 6; h.style.fontSize = f + 'px'; } }, mode === 'foto' ? 720 : 540).catch(() => {}); // el texto se ajusta a su espacio
     await page.screenshot({path: out, type: 'jpeg', quality: 90});
-    return out;
+    return res;
   } finally { await b.close().catch(() => {}); }
+}
+
+/* ── Dani · Horarios: elige la MEJOR HORA de cada día para publicar ──
+   1) Si Instagram le da a qué hora se conectan tus seguidores (online_followers), usa eso.
+   2) Si ya hay 4+ publicaciones con números, aprende a qué horas te fue mejor.
+   3) Si todavía no hay datos: horas que mejor funcionan en México para Reels de tatuaje (tarde-noche entre semana, mediodía en fin de semana).
+   Siempre publica ~30 min ANTES del pico, para que el Reel ya esté empujándose cuando llega la gente. */
+const BASE_HOURS = {0: 13, 1: 19, 2: 19, 3: 20, 4: 19, 5: 18, 6: 12}; // domingo..sábado (hora de Orizaba)
+function dani(srv, igHours) {
+  const hours = Object.assign({}, BASE_HOURS); let src = 'horas que mejor funcionan en México para Reels de tatuaje (todavía sin tus datos)';
+  if (igHours && Object.keys(igHours).length >= 12) {
+    const byH = Object.entries(igHours).map(([h, v]) => [+h, +v]).sort((a, b) => b[1] - a[1]);
+    const good = byH.filter(([h]) => h >= 10 && h <= 22); const peak = (good[0] || byH[0])[0];
+    for (const d of [1, 2, 3, 4, 5]) hours[d] = peak; const wk = good.filter(([h]) => h >= 11 && h <= 15)[0]; if (wk) { hours[0] = wk[0]; hours[6] = wk[0]; }
+    src = `tus seguidores se conectan más a las ${peak}:00`;
+  }
+  const pub = Object.values(srv.items || {}).filter(s => s.ig && s.ig.at && s.metrics);
+  if (pub.length >= 4) {
+    const byH = {}; pub.forEach(s => { const h = +new Intl.DateTimeFormat('en-US', {timeZone: 'America/Mexico_City', hour: '2-digit', hour12: false}).format(new Date(s.ig.at)) % 24, v = +(s.metrics.views || s.metrics.reach || 0); byH[h] = byH[h] || {n: 0, v: 0}; byH[h].n++; byH[h].v += v; });
+    const best = Object.entries(byH).filter(([, o]) => o.n >= 2).sort((a, b) => b[1].v / b[1].n - a[1].v / a[1].n)[0];
+    if (best && (!igHours || Math.random() < .5)) { const h = +best[0]; for (const d of [1, 2, 3, 4, 5]) hours[d] = h; src += ` · y a tus Reels les fue mejor a las ${h}:00 (${Math.round(best[1].v / best[1].n)} reproducciones promedio)`; }
+  }
+  const at = {}; for (const d of Object.keys(hours)) { const h = hours[d]; at[d] = h * 60 - 30; } // 30 min antes del pico
+  return {at, hours, src};
+}
+
+/* ── Olmo · Supervisor: revisa el trabajo de TODOS antes de que te llegue y antes de publicar ── */
+function olmo({plan, media, dur, melo: mel}) {
+  const bad = [], warn = [];
+  if (!plan || !plan.hook) bad.push('sin gancho');
+  if (/\bpayi\b/i.test([plan.hook, plan.caption, plan.narration].join(' '))) bad.push('se coló el apodo «Payi»');
+  if (BANNED_HOOKS.includes(norm(plan.hook))) warn.push('gancho genérico');
+  if (!plan.caption || plan.caption.length < 40) bad.push('caption vacío o muy corto');
+  if (!plan.hashtags || plan.hashtags.length < 5) warn.push('pocos hashtags');
+  if (!media || !media.length || !media[0].url) bad.push('falta el archivo');
+  if (plan.kind === 'reel') {
+    if (!media[0].cover) bad.push('falta la portada (Pía)');
+    if (dur && dur < 8) bad.push(`video muy corto (${Math.round(dur)} s)`);
+    if (mel && !mel.ok) warn.push('audio bajo');
+  }
+  return {ok: !bad.length, bad, warn, text: bad.length ? '✗ ' + bad.join(', ') + (warn.length ? ' · ⚠ ' + warn.join(', ') : '') : '✓ todo en orden' + (warn.length ? ' · ⚠ ' + warn.join(', ') : '')};
 }
 
 /* ── Nico · Variedad: rota el tipo de gancho para que no todos se sientan iguales ── */
@@ -156,4 +250,4 @@ function beto(srv, tpl) {
   const fresh = pool.filter(x => !recent.includes(x)), pick = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
   return {style: pick, why: `${BEAT_STYLES[pick]}${calm ? ' (video calmado)' : ' (video con energía)'}, distinto a los últimos`};
 }
-module.exports = {beto, BEAT_STYLES, nico, remi, HOOK_TYPES, ciro, vira, hardChecks, tago, melo, pia, stats, statsText, FORMATS, BANNED_HOOKS, LOCAL};
+module.exports = {dani, olmo, bestFrame, frameScore, BASE_HOURS, beto, BEAT_STYLES, nico, remi, HOOK_TYPES, ciro, vira, hardChecks, tago, melo, pia, stats, statsText, FORMATS, BANNED_HOOKS, LOCAL};

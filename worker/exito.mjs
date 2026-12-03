@@ -375,6 +375,46 @@ async function srv(req, env, path) {
   return new Response('No existe', {status: 404});
 }
 
+/* ───────── Vigía · cada 10 min revisa que el equipo de contenido (GitHub) siga despierto ─────────
+   Si lleva más de 40 min sin dar señales: te avisa (máx. 1 vez cada 6 h) y él mismo publica en Instagram lo que ya tocaba,
+   para que una publicación programada NUNCA se quede sin salir. Marca la pieza «publicando» para que nadie la suba dos veces. */
+async function igCall(cfg, p, method = 'GET', params) {
+  const u = new URL(GRAPH + p); let body; if (params) { if (method === 'GET') Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v)); else body = new URLSearchParams(params); }
+  const r = await fetch(u, {method, headers: {authorization: 'Bearer ' + cfg.igToken}, body}); const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('Instagram: ' + ((j.error && (j.error.error_user_msg || j.error.message)) || r.status)); return j;
+}
+async function igReady(cfg, id) { for (let i = 0; i < 50; i++) { const s = await igCall(cfg, `/${id}?fields=status_code,status`); if (s.status_code === 'FINISHED') return; if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error('Instagram no pudo procesar el archivo: ' + (s.status || s.status_code)); await sleep(10000); } throw new Error('Instagram tardó demasiado'); }
+export async function vigia(env, now = Date.now()) {
+  const sa = saOf(env); if (!sa) return {ok: false}; const cfg = await config(sa); if (!cfg.uid) return {ok: false};
+  const sd = await fsGet(sa, `users/${cfg.uid}/data/exito_srv`) || {}, ad = await fsGet(sa, `users/${cfg.uid}/data/exito`) || {};
+  let srv = {}, app = {}; try { srv = JSON.parse(sd.s || '{}'); } catch {} try { app = JSON.parse(ad.s || '{}'); } catch {}
+  const last = +srv.at || +sd.at || 0, asleep = now - last > 40 * 6e4;
+  if (!asleep) return {ok: true, asleep: false};
+  if ((app.cfg || {}).on === false) return {ok: true, paused: true};
+  const items = srv.items || {}, decOf = id => { const it = (app.items || []).find(i => i.id === id); return Object.assign({}, it || {}, (app.dec || {})[id] || {}); };
+  const due = Object.entries(items).filter(([id, st]) => { const d = decOf(id); if (d.deleted || d.ok === false) return false; const when = d.when || st.when;
+    return st.plan && st.media && st.media[0] && (st.status === 'aprobado' || (st.status === 'revisar' && d.ok === true)) && (d.now || (when && when <= now + 5 * 6e4)); });
+  const msgs = [], lastWarn = +(await env.KV.get('vigia:warn') || 0);
+  if (now - lastWarn > 6 * 3600e3) { msgs.push({title: '🛡️ Vigía: el equipo de contenido se durmió', body: `Lleva ${Math.round((now - last) / 6e4)} min sin dar señales. ${due.length ? 'Yo publico lo que ya tocaba.' : 'No hay nada pendiente de publicar.'} Se despierta solo en la siguiente vuelta.`, tag: 'exito-vigia', url: SALA + '#/exito'}); await env.KV.put('vigia:warn', String(now)); }
+  for (const [id, st] of due.slice(0, 2)) {
+    if (!cfg.igToken) break;
+    st.status = 'publicando'; st.pubAt = now; await fsMerge(sa, `users/${cfg.uid}/data/exito_srv`, {s: JSON.stringify(srv)}); // apartado: que nadie la suba dos veces
+    try {
+      const caption = clip(st.plan.caption + '\n.\n' + (st.plan.hashtags || []).join(' '), 2200), me = cfg.igUserId, m0 = st.media[0]; let cid;
+      if (st.plan.kind === 'reel') { cid = (await igCall(cfg, `/${me}/media`, 'POST', Object.assign({media_type: 'REELS', video_url: m0.url, caption, share_to_feed: (app.cfg || {}).reelsInFeed ? 'true' : 'false'}, m0.cover ? {cover_url: m0.cover} : m0.coverAt ? {thumb_offset: String(Math.round(m0.coverAt * 1000))} : {}))).id; }
+      else if (st.media.length === 1) cid = (await igCall(cfg, `/${me}/media`, 'POST', {image_url: m0.url, caption})).id;
+      else { const kids = []; for (const m of st.media.slice(0, 10)) kids.push((await igCall(cfg, `/${me}/media`, 'POST', m.type === 'video' ? {media_type: 'VIDEO', video_url: m.url, is_carousel_item: 'true'} : {image_url: m.url, is_carousel_item: 'true'})).id); for (const k of kids) await igReady(cfg, k); cid = (await igCall(cfg, `/${me}/media`, 'POST', {media_type: 'CAROUSEL', children: kids.join(','), caption})).id; }
+      await igReady(cfg, cid);
+      const pub = await igCall(cfg, `/${me}/media_publish`, 'POST', {creation_id: cid}), info = await igCall(cfg, `/${pub.id}?fields=permalink`).catch(() => ({}));
+      st.ig = {id: pub.id, permalink: info.permalink || '', at: Date.now(), by: 'vigia'}; st.status = 'publicado'; st.nowDone = decOf(id).now || st.nowDone;
+      msgs.push({title: '✅ Publicado en Instagram (lo subió el Vigía)', body: `«${String(st.plan.hook || '').replace(/\*/g, '')}»`, tag: 'exito-pub', url: SALA + '#/exito/semana'});
+    } catch (e) { st.status = 'aprobado'; st.err = clip(e.message, 300); st.errAt = Date.now(); msgs.push({title: '⚠️ El Vigía no pudo publicar', body: clip(e.message, 200), tag: 'exito-vigia', url: SALA + '#/exito'}); }
+    await fsMerge(sa, `users/${cfg.uid}/data/exito_srv`, {s: JSON.stringify(srv)});
+  }
+  if (msgs.length) await pushAll(env, msgs).catch(() => {});
+  return {ok: true, asleep: true, published: due.length};
+}
+
 /* ───────── rutas ───────── */
 function cors(req) { const o = req.headers.get('origin') || ''; return {'access-control-allow-origin': o === 'https://soobroon-beep.github.io' ? o : 'https://soobroon-beep.github.io', 'access-control-allow-headers': 'content-type,authorization', 'access-control-allow-methods': 'GET,POST,OPTIONS', vary: 'origin'}; }
 export default {
@@ -418,7 +458,10 @@ export default {
       return new Response('Agentes del Éxito · Sala de agentes', {status: path === '/' ? 200 : 404});
     } catch (e) { console.warn(path, e.message); return new Response('Error: ' + clip(e.message, 200), {status: 500}); }
   },
-  async scheduled(ev, env, ctx) { ctx.waitUntil(refreshToken(env).catch(e => console.warn('token', e.message))); }
+  async scheduled(ev, env, ctx) {
+    if (ev.cron === '17 9 * * *') ctx.waitUntil(refreshToken(env).catch(e => console.warn('token', e.message)));
+    else ctx.waitUntil(vigia(env).catch(e => console.warn('vigía', e.message)));
+  }
 };
 
 const PRIVACY = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacidad · Victor Tattoo Bot</title>

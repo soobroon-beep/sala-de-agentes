@@ -29,18 +29,21 @@
     {id: 'rex', g: 'v', name: 'Rex', role: 'Editor', icon: 'robot', color: '#CC0000', what: 'Edita con el motor de INKBOT usando todos tus clips'},
     {id: 'melo', g: 'v', name: 'Melo', role: 'Audio', icon: 'ovni', color: '#22d3ee', what: 'Voz narrada + música al ritmo, al volumen que pide Instagram'},
     {id: 'remi', g: 'v', name: 'Remi', role: 'Ritmo', icon: 'cometa', color: '#facc15', what: 'Revisa duración, ritmo de cortes y retención del video terminado'},
-    {id: 'pia', g: 'v', name: 'Pía', role: 'Portadista', icon: 'estrella', color: '#f59e0b', what: 'Arma la portada con la mejor toma del resultado y el gancho en grande'},
+    {id: 'pia', g: 'v', name: 'Pía', role: 'Portadista', icon: 'estrella', color: '#f59e0b', what: 'Busca la mejor toma del video para la portada; si ninguna sirve, diseña una portada llamativa estilo INKBOT con el gancho enorme'},
     {id: 'tago', g: 'v', name: 'Tago', role: 'Hashtags', icon: 'pulpo', color: '#84cc16', what: 'Hashtags de Orizaba/Veracruz, de tu estilo y los que ya te dieron alcance'},
+    {id: 'olmo', g: 'v', name: 'Olmo', role: 'Supervisor', icon: 'astronauta', color: '#94a3b8', what: 'Revisa el trabajo de todos (portada, caption, video, audio) antes de que te llegue y antes de publicar; sin portada no sale'},
+    {id: 'dani', g: 'v', name: 'Dani', role: 'Horarios', icon: 'luna', color: '#c084fc', what: 'Elige la mejor hora de cada día: cuándo se conectan tus seguidores y a qué hora te ha ido mejor'},
     {id: 'max', g: 'v', name: 'Max', role: 'Publicador', icon: 'satelite', color: '#548fff', what: 'Publica a su hora con su portada y deja listo TikTok'},
     {id: 'vera', g: 'a', name: 'Vera', role: 'Analista', icon: 'planeta', color: '#fb923c', what: 'Mide cada publicación y le enseña al equipo qué funcionó y qué no'},
     {id: 'tito', g: 'a', name: 'Tito', role: 'Tendencias', icon: 'cometa', color: '#20bf9f', what: 'Tendencias del tatuaje en general, de todos los estilos'},
+    {id: 'vigia', g: 'a', name: 'Vigía', role: 'Guardia 24/7', icon: 'satelite', color: '#ef4444', what: 'Cada 10 min revisa que el equipo siga despierto; si se duerme, te avisa y publica él lo que ya tocaba'},
     {id: 'sofi', g: 'c', name: 'Sofi', role: 'Recepcionista', icon: 'alien', color: '#00A86B', what: 'Contesta Instagram y junta la info para cotizar'}
   ];
   const AG = Object.fromEntries(TEAM.map(a => [a.name, a]));
   const av = (a, n) => `<span class="av" style="--c:${a.color};width:${n}px;height:${n}px"><img src="${BASE}icons/bots/${a.icon}.png" alt=""></span>`;
   const STAGE = {nuevo: ['Nuevo', ''], recopilando: ['Sofi le pregunta', 'run'], por_cotizar: ['🖋️ Te toca cotizar', 'tu'], cotizado: ['Cotizado', ''], espera_deposito: ['Esperando depósito', 'run'],
     por_confirmar: ['💸 Dice que depositó', 'tu'], agendando: ['Agendando fecha', 'tu'], agendado: ['📅 Agendado', 'ok'], manual: ['Lo llevas tú', ''], no_cliente: ['Otro tema (Sofi no contesta)', 'mute']};
-  const ST = {nuevo: ['En fila', ''], editando: ['Editando…', 'run'], revisar: ['Para revisar', 'tu'], aprobado: ['Programado', 'ok'], publicado: ['Publicado', 'ok'], descartado: ['Descartado', 'mute'], error: ['Con error', 'bad']};
+  const ST = {nuevo: ['En fila', ''], editando: ['Editando…', 'run'], revisar: ['Para revisar', 'tu'], aprobado: ['Programado', 'ok'], publicando: ['Publicando…', 'run'], publicado: ['Publicado', 'ok'], descartado: ['Descartado', 'mute'], error: ['Con error', 'bad']};
 
   let hello = 0, sub2 = '', D = {items: [], cfg: {}, projects: [], dec: {}}, SRV = {items: {}}, DM = {}, INFO = null, loaded = 0, timer = null, view = null, sub = '', upl = null, drive = {tok: '', exp: 0};
   const srvOf = id => (SRV.items || {})[id] || {status: 'nuevo'};
@@ -51,7 +54,7 @@
   const setDec = (id, o) => { D.dec[id] = Object.assign(D.dec[id] || {}, o); };
   /* todas las piezas (lo que el equipo sacó de tus proyectos), sin las que quitaste */
   const pieces = () => Object.keys(SRV.items || {}).filter(id => !dec(id).deleted && (!srvOf(id).projectId || (projById(srvOf(id).projectId) && !projById(srvOf(id).projectId).deleted))).map(id => ({id, s: srvOf(id), d: dec(id), p: projById(srvOf(id).projectId)}));
-  const isProg = x => x.s.status === 'aprobado' || (x.s.status === 'revisar' && x.d.ok === true && !x.d.deleted);
+  const isProg = x => x.s.status === 'aprobado' || x.s.status === 'publicando' || (x.s.status === 'revisar' && x.d.ok === true && !x.d.deleted);
   const EMOJIS = ['🐉', '🐟', '🌸', '👹', '🐯', '🌊', '🦊', '⛩️', '🗡️', '🐍', '🦅', '💀', '🌙', '🔥', '🎴', '📸'];
 
   async function load(force) {
@@ -192,6 +195,7 @@
       ${(d.redoAt && d.redoAt !== s.redoDone) || (s.redoDone && ['nuevo', 'editando'].includes(s.status)) ? `<div class="ex-redoing"><span class="ex-spin"></span><div><b>${s.status === 'editando' ? '🎬 Rex está rehaciendo tu video…' : '✏️ Rehaciendo con tus cambios…'}</b><small>Kai reescribe el guion, la voz y los textos; Rex vuelve a editar con todos tus clips. Regresa en 10–15 min: te llega una notificación cuando esté listo.</small></div></div>` : s.status === 'editando' ? '<p class="muted">Rex está editando…</p>' : s.status === 'nuevo' ? '<p class="muted">En fila: el equipo la toma en su siguiente vuelta (cada hora).</p>' : ''}
       ${s.err && s.status === 'error' ? `<p class="bad">⚠ ${esc(s.err)}</p><button class="btn sm" data-a="exRetry" data-id="${id}">🔁 Reintentar ahora</button>` : ''}
       ${full ? mediaHTML(s) : ''}
+      ${full && p && p.kind === 'reel' && ['revisar', 'aprobado', 'publicando'].includes(s.status) ? coverBox(id, s, d) : ''}
       ${p && full && p.trail && p.trail.length ? `<details class="ex-cap"><summary>🤝 Cómo lo hizo el equipo</summary><ul class="ex-trail">${p.trail.map(t => `<li>${AG[t.a] ? av(AG[t.a], 22) : ''}<b>${esc(t.a)}</b> ${esc(t.t)}</li>`).join('')}</ul></details>` : ''}
       ${p && full && ['revisar', 'aprobado'].includes(s.status) ? `<details class="ex-cap"><summary>✏️ Editar título o descripción</summary>
         <label class="small muted">Título del video (el texto grande del inicio). Si lo cambias, Rex rehace el video (~15 min) y se queda programado.</label><input class="in" data-e="hook" data-id="${id}" value="${esc(String(d.hookTxt || p.hook || '').replace(/\*/g, ''))}">
@@ -210,6 +214,20 @@
       ${full && s.metrics ? `<div class="ex-met">${metRow(s.metrics)}</div>` : ''}
       ${full && ['nuevo', 'error', 'descartado', 'publicado'].includes(s.status) ? `<button class="btn sm ghost" data-a="exDel" data-id="${id}">Quitar de la lista</button>` : ''}</article>`;
   }
+  /* Portada (Pía): verla, aceptarla o pedir cambio ANTES de publicar */
+  function coverBox(id, s, d) {
+    const m = (s.media || [])[0] || {}, pend = d.covAt && d.covAt !== s.covDone, okd = d.covOk && d.covOk === m.cover;
+    return `<div class="ex-cover glass" style="display:flex;gap:12px;align-items:flex-start;margin:10px 0;padding:10px;border-radius:14px">
+      ${m.cover ? `<a href="${esc(m.cover)}" target="_blank" rel="noopener" style="flex:0 0 38%"><img src="${esc(m.cover)}" alt="Portada" loading="lazy" style="width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:10px;display:block"></a>` : `<div style="flex:0 0 38%;aspect-ratio:9/16;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.06)">🖼️</div>`}
+      <div style="flex:1;min-width:0"><b>🖼️ Portada de Pía</b>
+        ${pend ? `<div class="ex-redoing"><span class="ex-spin"></span><div><b>Pía está rehaciendo la portada…</b><small>Sale en la próxima vuelta (~10 min). El video no se toca.</small></div></div>`
+        : `<p class="muted small">${m.cover ? (okd ? '✅ Aceptada. Así sale en Instagram.' : 'Así se va a ver en tu perfil y en el feed.') : 'Todavía no tiene portada: Pía la hace en la próxima vuelta (sin portada no se publica).'}</p>
+        ${m.cover && !okd ? `<button class="btn sm pri" data-a="exCovOk" data-id="${id}">✅ Me gusta la portada</button>` : ''}
+        <div class="ex-chips" style="margin-top:6px"><button class="chip" data-a="exCov" data-id="${id}" data-m="otra">📸 Otra toma</button><button class="chip" data-a="exCov" data-id="${id}" data-m="foto">🖼️ Con foto del tatuaje</button><button class="chip" data-a="exCov" data-id="${id}" data-m="disenada">🔥 Diseñada llamativa</button></div>
+        <input class="in" data-cv="${id}" placeholder="Texto de la portada (opcional), ej. «Salchicha *punk*»" value="${esc(d.covTxt || '')}" style="margin-top:6px">
+        <textarea class="in" rows="2" data-cn="${id}" placeholder="¿Qué le cambio? ej. «que se vea más el tatuaje», «letras más chicas», «sin el texto MÍRALO»" style="margin-top:6px">${esc(d.covNote || '')}</textarea>
+        <button class="btn sm wide" data-a="exCov" data-id="${id}" data-m="">✏️ Rehacer portada con esto</button>`}</div></div>`;
+  }
   const metRow = m => [['views', '▶️'], ['reach', '👥'], ['likes', '❤️'], ['comments', '💬'], ['shares', '↗️'], ['saved', '🔖']].filter(([k]) => m[k] != null).map(([k, e]) => `<span>${e} ${Number(m[k]).toLocaleString('es-MX')}</span>`).join('');
   function vRevisar() {
     const ps = pieces(), rev = ps.filter(x => x.s.status === 'revisar' && x.d.ok == null), work = ps.filter(x => ['nuevo', 'editando', 'error'].includes(x.s.status));
@@ -222,8 +240,8 @@
     const kind = x => x.s.plan && x.s.plan.kind === 'reel' ? '🎬 Reel' : (x.s.media || []).length > 1 ? '🖼️ Carrusel' : '🖼️ Publicación';
     const row = x => { const th = (x.s.media || [])[0], img = th ? (th.thumb || (th.type === 'image' ? th.url : '')) : '';
       return `<div class="ex-row glass" role="button" data-a="exGo" data-id="${x.id}">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : '<span class="ex-ph">🎬</span>'}<div><b>${big(x.s.when)}${x.s.when ? ' · ' + hr(x.s.when) : ''}</b><span>${kind(x)} · «${hk(x.s.plan && x.s.plan.hook)}»</span><small>${x.s.status === 'aprobado' ? '✅ Programado en Instagram: se publica solo a esa hora' : '✅ Aprobado: Max lo agenda en su siguiente vuelta (unos minutos)'}${x.d.tt ? ' · 🎵 ya en TikTok' : ''}</small></div></div>`; };
-    const prow = x => `<a class="ex-row glass" href="${esc(x.s.ig.permalink || '#')}" target="_blank" rel="noopener">${(x.s.media || [])[0] && x.s.media[0].thumb ? `<img src="${esc(x.s.media[0].thumb)}" alt="" loading="lazy">` : '<span class="ex-ph">✅</span>'}<div><b>Publicado ${big(x.s.ig.at)} · ${hr(x.s.ig.at)}</b><span>${kind(x)} · «${hk(x.s.plan && x.s.plan.hook)}»</span>${x.s.metrics ? `<small class="ex-met">${metRow(x.s.metrics)}</small>` : '<small>Ver en Instagram ↗</small>'}</div></a>`;
-    return `<div class="ex-card glass"><b>Esta semana: 🎬 ${wk.reel}/3 Reels · 🖼️ ${wk.post}/2 publicaciones</b><p class="muted small">Reels lunes, miércoles y sábado · publicaciones martes y viernes · ${esc(D.cfg.hour || '19:00')} h. Cuando se publique te llega aviso.</p></div>
+    const prow = x => `<a class="ex-row glass" href="${esc(x.s.ig.permalink || '#')}" target="_blank" rel="noopener">${(x.s.media || [])[0] && x.s.media[0].thumb ? `<img src="${esc(x.s.media[0].thumb)}" alt="" loading="lazy">` : '<span class="ex-ph">✅</span>'}<div><b>Publicado ${big(x.s.ig.at)} · ${hr(x.s.ig.at)}</b><span>${kind(x)} · «${hk(x.s.plan && x.s.plan.hook)}»</span>${x.s.metrics ? `<small class="ex-met">${metRow(x.s.metrics)}</small>` : '<small>Ver en Instagram ↗</small>'}</div></a>${(x.s.media || [])[0] && x.s.media[0].cover ? `<a class="btn sm ghost" href="${esc(x.s.media[0].cover)}" target="_blank" rel="noopener" download>🖼️ Portada de Pía (descárgala y en Instagram: Editar › Editar portada)</a>` : ''}`;
+    return `<div class="ex-card glass"><b>Esta semana: 🎬 ${wk.reel}/3 Reels · 🖼️ ${wk.post}/2 publicaciones</b><p class="muted small">Reels lunes, miércoles y sábado · publicaciones martes y viernes · ${D.cfg.horaFija === true ? 'siempre a las ' + esc(D.cfg.hour || '19:00') + ' h' : SRV.dani && SRV.dani.hours ? 'hora de Dani: ' + ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'].map((d, i) => d + ' ' + (SRV.dani.hours[i] - 1) + ':30').join(' · ') + ' (' + esc(SRV.dani.src) + ')' : 'Dani elige la mejor hora de cada día'}. Si el equipo se duerme, el Vigía publica a tiempo. Cuando se publique te llega aviso.</p></div>
       <h3 class="ex-h">📅 Próximas publicaciones</h3>${prog.length ? prog.map(row).join('') : '<p class="empty glass">Nada programado. Aprueba algo en Revisar con «✅ Sí, programar» y aparece aquí con su día y hora.</p>'}
       <h3 class="ex-h">✅ Ya publicado</h3>${pub.slice(0, 20).map(prow).join('') || '<p class="empty glass">Todavía nada.</p>'}
       ${prog.length ? `<h3 class="ex-h">Detalles (cambiar día, publicar ya, TikTok)</h3>${prog.map(x => `<div id="exp-${x.id}">${pieceCard(x.id, true)}</div>`).join('')}` : ''}`;
@@ -244,10 +262,10 @@
   }
   function vAnalista() {
     const r = SRV.report, t = SRV.trends, pub = pieces().filter(x => x.s.metrics).sort((a, b) => (b.s.metrics.views || b.s.metrics.reach || 0) - (a.s.metrics.views || a.s.metrics.reach || 0));
-    return `<div class="ex-card glass"><div class="ex-who">${av(TEAM[5], 36)}<b>Informe de Vera</b><small>${r ? ago(r.at) : 'cada semana'}</small></div>
+    return `<div class="ex-card glass"><div class="ex-who">${av(AG.Vera, 36)}<b>Informe de Vera</b><small>${r ? ago(r.at) : 'cada semana'}</small></div>
       ${r ? `<p>${esc(r.resumen)}</p>${r.funciono && r.funciono.length ? `<h4>✅ Funcionó</h4><ul>${r.funciono.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${r.no_funciono && r.no_funciono.length ? `<h4>❌ No funcionó</h4><ul>${r.no_funciono.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${r.siguiente && r.siguiente.length ? `<h4>💡 Para la próxima semana</h4><ul>${r.siguiente.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : '<p class="muted">Vera necesita al menos 2 publicaciones con resultados para su primer informe.</p>'}
       ${SRV.learn ? `<p class="muted small">🧠 Lo que el equipo ya aprendió: ${esc(SRV.learn)}</p>` : ''}</div>
-      <div class="ex-card glass"><div class="ex-who">${av(TEAM[6], 36)}<b>Tendencias de Tito</b><small>${t ? ago(t.at) : ''}</small></div>${t ? `<ul>${t.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted">Busca novedades cada 3 días.</p>'}</div>
+      <div class="ex-card glass"><div class="ex-who">${av(AG.Tito, 36)}<b>Tendencias de Tito</b><small>${t ? ago(t.at) : ''}</small></div>${t ? `<ul>${t.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted">Busca novedades cada 3 días.</p>'}</div>
       <h3 class="ex-h">Ranking de tus publicaciones</h3>${pub.length ? pub.map(({i, s}) => `<div class="ex-rank glass"><b>${hk(s.plan.hook)}</b><small>${s.plan.kind === 'reel' ? 'Reel' : 'Post'} · ${when(s.ig.at)}</small><div class="ex-met">${metRow(s.metrics)}</div></div>`).join('') : '<p class="empty glass">Aún no hay números.</p>'}`;
   }
   function vAjustes() {
@@ -268,7 +286,7 @@
       <div class="ex-card glass"><h3>📅 Calendario «🔥Tatuajes🔥»</h3><p class="muted small">Para guardar las citas solas, comparte ese calendario con el servidor de la Sala (permiso «Hacer cambios en eventos»):</p>
         <div class="ex-copy"><code>${esc(inf.sa || 'cargando…')}</code>${inf.sa ? `<button class="btn sm" data-a="exCopyTxt" data-t="${esc(inf.sa)}">Copiar</button>` : ''}</div>
         <label class="lbl">ID del calendario (Configuración del calendario › Integrar calendario)</label><input class="in" data-c="calendarId" value="${esc(c.calendarId || '')}" placeholder="…@group.calendar.google.com"></div>
-      <div class="ex-card glass"><h3>🗓️ Publicaciones</h3><label class="lbl">Hora de publicar</label><input class="in" type="time" data-c="hour" value="${esc(c.hour || '19:00')}">
+      <div class="ex-card glass"><h3>🗓️ Publicaciones</h3><label class="ex-row"><input type="checkbox" data-c="horaFija" ${c.horaFija === true ? 'checked' : ''}> Usar siempre MI hora (si no, Dani elige la mejor hora de cada día)</label><label class="lbl">Mi hora fija</label><input class="in" type="time" data-c="hour" value="${esc(c.hour || '19:00')}">
         <label class="lbl">Duración ideal de los Reels (segundos; lo viral suele ser 15–25)</label><input class="in" type="number" min="10" max="90" data-c="reelSecs" value="${esc(c.reelSecs || 24)}">
         <label class="ex-row"><input type="checkbox" data-c="on" ${c.on !== false ? 'checked' : ''}> Equipo trabajando (apágalo para pausar todo)</label></div>
       <div class="ex-card glass"><h3>🎵 TikTok</h3><p class="muted small">Cada Reel aprobado trae el botón «Abrir en TikTok»: se abre TikTok con el video y el caption copiado; queda como borrador para que solo le des publicar.</p></div>
@@ -317,6 +335,8 @@
       else if (a === 'exTTdone') { setDec(id, {tt: dec(id).tt ? 0 : Date.now()}); await save(); paint(); }
       else if (a === 'exNo') { if (!confirm('¿Descartar esta pieza?')) return; setDec(id, {ok: false}); await save(); paint(); }
       else if (a === 'exChip') { const t = $(`textarea[data-r="${id}"]`); t.value = (t.value ? t.value + '. ' : '') + b.dataset.t; }
+      else if (a === 'exCovOk') { setDec(id, {covOk: (srvOf(id).media || [{}])[0].cover || ''}); await save(); toast('✅ Portada aceptada'); paint(); }
+      else if (a === 'exCov') { const txt = ($(`input[data-cv="${id}"]`) || {}).value || '', note = ($(`textarea[data-cn="${id}"]`) || {}).value || ''; setDec(id, {covAt: Date.now(), covMode: b.dataset.m || '', covTxt: txt.trim(), covNote: note.trim(), covOk: ''}); await save(); toast('🖼️ Pía rehace la portada en la próxima vuelta (~10 min). Te aviso.'); paint(); }
       else if (a === 'exRedo') { const t = $(`textarea[data-r="${id}"]`).value.trim(); if (!t) return toast('Escribe qué le cambio'); setDec(id, {redo: t, redoAt: Date.now(), ok: null}); await save(); toast('✏️ Rehaciendo… regresa en 10–15 min, te aviso cuando esté listo.'); paint(); }
       else if (a === 'exRetry') { setDec(id, {retry: Date.now()}); await save(); toast('🔁 Listo: lo reintentan en la siguiente vuelta.'); }
       else if (a === 'exNow') { setDec(id, {now: Date.now()}); await save(); toast('🚀 Se publica en la próxima vuelta (máx. 1 hora).'); }
@@ -383,7 +403,7 @@
     const n = TEAM.slice(0, 7);
     return `<a class="card glass" href="#/exito" style="--c:#E8B64A"><div class="card-top"><div class="stack">${n.map(a => av(a, 34)).join('')}</div></div>
       <h2>Agentes del Éxito</h2><p>Tu equipo de Instagram y TikTok: edita y publica tus tatuajes, contesta a tus clientes hasta cotizar y audita qué funciona.</p>
-      <div class="chips"><span class="on247">Funciona solo · 24/7</span><span>7 agentes</span><span>Instagram · TikTok</span></div><span class="btn pri">Entrar</span></a>`;
+      <div class="chips"><span class="on247">Funciona solo · 24/7</span><span>${TEAM.length} agentes</span><span>Instagram · TikTok</span></div><span class="btn pri">Entrar</span></a>`;
   }
   window.SalaExito = {render, card, load};
 })();

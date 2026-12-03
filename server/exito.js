@@ -72,7 +72,8 @@ function nextSlot(kind, taken, cfg, now = Date.now()) {
   const slots = (Array.isArray(cfg.slots) && cfg.slots.length ? cfg.slots : DEF_SLOTS), [hh, mm] = String(cfg.hour || '19:00').split(':').map(Number);
   for (const strict of [true, false]) for (let i = 0; i < 28; i++) {
     const t = now + i * 864e5, p = mxParts(t), dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday), date = `${p.year}-${p.month}-${p.day}`;
-    for (const s of slots) { if (s.d !== dow || (strict && s.k !== kind)) continue; const at = mxTime(date, hh, mm || 0); if (at > now + 20 * 6e4 && !taken.has(at)) return at; }
+    const mins = cfg._dani && cfg._dani[dow] != null ? cfg._dani[dow] : hh * 60 + (mm || 0); // Dani: mejor hora de ESE día
+    for (const s of slots) { if (s.d !== dow || (strict && s.k !== kind)) continue; const at = mxTime(date, Math.floor(mins / 60), mins % 60); if (at > now + 20 * 6e4 && !taken.has(at)) return at; }
   }
   return now + 864e5;
 }
@@ -196,7 +197,7 @@ async function ig(cfg, pathq, method = 'GET', params) {
 async function waitReady(cfg, id) { for (let i = 0; i < 60; i++) { const s = await ig(cfg, `/${id}?fields=status_code,status`); if (s.status_code === 'FINISHED') return; if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error('Instagram no pudo procesar el archivo: ' + (s.status || s.status_code)); await sleep(10000); } throw new Error('Instagram tardó demasiado en procesar'); }
 async function publishIG(cfg, st, app) {
   const caption = clip(st.plan.caption + '\n.\n' + st.plan.hashtags.join(' '), 2200), me = cfg.igUserId; let cid;
-  if (st.plan.kind === 'reel') { const c = await ig(cfg, `/${me}/media`, 'POST', {media_type: 'REELS', video_url: st.media[0].url, caption, ...(st.media[0].cover ? {cover_url: st.media[0].cover} : {}), share_to_feed: app.cfg.reelsInFeed ? 'true' : 'false'}); cid = c.id; await waitReady(cfg, cid); }
+  if (st.plan.kind === 'reel') { const c = await ig(cfg, `/${me}/media`, 'POST', {media_type: 'REELS', video_url: st.media[0].url, caption, ...(st.media[0].cover ? {cover_url: st.media[0].cover} : st.media[0].coverAt ? {thumb_offset: String(Math.round(st.media[0].coverAt * 1000))} : {}), share_to_feed: app.cfg.reelsInFeed ? 'true' : 'false'}); cid = c.id; await waitReady(cfg, cid); }
   else if (st.media.length === 1) { const c = await ig(cfg, `/${me}/media`, 'POST', {image_url: st.media[0].url, caption}); cid = c.id; await waitReady(cfg, cid); }
   else { const kids = []; for (const m of st.media.slice(0, 10)) { const c = await ig(cfg, `/${me}/media`, 'POST', m.type === 'video' ? {media_type: 'VIDEO', video_url: m.url, is_carousel_item: 'true'} : {image_url: m.url, is_carousel_item: 'true'}); kids.push(c.id); } for (const k of kids) await waitReady(cfg, k);
     const c = await ig(cfg, `/${me}/media`, 'POST', {media_type: 'CAROUSEL', children: kids.join(','), caption}); cid = c.id; await waitReady(cfg, cid); }
@@ -305,6 +306,29 @@ async function main() {
     await save();
   }
 
+  // Pía de emergencia: baja el video ya editado y le hace portada (para piezas viejas o si falló al editar)
+  async function lateCover(st, id, opt = {}) {
+    try {
+      const dir = fs.mkdtempSync(path.join(TMP, 'cov-')), v = path.join(dir, 'v.mp4'), r = await fetch(st.media[0].url); if (!r.ok) throw new Error('no pude bajar el video (' + r.status + ')');
+      fs.writeFileSync(v, Buffer.from(await r.arrayBuffer()));
+      let pc = null; for (const force of [opt.force, 'disenada']) { try { pc = await crew.pia(Object.assign({}, opt, {video: v, hook: st.plan.hook, out: path.join(dir, 'cover.jpg'), chrome: require('./inkbot-render').CHROME, dur: durOf(v), force})); break; } catch (e) { log('  Pía: ' + clip(e.message, 100)); } }
+      if (!pc) return false;
+      const tag = Date.now().toString(36); st.media[0].cover = await putMedia(`${id}-c${tag}.jpg`, pc.file, 'image/jpeg'); st.media[0].coverAt = pc.at; st.media[0].coverMode = pc.mode;
+      (st.plan.trail = st.plan.trail || []).push({a: 'Pía', t: pc.mode === 'foto' ? `Portada con la mejor toma (seg. ${pc.at})` : 'Portada diseñada estilo INKBOT (ninguna toma servía sola)'}); log(`  Pía hizo la portada (${pc.mode})`); bev(id, 'portada', st.plan.hook, 'Pía hizo la portada en modo ' + pc.mode); return true;
+    } catch (e) { log('  Pía (portada tardía): ' + clip(e.message, 120)); return false; }
+  }
+  // Dani · Horarios: la mejor hora de cada día (si no fijaste una hora a mano en Ajustes)
+  if (c.horaFija !== true) {
+    let igHours = null;
+    if (cfg.igToken && Date.now() - ((srv.dani && srv.dani.igAt) || 0) > 864e5) {
+      try { const j = await ig(cfg, `/${cfg.igUserId}/insights`, 'GET', {metric: 'online_followers', period: 'lifetime'}); const v = j.data && j.data[0] && j.data[0].values; const last = v && v.filter(x => x.value && Object.keys(x.value).length).slice(-1)[0];
+        if (last) { igHours = {}; for (const [h, n] of Object.entries(last.value)) { const mx = (+h + 2) % 24; igHours[mx] = n; } } } catch (e) { log('Dani: Instagram aún no da la hora de tus seguidores (' + clip(e.message, 80) + ')'); }
+      srv.dani = Object.assign({}, srv.dani, {igAt: Date.now(), igHours: igHours || (srv.dani && srv.dani.igHours) || null});
+    }
+    const dn = crew.dani(srv, srv.dani && srv.dani.igHours); c._dani = dn.at; srv.dani = Object.assign({}, srv.dani, {hours: dn.hours, src: dn.src, at: Date.now()});
+    log('Dani · horarios: ' + dn.src + ' → ' + ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'].map((d, i) => `${d} ${Math.floor(dn.at[i] / 60)}:${String(dn.at[i] % 60).padStart(2, '0')}`).join(' · '));
+  }
+
   // 3) cada pieza: editar → revisar → programar → publicar → medir
   const decOf = id => { const it = app.items.find(i => i.id === id); return Object.assign({}, it ? {ok: it.ok, redo: it.redo, redoAt: it.redoAt, when: it.when, now: it.now, deleted: it.deleted} : {}, app.dec[id] || {}); };
   const projOf = id => projects.find(p => p.id === id);
@@ -318,8 +342,24 @@ async function main() {
     const piece = {id, files: st.files || [], kind: st.kind, about: [pr ? `Proyecto «${pr.name}»: ${pr.about || ''}` : st.about, st.idea ? 'Ángulo de esta pieza: ' + st.idea : ''].filter(Boolean).join('\n'), redo: d.redo};
     try {
       log(`  pieza ${id.slice(-6)}: ${st.status}${st.tries ? ' · intentos ' + st.tries : ''}${st.err ? ' · ' + clip(st.err, 80) : ''}`);
+      if (st.status === 'publicando') { if (Date.now() - (st.pubAt || 0) < 25 * 6e4) { log('  el Vigía la está publicando'); continue; } st.status = 'aprobado'; }
       if (st.status === 'editando') { st.status = 'nuevo'; log('  la vuelta anterior se cortó a la mitad: la retomo'); } // solo corre una vuelta a la vez, así que «editando» al empezar = vuelta cortada
       if (d.capAt && d.capAt !== st.capDone && st.plan) { st.capDone = d.capAt; if (typeof d.caption === 'string' && d.caption.trim()) st.plan.caption = clip(d.caption, 2000); if (typeof d.tags === 'string') st.plan.hashtags = d.tags.split(/[\s,]+/).filter(Boolean).map(t => '#' + t.replace(/^#+/, '')).slice(0, 25); log('  usé tu caption editado'); bev(id, 'editó el texto', st.plan.hook, 'Corrigió a mano la descripción/hashtags. Quedó así: ' + clip(st.plan.caption, 500)); await save(); }
+      if (d.covAt && d.covAt !== st.covDone && st.plan && st.plan.kind === 'reel' && st.media && st.media[0] && ['revisar', 'aprobado'].includes(st.status)) {
+        st.covDone = d.covAt; const opt = {}, note = String(d.covNote || ''), m0 = st.media[0];
+        if (d.covMode === 'otra') opt.skipAt = m0.coverAt; else if (d.covMode === 'foto' || d.covMode === 'disenada') opt.force = d.covMode;
+        if (d.covTxt) opt.text = clip(d.covTxt, 80);
+        if (note) { // Pía entiende lo que pides (IA gratis); si falla, reglas simples
+          try { const j = await aiJSON('Eres Pía, portadista de Reels de un tatuador. Traduce lo que pide para la portada a ajustes. Responde SOLO JSON.', `Pide: «${note}». Portada actual: modo ${m0.coverMode || 'foto'}, texto «${st.plan.hook}».
+JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otra" | "igual", "texto": "nuevo texto de portada (máx 6 palabras, palabra clave entre *asteriscos*) o vacío si no pidió cambiar el texto", "letra": 0.75 | 1 | 1.2, "quitar_miralo": true | false}`);
+            if (j.modo === 'foto' || j.modo === 'disenada') opt.force = j.modo; if (j.toma === 'otra') opt.skipAt = m0.coverAt; else if (j.toma === 'final' || j.toma === 'proceso') opt.part = j.toma;
+            if (j.texto && !opt.text) opt.text = clip(j.texto, 80); if (+j.letra && +j.letra !== 1) opt.fontScale = Math.max(.6, Math.min(1.3, +j.letra)); if (j.quitar_miralo) opt.noTag = true; }
+          catch { if (/chic|peque/i.test(note)) opt.fontScale = .75; if (/grande/i.test(note)) opt.fontScale = 1.2; if (/m[ií]ralo/i.test(note)) opt.noTag = true; if (/tatuaje|resultado|final/i.test(note)) opt.part = 'final'; if (/otra/i.test(note)) opt.skipAt = m0.coverAt; }
+        }
+        log(`  Pía rehace la portada: ${JSON.stringify(opt)}`);
+        if (await lateCover(st, id, opt)) { bev(id, 'cambió portada', st.plan.hook, `Pidió otra portada (${d.covMode || ''} ${note}). Pía la rehizo así: ${JSON.stringify(opt)}`); notes.push({title: '🖼️ Portada nueva lista', body: `«${st.plan.hook.replace(/\*/g, '')}»: revísala en Revisar/Programado.`, tag: 'exito-cover', path: st.status === 'revisar' ? '/revisar' : '/semana'}); }
+        await save();
+      }
       if (d.retry && d.retry !== st.retryDone) { st.retryDone = d.retry; if (['error', 'descartado'].includes(st.status)) { st.status = 'nuevo'; st.tries = 0; st.err = ''; } }
       if (d.redo && d.redoAt && d.redoAt !== st.redoDone && ['revisar', 'aprobado', 'error'].includes(st.status)) { bev(id, 'pidió cambio', st.plan && st.plan.hook, 'Al ver el reel pidió: ' + d.redo); st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt; }
       if (process.env.REHACER === 'revisar' && st.status === 'revisar' && d.ok == null) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt || st.redoDone; piece.redo = piece.redo || 'Hazlo mucho más viral: gancho fuerte, voz narrada, música, usa TODOS los clips y termina con el resultado.'; log('  la rehago con el formato nuevo'); }
@@ -365,8 +405,15 @@ async function main() {
           igVideo(raw, out); const mel = crew.melo(out); p.trail.push({a: 'Rex', t: engine}, {a: 'Melo', t: mel.ok ? 'Voz y música al volumen de Instagram (-14 LUFS)' : '⚠ el audio salió muy bajo'}, {a: 'Remi', t: crew.remi(durOf(out), (renderInfo && renderInfo.edl) || [])});
           try { const vol = (require('child_process').spawnSync('ffmpeg', ['-i', out, '-af', 'volumedetect', '-f', 'null', '-'], {encoding: 'utf8'}).stderr.match(/mean_volume: (-?[\d.]+)/) || [])[1]; log(`  Rex: ${engine} · ${Math.round(durOf(out))} s · audio ${vol != null ? vol + ' dB' : 'NO'} · gancho «${clip(p.hook, 60)}» · voz «${clip(p.narration, 160)}»`); } catch {}
           const tag = Date.now().toString(36); let cover = null, th;
-          try { cover = await crew.pia({video: out, hook: p.hook, out: path.join(dir, 'cover.jpg'), chrome: require('./inkbot-render').CHROME, dur: durOf(out)}); th = thumb2(cover, path.join(dir, 'th.jpg')); p.trail.push({a: 'Pía', t: 'Portada con la mejor toma del resultado y el gancho en grande'}); } catch (e) { log('  Pía: ' + clip(e.message, 100)); th = thumb(out, path.join(dir, 'th.jpg')); }
-          media.push({type: 'video', url: await putMedia(`${id}-v${tag}.mp4`, out, 'video/mp4'), secs: Math.round(durOf(out)), thumb: await putMedia(`${id}-t${tag}.jpg`, th, 'image/jpeg'), cover: cover ? await putMedia(`${id}-c${tag}.jpg`, cover, 'image/jpeg') : ''});
+          let coverAt = 0, coverMode = '';
+          for (const force of [undefined, 'disenada']) { // si la primera falla, lo intenta con la portada diseñada
+            try { const pc = await crew.pia({video: out, hook: p.hook, out: path.join(dir, 'cover.jpg'), chrome: require('./inkbot-render').CHROME, dur: durOf(out), force}); cover = pc.file; coverAt = pc.at; coverMode = pc.mode; th = thumb2(cover, path.join(dir, 'th.jpg'));
+              p.trail.push({a: 'Pía', t: pc.mode === 'foto' ? `Portada con la mejor toma del resultado (seg. ${pc.at}, calidad ${pc.score}) y el gancho en grande` : `Ninguna toma salía bien de portada (calidad ${pc.score}): diseñé una portada estilo INKBOT con la mejor toma enmarcada y el gancho enorme`}); break; }
+            catch (e) { log('  Pía: ' + clip(e.message, 100)); }
+          }
+          if (!th) th = thumb(out, path.join(dir, 'th.jpg'));
+          media.push({type: 'video', url: await putMedia(`${id}-v${tag}.mp4`, out, 'video/mp4'), secs: Math.round(durOf(out)), thumb: await putMedia(`${id}-t${tag}.jpg`, th, 'image/jpeg'), cover: cover ? await putMedia(`${id}-c${tag}.jpg`, cover, 'image/jpeg') : '', coverAt, coverMode});
+          p._mel = mel; p._dur = durOf(out);
         } else {
           for (const [k, cl] of clips.entries()) {
             if (isImg(cl)) { const o = igPhoto(cl.file, path.join(dir, `p${k}.jpg`)); media.push({type: 'image', url: await putMedia(`${id}-p${k}-${Date.now().toString(36)}.jpg`, o, 'image/jpeg')}); }
@@ -374,6 +421,7 @@ async function main() {
           }
           engine = media.length > 1 ? 'carrusel 4:5' : 'foto 4:5';
         }
+        { const ol = crew.olmo({plan: p, media, dur: p._dur, melo: p._mel}); delete p._mel; delete p._dur; p.trail.push({a: 'Olmo', t: ol.text}); log('  Olmo: ' + ol.text); }
         log('  equipo: ' + p.trail.map(t => t.a + ' → ' + clip(t.t, 140)).join(' | '));
         bev(id, 'creó', p.hook, `Agentes del Éxito armó un ${p.kind === 'reel' ? 'reel' : 'post'}: ${engine}. ${p.trail.map(t => t.a + ': ' + t.t).join(' · ')}`);
         Object.assign(st, {plan: p, beatStyle: p.beatStyle || '', media, engine, status: 'revisar', readyAt: Date.now(), err: '', tries: 0});
@@ -384,13 +432,22 @@ async function main() {
       if (st.status === 'revisar' && d.ok === true) { bev(id, 'le gustó 👍', st.plan.hook, `Aprobó este reel para publicar. Formato ${st.plan.tpl || '—'}, música ${st.beatStyle || '—'}, gancho tipo ${st.plan.hookType || '—'}. ${(st.plan.trail || []).filter(t => t.a === 'Vira' || t.a === 'Remi').map(t => t.a + ': ' + t.t).join(' · ')}`); st.status = 'aprobado'; if (!st.when || st.when < Date.now()) { st.when = nextSlot(st.plan.kind, taken, c); taken.add(st.when); } }
       if (['revisar', 'aprobado'].includes(st.status) && d.ok === false) { bev(id, 'no le gustó 👎', st.plan && st.plan.hook, `Descartó este reel. Formato ${st.plan && st.plan.tpl || '—'}, música ${st.beatStyle || '—'}, gancho tipo ${st.plan && st.plan.hookType || '—'}.`); st.status = 'descartado'; }
       if (d.when && d.when !== st.whenSet) { st.when = d.when; st.whenSet = d.when; }
+      if (c._dani && ['revisar', 'aprobado'].includes(st.status) && !st.whenSet && !d.now && st.when > Date.now() + 2 * 3600e3) { // Dani ajusta la hora de ese mismo día
+        const pp = mxParts(st.when), dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(pp.weekday), m = c._dani[dow], at = mxTime(`${pp.year}-${pp.month}-${pp.day}`, Math.floor(m / 60), m % 60);
+        if (at !== st.when && at > Date.now() + 30 * 6e4 && !taken.has(at)) { taken.delete(st.when); log(`  Dani movió «${clip(st.plan && st.plan.hook, 30)}» a las ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`); st.when = at; taken.add(at); }
+      }
       if (st.status === 'aprobado' && d.now && d.now !== st.nowDone) { st.when = Date.now(); st.nowDone = d.now; }
       if (st.status === 'aprobado' && st.when <= Date.now() + 5 * 6e4) {
         if (!cfg.igToken) { if (!st.warned) { st.warned = 1; notes.push({title: '⚠️ Falta conectar Instagram', body: 'Tienes publicaciones aprobadas. Entra a Éxito › Ajustes y conecta Instagram.'}); } continue; }
+        if (st.plan.kind === 'reel' && st.media && st.media[0] && !st.media[0].cover) await lateCover(st, id); // Olmo: sin portada no sale
+        { const ol = crew.olmo({plan: st.plan, media: st.media}); log('  Olmo antes de publicar: ' + ol.text); }
         log(`Max publica «${clip(st.plan.hook, 40)}»`);
         st.ig = DRY ? {id: 'dry', at: Date.now()} : await publishIG(cfg, st, app); st.status = 'publicado'; bev(id, 'publicó', st.plan.hook, 'Se publicó en Instagram.');
         notes.push({title: '✅ Publicado en Instagram', body: `«${st.plan.hook.replace(/\*/g, '')}»${st.plan.kind === 'reel' ? ' · el video para TikTok te espera en la Sala' : ''}`, tag: 'exito-pub', path: '/semana'});
         await save();
+      }
+      if (st.status === 'publicado' && st.plan && st.plan.kind === 'reel' && st.media && st.media[0] && !st.media[0].cover && !st.lateCoverTried && Date.now() - ((st.ig && st.ig.at) || 0) < 7 * 864e5) {
+        st.lateCoverTried = 1; if (await lateCover(st, id)) { notes.push({title: '🖼️ Portada lista · ' + st.plan.hook.replace(/\*/g, ''), body: 'Este Reel salió sin portada. Pía ya te hizo una: descárgala en Éxito › Programado › Ya publicado y cámbiala en Instagram (Editar › Editar portada).', tag: 'exito-cover', path: '/semana'}); } await save();
       }
       if (st.status === 'publicado' && st.ig && st.ig.id !== 'dry' && Date.now() - st.ig.at < 30 * 864e5 && Date.now() - (st.mAt || 0) > 6 * 3600e3) { st.metrics = await insights(cfg, st); st.mAt = Date.now(); }
       if (st.metrics && !st.brainMet && st.ig && Date.now() - st.ig.at > 48 * 3600e3) { st.brainMet = 1; const m = st.metrics; bev(id, 'resultado', st.plan.hook, `A las 48 h: ${m.views || 0} reproducciones, ${m.reach || 0} cuentas, ${m.likes || 0} likes, ${m.comments || 0} comentarios, ${m.shares || 0} compartidos, ${m.saved || 0} guardados. Formato ${st.plan.tpl || '—'}, música ${st.beatStyle || '—'}, gancho tipo ${st.plan.hookType || '—'}.`); }

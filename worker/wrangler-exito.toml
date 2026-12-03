@@ -5,9 +5,9 @@ main = "exito.mjs"
 compatibility_date = "2026-10-01"
 workers_dev = true
 
-# Renueva el permiso de Instagram (dura 60 días) una vez al día
+# 9:17 UTC: renueva el permiso de Instagram (dura 60 días) · cada 10 min: el Vigía revisa que el equipo siga despierto
 [triggers]
-crons = ["17 9 * * *"]
+crons = ["17 9 * * *", "*/10 * * * *"]
 
 # KV propio «sala-exito-media» (el flujo lo crea solo y cambia este id)
 [[kv_namespaces]]
