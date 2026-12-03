@@ -89,10 +89,10 @@ export const CLIENTES = [
   // ── Diseño (6)
   {cat: 'diseño', turns: [{t: '¿Tú me puedes hacer el diseño?', expect: DISEÑO}]},
   {cat: 'diseño', turns: [{t: 'puedo ver el diseño antes de tatuarme?', expect: DISEÑO}]},
-  {cat: 'diseño', turns: [{t: 'Cuándo me mandas el diseño?', expect: DISEÑO}]},
+  {cat: 'diseño', turns: [{t: 'Cuándo me mandas el diseño?', expect: {match: /d[ií]a antes/i}}]},
   {cat: 'diseño', turns: [{t: 'si no me gusta el diseño le puedes hacer cambios?', expect: {some: true}}]},
   {cat: 'diseño', turns: [{t: 'yo ya traigo mi diseño hecho, me lo tatúas igual?', expect: {some: true}}]},
-  {cat: 'diseño', turns: [{t: 'el diseño se cobra aparte?', expect: {some: true}}]},
+  {cat: 'diseño', turns: [{t: 'el diseño se cobra aparte?', expect: REV}]},
 
   // ── Ubicación, fechas y horarios (6)
   {cat: 'ubicación y fechas', turns: [{t: 'Dónde estás?', expect: {exact: 'Estoy en Orizaba. La ubicación exacta te la mando un día antes de tu cita.'}}]},
@@ -113,8 +113,8 @@ export const CLIENTES = [
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'el anticipo se descuenta del total?', expect: {match: /s[ií]|descuenta/i}}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'si no puedo ir me regresan el anticipo?', expect: REV}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'aceptas pago con tarjeta?', expect: {some: true}}]},
-  {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'no me haces un descuentito?', expect: {some: true}}]},
-  {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'cuánto era lo que me dijiste?', expect: {some: true}}]},
+  {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'no me haces un descuentito?', expect: REV}]},
+  {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'cuánto era lo que me dijiste?', expect: {revisar: true, noPrice: true}}]},
   {cat: 'anticipo', turns: [{t: 'quiero un fénix japonés en el omóplato de 20 cm', expect: ASK}, {t: '[mandó una foto]', img: true, expect: QUOTE}, {victor: 'Te queda en $3500'}, {t: 'me late, cómo aparto?', expect: {match: /desde \$300|BBVA/}}]},
 
   // ── Cuidados y salud (6)

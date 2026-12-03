@@ -67,6 +67,8 @@ export const LOCATION_LINE = 'Estoy en Orizaba. La ubicación exacta te la mando
 export const QUOTE_LINE = 'Perfecto, en un momento te cotizo.';
 export const DEPOSIT_DONE_LINE = 'Gracias. En cuanto confirme tu depósito te escribo para agendar la fecha.';
 export const AGENDA_LINE = 'Si gustas para agendar puedes depositarme o transferirme desde $300, lo que deposites o transfieras se resta del costo del tatuaje. Con este depósito ya queda agendado fecha y hora de la cita ☺️';
+export const REVISAR_LINE = 'Déjame revisarlo y te confirmo.';
+export const JAPAN_LINE = 'Sí, la mayoría de mis trabajos son de estilo japonés y neo-japonés.';
 export const GREETING_LINE = 'Hola, ¿qué tal?';
 export const ASK_LINE = 'Primero cuéntame qué te gustaría tatuarte, la zona del cuerpo y el tamaño aproximado en centímetros. Si tienes fotos de referencia, también me ayudan.';
 export const DESIGN_LINE = 'Sí, el diseño lo hago yo. Normalmente lo preparo un día antes de tu cita y te lo mando en la noche para que lo revises.';
@@ -89,6 +91,18 @@ export function isGreeting(t) {
 /* Preguntas frecuentes que se contestan sin IA (por si la IA falla) */
 const DESIGN_RX = /dise[nñ]/i;
 export const AGENDA_RX = /c[oó]mo\s+(se\s+|le\s+hago\s+para\s+|hago\s+para\s+|puedo\s+|le\s+hacemos\s+para\s+|es\s+(el\s+proceso\s+)?para\s+)?(cotiza|agend|apart|reserv)|c[oó]mo\s+(aparto|agendo|cotizo|reservo|me\s+agendo|separo)|proceso\s+para\s+(agendar|apartar|cotizar)|qu[eé]\s+(necesito|tengo\s+que\s+hacer)\s+para\s+(agendar|apartar)|c[oó]mo\s+funciona/i;
+
+/* Si la IA no responde: entender lo básico sin IA y, si no se entiende, no contestar y avisarte */
+export function offlineX(text, image) {
+  text = String(text || '');
+  if (isGreeting(text) && !image) return {intencion: 'saludo'};
+  if (AGENDA_RX.test(text)) return {intencion: 'pregunta', pregunta_agendar: true};
+  if (DESIGN_RX.test(text) && /\?|puedes|haces|me (lo )?haces/i.test(text)) return {intencion: 'pregunta'};
+  if (/japon/i.test(text) && /\?|haces|tatúas|tatuas/i.test(text)) return {intencion: 'pregunta', respuesta: JAPAN_LINE};
+  if ((image || TATTOO_RX.test(text)) && !/\?/.test(text)) return {intencion: 'tatuaje'};
+  if (/cotiz|precio|cu[aá]nto (cuesta|cobras|sale|ser[ií]a)/i.test(text)) return {intencion: 'tatuaje'};
+  return {intencion: 'pregunta', responder: false, duda_para_victor: clip(text, 200), sinIA: true};
+}
 
 /* El tono: relajado, serio y profesional. Quita entusiasmo de más aunque la IA se emocione */
 const HYPE_RX = /^(qu[eé] (onda|buena onda|bien|padre|chido|chulo|bonit[oa]|genial|incre[ií]ble|buena (foto|idea))|est[aá] (muy |bien )?(padre|chid[oa]|genial|incre[ií]ble|bonit[oa]|chul[oa]|buen[ao])|me encanta|me late|excelente|genial|wow|incre[ií]ble|claro(,)? cu[eé]ntame|claro que s[ií]|con mucho gusto|con gusto|qu[eé] padre|buen[ií]sim[oa]|claro)(?=[\s,.?]|$)/i;
@@ -122,6 +136,8 @@ Ejemplos de cómo SÍ:
 Ejemplos de cómo NO: "¡Qué onda! Claro, cuéntame 🔥", "¡Qué bien la foto!", "¡Está muy padre tu idea!".
 
 Si preguntan cómo se cotiza, cómo se agenda, cómo se aparta o cómo es el proceso, pon "pregunta_agendar": true (el sistema manda un texto fijo con el depósito).
+Nunca digas "te cotizo", "te paso el precio" ni "ya tengo todo": eso lo dice el sistema solo cuando ya están todos los datos. Tú solo pide lo que falte.
+Si piden descuento o preguntan otra vez el precio que ya les di, "intencion": "pregunta", "duda_para_victor" con lo que piden y responde "Déjame revisarlo y te confirmo.".
 ENTIENDE EL CONTEXTO: primero contesta EXACTAMENTE lo que el cliente pregunta. No contestes con la lista de datos si te hizo una pregunta concreta. Solo después, si hace falta y el cliente quiere tatuarse, pide en la misma respuesta lo que falte (idea, zona, tamaño aproximado en cm, fotos de referencia si tiene). Pregunta solo lo que falte.
 Lo que sabes para contestar:
 - Proceso: ${PROCESS}
@@ -130,7 +146,7 @@ Lo que sabes para contestar:
 - Ubicación: responde exactamente "${LOCATION_LINE}".
 - Fechas y horarios: se ven al confirmar el anticipo.
 - Cuidados antes de la cita: llegar comido, hidratado y sin alcohol.
-- Si preguntan algo que no sabes con seguridad (p. ej. si hago cierto estilo raro, cover-ups, retoques de otro tatuador, tiempos de sesión): no inventes; contesta "Déjame revisarlo y te confirmo." y pon "duda_para_victor" con la pregunta.
+- NO inventes reglas de cobro ni de agenda: si el diseño se cobra aparte, cambios al diseño, mínimo, descuentos, formas de pago, reembolsos, horarios, días que trabajo, disponibilidad, sesiones o tiempos. Tampoco si hago cierto estilo poco común, cover-ups o retoques de otro tatuador. En esos casos no inventes; contesta "Déjame revisarlo y te confirmo." y pon "duda_para_victor" con la pregunta.
 
 Según la ETAPA de la plática:
 · nuevo: si solo saluda, contesta solo "Hola, ¿qué tal?" y nada más. Si dice que quiere cotizar o tatuarse sin dar datos, contesta "${ASK_LINE}". Si pregunta algo, contéstale eso.
@@ -185,11 +201,17 @@ export function decideClient(conv, x, opts = {}) {
     out.reply = AGENDA_LINE; if (c.stage === 'recopilando' && missingInfo(d).length) out.reply += '\n\n' + (d.idea ? fallbackAsk(d) : ASK_LINE); return out;
   }
   if (c.stage === 'recopilando') {
+    if (!d.idea && d.refs && d.zona && d.tamano) d.idea = 'según su foto de referencia';
+    const lastBot = [...(c.msgs || [])].reverse().find(m => m.f === 'b'), ml = missingInfo(d);
+    if (ml.length === 1 && ml[0] === 'referencias' && lastBot && /foto|referencia/i.test(lastBot.t) && !opts.image) d.sinRefs = true; // ya se le preguntó por fotos y contestó otra cosa
     if (!missingInfo(d).length) { c.stage = 'por_cotizar'; out.reply = (answer ? answer + '\n\n' : '') + QUOTE_LINE; out.notify = ['🖋️ Por cotizar: ' + (c.user ? '@' + c.user : 'cliente nuevo'), `${d.idea} · ${d.zona} · ${d.tamano}${d.refs ? ' · con referencias' : ''}`]; return out; }
     if (intent === 'saludo') return out; // vuelve a saludar a media plática: no hace falta contestar
-    out.reply = answer || safe(x.respuesta) || fallbackAsk(d); return out;
+    let r = answer || safe(x.respuesta);
+    if (/cotiz|precio|ya tengo (todo|lo b[aá]sico)/i.test(r) && !/\?/.test(r)) r = ''; // nunca prometer la cotización si aún falta algo
+    if (!r && x.sinIA && x.duda_para_victor) return out; // sin IA y no se entendió: te avisa y no contesta
+    out.reply = r || fallbackAsk(d); return out;
   }
-  const talk = () => { if (x.responder !== false && intent !== 'saludo') out.reply = answer || safe(x.respuesta); return out; };
+  const talk = () => { if (x.responder !== false && intent !== 'saludo') out.reply = answer || safe(x.respuesta) || (out.notify ? REVISAR_LINE : ''); return out; };
   if (opts.askedLocation && c.stage !== 'recopilando') { out.reply = LOCATION_LINE; return out; }
   if (c.stage === 'por_cotizar') return talk();
   if (c.stage === 'cotizado' || c.stage === 'espera_deposito') {
@@ -279,7 +301,7 @@ async function onClient(env, sa, cfg, ev) {
   if (c.stage === 'manual') return; // pláticas que empezaste tú: ahí no se mete
   let x = {};
   try { x = await aiJSON(env, clientSystem(app, cfg.style), clientUser(c)); }
-  catch (e) { console.warn('IA', e.message); if (!['nuevo', 'recopilando', 'no_cliente'].includes(c.stage)) return; x = {es_cliente: true, conversacion_nueva: true, intencion: isGreeting(text) ? 'saludo' : (TATTOO_RX.test(text) || image ? 'tatuaje' : 'otro'), respuesta: ''}; }
+  catch (e) { console.warn('IA', e.message); x = offlineX(text, image); }
   const out = decideClient(c, x, {image, text, askedLocation: LOC_RX.test(text), deposit: clip(app.deposit || '', 700)});
   if (out.reply) { try { const mid = await igSend(cfg, from, out.reply); c.msgs.push({f: 'b', t: out.reply, at: Date.now(), mid}); (c.botMids = c.botMids || []).push(mid); c.botMids = c.botMids.slice(-20); } catch (e) { c.err = clip(e.message, 200); } }
   if (out.calendar) await bookIt(env, sa, uid, Object.assign({calendarId: cfg.calendarId}, app), c);

@@ -17,7 +17,10 @@ const ids = new Set(((await (await fetch('https://api.groq.com/openai/v1/models'
 const SKIP = /whisper|guard|tts|orpheus|playai|compound|prompt-guard|distil|embed|safeguard|allam/i;
 const avail = PREF.filter(m => ids.has(m)).concat([...ids].filter(m => !PREF.includes(m) && !SKIP.test(m)));
 console.log('modelos en Groq hoy:', [...ids].join(', '));
-const LIVE = avail[0], SIMS = avail.slice(2).length ? avail.slice(2) : avail.slice(1); // el 1º es el que contesta a tus clientes; el 2º es su respaldo: a esos dos casi no se les toca
+// Con una llave de pruebas aparte (GROQ_KEY_PRUEBAS) se usan todos los modelos sin miedo; con la llave del bot, se cuida al principal y a su respaldo
+const SEP = process.env.SEPARATE_KEY === 'true';
+const LIVE = avail[0], SIMS = SEP ? avail.slice(0, 3) : (avail.slice(2).length ? avail.slice(2) : avail.slice(1));
+console.log(SEP ? 'usando llave de pruebas aparte' : 'usando la llave del bot (con topes)'); // el 1º es el que contesta a tus clientes; el 2º es su respaldo: a esos dos casi no se les toca
 console.log('modelo principal:', LIVE, '· modelos de prueba:', SIMS.join(', '));
 const used = {}, dead = new Set();
 
@@ -75,7 +78,7 @@ async function runClient(n, cli, model) {
     if (c.stage === 'manual') { log.push({de: '—', t: '(plática manual: no contesta)'}); continue; }
     let x;
     try { x = await ask(model, W.clientSystem({}, []), W.clientUser(c)); }
-    catch (e) { log.push({de: '⚠️', t: 'IA falló (' + e.message + '): usa la respuesta de respaldo'}); x = {es_cliente: true, conversacion_nueva: true, intencion: W.isGreeting(turn.t) ? 'saludo' : 'tatuaje', respuesta: ''}; if (!['nuevo', 'recopilando', 'no_cliente'].includes(c.stage)) x = {}; }
+    catch (e) { log.push({de: '⚠️', t: 'IA falló (' + e.message + '): usa la respuesta de respaldo'}); x = W.offlineX(turn.t, !!turn.img); }
     const out = W.decideClient(c, x, {image: !!turn.img, text: turn.t, askedLocation: W.LOC_RX.test(turn.t), deposit: DEPOSIT});
     if (out.reply) c.msgs.push({f: 'b', t: out.reply});
     const p = check(turn, out.reply, c, out); problems.push(...p);

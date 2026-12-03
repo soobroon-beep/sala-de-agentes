@@ -185,3 +185,31 @@ test('después del «Hola, ¿qué tal?», si dice que quiere cotizar, sí contes
   const o = W.decideClient(c, {intencion: 'tatuaje', conversacion_nueva: false}, {text: 'quisiera cotizar un tatuaje'});
   assert.equal(o.reply, W.ASK_LINE); assert.equal(c.stage, 'recopilando');
 });
+
+test('nunca promete «te paso la cotización» si falta un dato; con foto + zona + tamaño ya pasa a cotizar', async () => {
+  const W = await load();
+  let c = {id: 'f1', stage: 'recopilando', msgs: [], data: {zona: 'pantorrilla', refs: true}};
+  let o = W.decideClient(c, {intencion: 'tatuaje', tamano: '18 cm', respuesta: 'Va, con eso ya tengo todo. En un momento te paso la cotización.'}, {text: 'de unos 18 cm'});
+  assert.equal(c.stage, 'por_cotizar'); assert.equal(o.reply, W.QUOTE_LINE); assert.ok(o.notify);
+  c = {id: 'f2', stage: 'recopilando', msgs: [], data: {idea: 'lunita', zona: 'dedo'}};
+  o = W.decideClient(c, {intencion: 'tatuaje', tamano: '1 cm', respuesta: 'Va, con eso te cotizo. En un momento te paso el precio.'}, {text: 'una lunita de 1 cm'});
+  assert.equal(c.stage, 'recopilando'); assert.match(o.reply, /foto de referencia/); c.msgs.push({f: 'b', t: o.reply});
+  o = W.decideClient(c, {intencion: 'tatuaje'}, {text: 'nel, así sencilla'}); assert.equal(c.stage, 'por_cotizar');
+});
+
+test('si la IA se cae: no contesta con la lista de datos a cualquier pregunta', async () => {
+  const W = await load(), run = (t, st = 'nuevo') => { const c = {id: 'o', stage: st, msgs: []}; return W.decideClient(c, W.offlineX(t), {text: t}); };
+  assert.equal(run('hola').reply, W.GREETING_LINE);
+  assert.equal(run('¿Haces tradicional japonés?').reply, W.JAPAN_LINE);
+  assert.equal(run('¿me puedes hacer el diseño?').reply, W.DESIGN_LINE);
+  assert.ok(run('¿cómo se agenda?').reply.startsWith(W.AGENDA_LINE));
+  let o = run('puedo tomar alcohol un día antes?'); assert.equal(o.reply, ''); assert.ok(o.notify);
+  assert.equal(run('quiero cotizar un tatuaje').reply, W.ASK_LINE);
+  o = run('no me haces un descuentito?', 'cotizado'); assert.equal(o.reply, ''); assert.ok(o.notify);
+});
+
+test('descuentos o «cuánto era»: «Déjame revisarlo y te confirmo» y te avisa', async () => {
+  const W = await load(), c = {id: 'd', stage: 'cotizado', price: 2500, msgs: []};
+  const o = W.decideClient(c, {intencion: 'pregunta', duda_para_victor: 'Pide descuento', respuesta: ''}, {text: 'no me haces un descuentito?'});
+  assert.equal(o.reply, W.REVISAR_LINE); assert.ok(o.notify);
+});

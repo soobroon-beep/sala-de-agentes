@@ -17,7 +17,8 @@ jobs:
         with: {node-version: 22}
       - run: node tests/sim/run.mjs
         env:
-          GROQ_KEY: ${{ secrets.GROQ_KEY }}
+          GROQ_KEY: ${{ secrets.GROQ_KEY_PRUEBAS || secrets.GROQ_KEY }}
+          SEPARATE_KEY: ${{ secrets.GROQ_KEY_PRUEBAS != '' }}
           ONLY: ${{ inputs.only }}
           LIVE_EVERY: ${{ inputs.live_every }}
           OUT: sim-out
