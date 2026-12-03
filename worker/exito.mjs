@@ -70,6 +70,10 @@ export const AGENDA_LINE = 'Si gustas para agendar puedes depositarme o transfer
 export const REVISAR_LINE = 'Déjame revisarlo y te confirmo.';
 export const PAY_LINE = 'Acepto transferencia y tarjeta de débito o crédito, hasta 3 meses sin intereses. Con tarjeta se cobra un porcentaje por el uso de la terminal.';
 export const DAYS_LINE = 'Trabajo de lunes a sábado, solo con cita.';
+export const COVER_LINE = 'Sí, hago cover-ups. Mándame una foto del tatuaje que tienes y, si ya tienes una idea de con qué te gustaría taparlo, también mándame foto de referencia.';
+export const SESSIONS_LINE = 'Varía, depende del diseño y del tamaño.';
+export const NO_RETOUCH_LINE = 'No, no hago retoques de trabajos de otros tatuadores.';
+export const NO_LASER_LINE = 'No, no hago eliminación con láser.';
 export const STYLES_LINE = 'Sí, trabajo todos los estilos.';
 export const GREETING_LINE = 'Hola, ¿qué tal?';
 export const ASK_LINE = 'Primero cuéntame qué te gustaría tatuarte, la zona del cuerpo y el tamaño aproximado en centímetros. Si tienes fotos de referencia, también me ayudan.';
@@ -101,6 +105,10 @@ export function offlineX(text, image) {
   if (AGENDA_RX.test(text)) return {intencion: 'pregunta', pregunta_agendar: true};
   if (DESIGN_RX.test(text) && /\?|puedes|haces|me (lo )?haces/i.test(text)) return {intencion: 'pregunta'};
   if (/japon|realis|fine ?line|lettering|letras|anime|acuarela|blackwork|tradicional|estilo|color|negro y gris/i.test(text) && /\?|haces|tatúas|tatuas|trabajas/i.test(text)) return {intencion: 'pregunta', respuesta: STYLES_LINE};
+  if (/l[aá]ser|borrar|eliminar/i.test(text) && /tatu|\?/i.test(text)) return {intencion: 'pregunta', respuesta: NO_LASER_LINE};
+  if (/retoc|retoque/i.test(text) && /otro tatuador|otra persona|otro lado|otro estudio|me hizo otro/i.test(text)) return {intencion: 'pregunta', respuesta: NO_RETOUCH_LINE};
+  if (/cover|tapar|cubrir (un|mi|el) tatuaje/i.test(text)) return {intencion: 'pregunta', respuesta: COVER_LINE};
+  if (/sesi[oó]n|sesiones/i.test(text) && /cu[aá]nt|una sola|dura/i.test(text)) return {intencion: 'pregunta', respuesta: SESSIONS_LINE};
   if (/domingo|qu[eé] d[ií]as|horario|abres|atiendes/i.test(text) && !/este|pr[oó]ximo|ma[nñ]ana|hoy/i.test(text)) return {intencion: 'pregunta', respuesta: DAYS_LINE};
   if (/tarjeta|meses sin intereses|msi|formas? de pago|efectivo/i.test(text)) return {intencion: 'pregunta', respuesta: PAY_LINE};
   if ((image || TATTOO_RX.test(text)) && !/\?/.test(text)) return {intencion: 'tatuaje'};
@@ -151,12 +159,15 @@ Lo que sabes para contestar:
 - Precio mínimo: sí hay, pero NO lo digas ni confirmes montos; di que el precio depende de la idea, la zona y el tamaño y pide esos datos.
 - Formas de pago: transferencia, y tarjeta de débito o crédito (hasta 3 meses sin intereses); con tarjeta se cobra un porcentaje por el uso de la terminal.
 - Días: trabajo de lunes a sábado y solo con cita (domingos no). Fechas y horarios concretos se ven al agendar.
+- Sesiones: si preguntan cuántas sesiones lleva, cuánto dura una sesión o si se hace en una sola, contesta "${SESSIONS_LINE}" (no des números).
+- Cover-ups: sí hago. Contesta "${COVER_LINE}" (o pide lo que falte de eso).
+- Retoques de tatuajes de otros tatuadores: no hago ("${NO_RETOUCH_LINE}"). Eliminación con láser: no hago ("${NO_LASER_LINE}"). Si es retoque de un tatuaje que yo hice, eso sí revísalo conmigo (duda_para_victor).
 - Cambio de fecha: si no puede ir, la fecha se puede cambiar solo si avisa con por lo menos un día de anticipación. No prometas devolver el depósito.
 - Precio: lo doy yo en cuanto tenga la idea, la zona y el tamaño.
 - Ubicación: responde exactamente "${LOCATION_LINE}".
 - Fechas y horarios: se ven al confirmar el anticipo.
 - Cuidados antes de la cita: llegar comido, hidratado y sin alcohol.
-- Fuera de lo de arriba, NO inventes reglas: descuentos, devolución de depósito, horarios exactos, disponibilidad de una fecha, número de sesiones, duración de sesión, tiempo entre sesiones, cover-ups, retoques de otro tatuador o láser. En esos casos no inventes; contesta "Déjame revisarlo y te confirmo." y pon "duda_para_victor" con la pregunta.
+- Fuera de lo de arriba, NO inventes reglas: descuentos, devolución de depósito, horarios exactos, disponibilidad de una fecha o tiempo entre sesiones. En esos casos no inventes; contesta "Déjame revisarlo y te confirmo." y pon "duda_para_victor" con la pregunta.
 
 Según la ETAPA de la plática:
 · nuevo: si solo saluda, contesta solo "Hola, ¿qué tal?" y nada más. Si dice que quiere cotizar o tatuarse sin dar datos, contesta "${ASK_LINE}". Si pregunta algo, contéstale eso.

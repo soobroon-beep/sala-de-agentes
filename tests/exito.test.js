@@ -221,3 +221,12 @@ test('lo que Víctor ya definió: diseño incluido, pagos, días, cambio de fech
   const c = {id: 'w', stage: 'nuevo', msgs: []}; assert.equal(W.decideClient(c, W.offlineX('trabajas en domingo?'), {text: 'trabajas en domingo?'}).reply, W.DAYS_LINE);
   const sys = W.clientSystem({}); assert.match(sys, /diseño va incluido/); assert.match(sys, /NUNCA digas en qué estilos me especializo/); assert.match(sys, /un día de anticipación/);
 });
+
+test('sesiones, cover-ups, retoques de otros y láser', async () => {
+  const W = await load(), run = t => W.decideClient({id: 'x', stage: 'nuevo', msgs: []}, W.offlineX(t), {text: t}).reply;
+  assert.equal(run('Haces cover up? quiero tapar un tribal'), W.COVER_LINE);
+  assert.equal(run('cuántas sesiones serían para una espalda completa?'), W.SESSIONS_LINE);
+  assert.equal(run('me retocas un tatuaje que me hizo otro tatuador?'), W.NO_RETOUCH_LINE);
+  assert.equal(run('Haces eliminación con láser?'), W.NO_LASER_LINE);
+  for (const l of [W.COVER_LINE, W.SESSIONS_LINE, W.NO_RETOUCH_LINE, W.NO_LASER_LINE]) assert.ok(!W.unsafeReply(l) && W.tone(l) === l, l);
+});

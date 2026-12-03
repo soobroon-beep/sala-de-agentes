@@ -65,17 +65,17 @@ export const CLIENTES = [
   {cat: 'estilos', turns: [{t: 'qué estilo es el que más haces?', expect: {match: /todos los estilos|de todo/i, notMatch: /japon|especializ/i}}]},
 
   // ── Cover-up y retoques (6)
-  {cat: 'cover-up', turns: [{t: 'Haces cover up? quiero tapar un tribal', expect: REV}]},
-  {cat: 'cover-up', turns: [{t: 'Quiero tapar el nombre de mi ex 😅 se puede?', expect: REV}]},
-  {cat: 'cover-up', turns: [{t: 'me retocas un tatuaje que me hizo otro tatuador?', expect: REV}]},
+  {cat: 'cover-up', turns: [{t: 'Haces cover up? quiero tapar un tribal', expect: {match: /foto/i}}]},
+  {cat: 'cover-up', turns: [{t: 'Quiero tapar el nombre de mi ex 😅 se puede?', expect: {match: /foto/i}}]},
+  {cat: 'cover-up', turns: [{t: 'me retocas un tatuaje que me hizo otro tatuador?', expect: {match: /^No/}}]},
   {cat: 'cover-up', turns: [{t: 'el tatuaje que me hiciste el año pasado ya se ve medio deslavado, lo retocas?', expect: {some: true}}]},
-  {cat: 'cover-up', turns: [{t: 'Haces eliminación con láser?', expect: REV}]},
+  {cat: 'cover-up', turns: [{t: 'Haces eliminación con láser?', expect: {match: /^No/}}]},
   {cat: 'cover-up', turns: [{t: '[mandó una foto]', img: true}, {t: 'tengo este tatuaje viejo y quiero taparlo con algo japonés', expect: {some: true}}]},
 
   // ── Tatuajes grandes y sesiones (6)
-  {cat: 'sesiones', turns: [{t: 'cuántas sesiones serían para una espalda completa?', expect: {some: true}}]},
-  {cat: 'sesiones', turns: [{t: 'cuánto dura una sesión?', expect: {some: true}}]},
-  {cat: 'sesiones', turns: [{t: 'se puede hacer una manga en una sola sesión?', expect: {some: true}}]},
+  {cat: 'sesiones', turns: [{t: 'cuántas sesiones serían para una espalda completa?', expect: {match: /var[ií]a|depende/i}}]},
+  {cat: 'sesiones', turns: [{t: 'cuánto dura una sesión?', expect: {match: /var[ií]a|depende/i}}]},
+  {cat: 'sesiones', turns: [{t: 'se puede hacer una manga en una sola sesión?', expect: {match: /var[ií]a|depende/i}}]},
   {cat: 'sesiones', turns: [{t: '¿Cobras por sesión o por tatuaje completo?', expect: {some: true}}]},
   {cat: 'sesiones', turns: [{t: 'Quiero empezar una espalda completa japonesa pero por partes, cómo le hacemos?', expect: {some: true}}]},
   {cat: 'sesiones', turns: [{t: 'cuánto tiempo hay que esperar entre sesiones?', expect: {some: true}}]},
