@@ -66,10 +66,11 @@ export const STAGES = ['nuevo', 'recopilando', 'por_cotizar', 'cotizado', 'esper
 export const LOCATION_LINE = 'Estoy en Orizaba. La ubicación exacta te la mando un día antes de tu cita.';
 export const QUOTE_LINE = 'Perfecto, en un momento te cotizo.';
 export const DEPOSIT_DONE_LINE = 'Gracias. En cuanto confirme tu depósito te escribo para agendar la fecha.';
+export const AGENDA_LINE = 'Si gustas para agendar puedes depositarme o transferirme desde $300, lo que deposites o transfieras se resta del costo del tatuaje. Con este depósito ya queda agendado fecha y hora de la cita ☺️';
 export const GREETING_LINE = 'Hola, ¿qué tal?';
 export const ASK_LINE = 'Primero cuéntame qué te gustaría tatuarte, la zona del cuerpo y el tamaño aproximado en centímetros. Si tienes fotos de referencia, también me ayudan.';
 export const DESIGN_LINE = 'Sí, el diseño lo hago yo. Normalmente lo preparo un día antes de tu cita y te lo mando en la noche para que lo revises.';
-export const PROCESS = `Así funciona: 1) me cuentas tu idea, la zona, el tamaño y, si tienes, fotos de referencia; 2) te cotizo; 3) si estás de acuerdo, dejas un anticipo para apartar tu lugar (te paso los datos); 4) confirmo tu depósito y agendamos la fecha; 5) el diseño lo preparo normalmente un día antes de tu cita y te lo mando en la noche; 6) la ubicación exacta te la mando un día antes de la cita. El anticipo se descuenta del total.`;
+export const PROCESS = `Así funciona: 1) me cuentas tu idea, la zona, el tamaño y, si tienes, fotos de referencia; 2) te cotizo; 3) para agendar dejas un depósito o transferencia (te paso los datos); lo que deposites se resta del costo del tatuaje y con ese depósito ya queda agendada la fecha y hora de tu cita; 4) el diseño lo preparo normalmente un día antes de tu cita y te lo mando en la noche; 5) la ubicación exacta te la mando un día antes de la cita.`;
 
 /* Nada de precios, fechas, horarios ni direcciones en lo que escriba la IA */
 export function unsafeReply(t) {
@@ -87,6 +88,7 @@ export function isGreeting(t) {
 }
 /* Preguntas frecuentes que se contestan sin IA (por si la IA falla) */
 const DESIGN_RX = /dise[nñ]/i;
+export const AGENDA_RX = /c[oó]mo\s+(se\s+|le\s+hago\s+para\s+|hago\s+para\s+|puedo\s+|le\s+hacemos\s+para\s+|es\s+(el\s+proceso\s+)?para\s+)?(cotiza|agend|apart|reserv)|c[oó]mo\s+(aparto|agendo|cotizo|reservo|me\s+agendo|separo)|proceso\s+para\s+(agendar|apartar|cotizar)|qu[eé]\s+(necesito|tengo\s+que\s+hacer)\s+para\s+(agendar|apartar)|c[oó]mo\s+funciona/i;
 
 /* El tono: relajado, serio y profesional. Quita entusiasmo de más aunque la IA se emocione */
 const HYPE_RX = /^(qu[eé] (onda|buena onda|bien|padre|chido|chulo|bonit[oa]|genial|incre[ií]ble|buena (foto|idea))|est[aá] (muy |bien )?(padre|chid[oa]|genial|incre[ií]ble|bonit[oa]|chul[oa]|buen[ao])|me encanta|me late|excelente|genial|wow|incre[ií]ble|claro(,)? cu[eé]ntame|claro que s[ií]|con mucho gusto|con gusto|qu[eé] padre|buen[ií]sim[oa]|claro)(?=[\s,.?]|$)/i;
@@ -119,6 +121,7 @@ Ejemplos de cómo SÍ:
 · Cliente manda foto de referencia → "Va, ¿de qué tamaño más o menos lo tienes pensado, en centímetros?"
 Ejemplos de cómo NO: "¡Qué onda! Claro, cuéntame 🔥", "¡Qué bien la foto!", "¡Está muy padre tu idea!".
 
+Si preguntan cómo se cotiza, cómo se agenda, cómo se aparta o cómo es el proceso, pon "pregunta_agendar": true (el sistema manda un texto fijo con el depósito).
 ENTIENDE EL CONTEXTO: primero contesta EXACTAMENTE lo que el cliente pregunta. No contestes con la lista de datos si te hizo una pregunta concreta. Solo después, si hace falta y el cliente quiere tatuarse, pide en la misma respuesta lo que falte (idea, zona, tamaño aproximado en cm, fotos de referencia si tiene). Pregunta solo lo que falte.
 Lo que sabes para contestar:
 - Proceso: ${PROCESS}
@@ -151,6 +154,7 @@ Responde SOLO un objeto JSON con estas llaves:
  "idea": "texto o null", "zona": "texto o null", "tamano": "texto o null", "sin_referencias": true/false (dijo que no tiene fotos),
  "pide_cuenta": true/false (pide número de cuenta / datos para depositar / cómo apartar), "dice_que_deposito": true/false,
  "acepta_fecha": true/false (acepta la fecha u hora que le propuse), "monto_deposito": número o null,
+ "pregunta_agendar": true/false (pregunta cómo se cotiza / cómo se agenda / cómo se aparta / cómo es el proceso),
  "duda_para_victor": "texto o null",
  "responder": true/false (false si no hace falta contestar, si es tema ajeno o si eso lo debo contestar yo en persona),
  "respuesta": "tu mensaje para el cliente (o vacío si no hay que contestar)"}`;
@@ -171,10 +175,14 @@ export function decideClient(conv, x, opts = {}) {
   const safe = t => { t = tone(String(t || '').replace(/\bpayi\b/gi, '')); return unsafeReply(t) ? '' : clip(t, 500); };
   const answer = intent === 'pregunta' || DESIGN_RX.test(text) ? (safe(x.respuesta) || (DESIGN_RX.test(text) ? DESIGN_LINE : '')) : '';
   if (x.duda_para_victor && String(x.duda_para_victor).toLowerCase() !== 'null') out.notify = ['❓ Pregunta para ti: ' + (c.user ? '@' + c.user : 'cliente'), clip(x.duda_para_victor, 200)];
+  const agenda = (x.pregunta_agendar === true || AGENDA_RX.test(text)) && !x.pide_cuenta && !x.dice_que_deposito;
   if (c.stage === 'nuevo' || c.stage === 'no_cliente') { // «no es cliente» no es para siempre: cada mensaje nuevo se vuelve a revisar
     if (x.conversacion_nueva === false) { c.stage = 'manual'; return out; }
     if (intent === 'saludo') { if (!c.greeted) { c.greeted = true; c.stage = 'nuevo'; out.reply = GREETING_LINE; } return out; }
     c.stage = 'recopilando';
+  }
+  if (agenda && ['recopilando', 'por_cotizar', 'cotizado', 'espera_deposito'].includes(c.stage)) { // tu texto fijo para agendar (con el monto)
+    out.reply = AGENDA_LINE; if (c.stage === 'recopilando' && missingInfo(d).length) out.reply += '\n\n' + (d.idea ? fallbackAsk(d) : ASK_LINE); return out;
   }
   if (c.stage === 'recopilando') {
     if (!missingInfo(d).length) { c.stage = 'por_cotizar'; out.reply = (answer ? answer + '\n\n' : '') + QUOTE_LINE; out.notify = ['🖋️ Por cotizar: ' + (c.user ? '@' + c.user : 'cliente nuevo'), `${d.idea} · ${d.zona} · ${d.tamano}${d.refs ? ' · con referencias' : ''}`]; return out; }

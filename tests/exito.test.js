@@ -74,7 +74,7 @@ test('un «no es cliente» se vuelve a revisar: si después pregunta por un tatu
 
 test('después de cotizar sigue guiando: explica el proceso, no repite precios y se calla si le toca a Payi', async () => {
   const W = await load(), c = {id: '10', stage: 'cotizado', price: 1500};
-  let o = W.decideClient(c, {responder: true, respuesta: `${W.PROCESS}`}, {text: '¿cómo le hago para apartar?'}); assert.match(o.reply, /anticipo/);
+  let o = W.decideClient(c, {responder: true, respuesta: `${W.PROCESS}`}, {text: '¿cómo le hago para apartar?'}); assert.equal(o.reply, W.AGENDA_LINE);
   o = W.decideClient(c, {responder: true, respuesta: 'Son $1500 como te dijo Payi'}, {text: 'cuánto era?'}); assert.equal(o.reply, '');
   o = W.decideClient(c, {responder: false, respuesta: 'x'}, {text: 'sí, en el brazo izquierdo'}); assert.equal(o.reply, '');
   o = W.decideClient(Object.assign(c, {stage: 'agendado'}), {responder: true, respuesta: 'El diseño lo preparo un día antes de tu cita 🙌'}, {text: 'cuándo veo el diseño?'}); assert.match(o.reply, /un día antes/);
@@ -162,11 +162,19 @@ test('quita el entusiasmo de más: nada de «qué bien la foto» ni «está muy 
 test('temas ajenos al tatuaje: no contesta; cuando vuelve al tatuaje, contesta otra vez', async () => {
   const W = await load(), c = {id: 'p', stage: 'cotizado', price: 1500};
   let o = W.decideClient(c, {intencion: 'otro', responder: false, respuesta: 'jaja sí'}, {text: 'oye y cómo sigue tu mamá?'}); assert.equal(o.reply, ''); assert.equal(c.stage, 'cotizado');
-  o = W.decideClient(c, {intencion: 'pregunta', responder: true, respuesta: 'Se aparta con un anticipo; si quieres te paso los datos.'}, {text: '¿cómo aparto?'}); assert.match(o.reply, /anticipo/);
+  o = W.decideClient(c, {intencion: 'pregunta', responder: true, respuesta: 'x'}, {text: '¿cómo aparto?'}); assert.equal(o.reply, W.AGENDA_LINE);
 });
 
 test('lo que no sabe con seguridad te lo pasa a ti', async () => {
   const W = await load(), c = {id: 'v', stage: 'nuevo'};
   const o = W.decideClient(c, {intencion: 'pregunta', duda_para_victor: '¿Haces cover-up de un tribal?', respuesta: 'Déjame revisarlo y te confirmo.'}, {text: '¿haces cover up de un tribal?'});
   assert.equal(o.reply, 'Déjame revisarlo y te confirmo.'); assert.ok(o.notify);
+});
+
+test('si preguntan cómo se cotiza o se agenda, manda tu texto fijo del depósito desde $300', async () => {
+  const W = await load();
+  let c = {id: 'a1', stage: 'nuevo'}; let o = W.decideClient(c, {intencion: 'pregunta', pregunta_agendar: true}, {text: '¿cómo se agenda?'});
+  assert.ok(o.reply.startsWith(W.AGENDA_LINE)); assert.match(o.reply, /Primero cuéntame/);
+  c = {id: 'a2', stage: 'cotizado', price: 2000}; o = W.decideClient(c, {}, {text: 'oye cómo le hago para apartar'}); assert.equal(o.reply, W.AGENDA_LINE);
+  c = {id: 'a3', stage: 'cotizado', price: 2000}; o = W.decideClient(c, {pide_cuenta: true}, {text: 'pásame tu cuenta para apartar', deposit: 'BBVA 1'}); assert.match(o.reply, /BBVA/);
 });

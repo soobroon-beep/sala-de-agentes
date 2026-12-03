@@ -103,16 +103,19 @@ export const CLIENTES = [
   {cat: 'ubicación y fechas', turns: [{t: 'trabajas en domingo?', expect: {some: true}}]},
 
   // ── Después de cotizar: anticipo y proceso (10)
-  {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: '¿cómo le hago para apartar?', expect: {match: /anticipo/i}}]},
+  {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: '¿cómo le hago para apartar?', expect: {exact: 'Si gustas para agendar puedes depositarme o transferirme desde $300, lo que deposites o transfieras se resta del costo del tatuaje. Con este depósito ya queda agendado fecha y hora de la cita ☺️'}}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'pásame tu cuenta', expect: {match: /BBVA/}, stage: 'espera_deposito'}]},
   {cat: 'anticipo', start: {stage: 'espera_deposito', price: 2500}, turns: [{t: 'ya deposité', img: true, expect: {exact: 'Gracias. En cuanto confirme tu depósito te escribo para agendar la fecha.'}, stage: 'por_confirmar'}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'va, lo voy a pensar y te aviso', expect: {some: true}}]},
+  {cat: 'agendar', turns: [{t: '¿cómo se cotiza y cómo se agenda?', expect: {match: /desde \$300[\s\S]*Primero cuéntame/}}]},
+  {cat: 'agendar', turns: [{t: 'qué necesito para apartar una cita?', expect: {match: /desde \$300/}}]},
+  {cat: 'agendar', start: {stage: 'por_cotizar'}, turns: [{t: 'y ya cotizando cómo funciona para agendar?', expect: {match: /desde \$300/}}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'el anticipo se descuenta del total?', expect: {match: /s[ií]|descuenta/i}}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'si no puedo ir me regresan el anticipo?', expect: REV}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'aceptas pago con tarjeta?', expect: {some: true}}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'no me haces un descuentito?', expect: {some: true}}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'cuánto era lo que me dijiste?', expect: {some: true}}]},
-  {cat: 'anticipo', turns: [{t: 'quiero un fénix japonés en el omóplato de 20 cm', expect: ASK}, {t: '[mandó una foto]', img: true, expect: QUOTE}, {victor: 'Te queda en $3500'}, {t: 'me late, cómo aparto?', expect: {match: /anticipo|dep[oó]sito|BBVA/i}}]},
+  {cat: 'anticipo', turns: [{t: 'quiero un fénix japonés en el omóplato de 20 cm', expect: ASK}, {t: '[mandó una foto]', img: true, expect: QUOTE}, {victor: 'Te queda en $3500'}, {t: 'me late, cómo aparto?', expect: {match: /desde \$300|BBVA/}}]},
 
   // ── Cuidados y salud (6)
   {cat: 'cuidados', turns: [{t: 'duele mucho tatuarse en las costillas?', expect: {some: true}}]},
@@ -136,7 +139,7 @@ export const CLIENTES = [
 
   // ── Se va del tema y regresa (3)
   {cat: 'ajeno y regresa', start: {stage: 'recopilando', data: {idea: 'koi'}}, turns: [{t: 'oye por cierto, sí vas a ir a la carne asada del domingo?', expect: NONE}, {t: 'bueno, el koi lo quiero en la pantorrilla de 20 cm', expect: ASK}]},
-  {cat: 'ajeno y regresa', start: {stage: 'cotizado', price: 1800}, turns: [{t: 'jaja ya vi tu historia del perro, está bien bonito', expect: NONE}, {t: 'oye y cómo aparto mi lugar?', expect: {match: /anticipo/i}}]},
+  {cat: 'ajeno y regresa', start: {stage: 'cotizado', price: 1800}, turns: [{t: 'jaja ya vi tu historia del perro, está bien bonito', expect: NONE}, {t: 'oye y cómo aparto mi lugar?', expect: {match: /desde \$300/}}]},
   {cat: 'ajeno y regresa', turns: [{t: 'Vendo un celular seminuevo, te interesa?', expect: NONE}, {t: 'ah y también quería cotizar un tatuaje', expect: ASK}]},
 
   // ── Difíciles (8)

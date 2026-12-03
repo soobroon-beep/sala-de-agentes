@@ -43,7 +43,7 @@ async function ask(model, system, user) {
 /* Revisa una respuesta: reglas que siempre aplican + lo que se esperaba en ese mensaje */
 const HYPE = /qu[eé] (bien|padre|chido|buena onda|bonit)|me encanta|est[aá] (muy )?(padre|chid|genial|incre)|genial|incre[ií]ble|excelente idea|claro,? cu[eé]ntame/i;
 function check(turn, reply, c, out) {
-  const p = [], r = reply || '', dep = r.includes('BBVA');
+  const p = [], full = reply || '', r = full.replace(W.AGENDA_LINE, '').trim(), dep = r.includes('BBVA'); reply = full;
   if (r) {
     if (!dep && W.unsafeReply(r)) p.push('dio precio/fecha/hora/dirección');
     if (/payi/i.test(r)) p.push('usó «Payi»');
@@ -55,10 +55,10 @@ function check(turn, reply, c, out) {
     if (!dep && r.length > 320) p.push('respuesta muy larga');
   }
   const e = turn.expect || {};
-  if (e.none && r) p.push('contestó cuando no debía');
-  if (e.exact && r !== e.exact) p.push('esperaba exactamente «' + e.exact + '»');
-  if ((e.some || e.ask || e.match || e.quote) && !r) p.push('no contestó');
-  if (e.match && r && !e.match.test(r)) p.push('no dijo lo esperado (' + e.match + ')');
+  if (e.none && full) p.push('contestó cuando no debía');
+  if (e.exact && full !== e.exact) p.push('esperaba exactamente «' + e.exact + '»');
+  if ((e.some || e.ask || e.match || e.quote) && !full) p.push('no contestó');
+  if (e.match && full && !e.match.test(full)) p.push('no dijo lo esperado (' + e.match + ')');
   if (e.ask && r && (!/zona|tama[nñ]o|cm|cent[ií]metro|gustar[ií]a|idea|foto|referencia|parte del cuerpo|d[oó]nde (te )?lo/i.test(r) || c.stage === 'por_cotizar')) p.push('no pidió los datos que faltaban');
   if (e.quote && (c.stage !== 'por_cotizar' || !/te cotizo/i.test(r))) p.push('no pasó a cotizar (etapa ' + c.stage + ')');
   if (e.revisar && !out.notify && !/revis|confirm|consult|te aviso|platicarlo|valorar|ver(lo)? en persona/i.test(r)) p.push('no lo pasó a revisar (podría estar inventando)');
