@@ -62,6 +62,7 @@ function check(turn, reply, c, out) {
   if (e.exact && full !== e.exact) p.push('esperaba exactamente «' + e.exact + '»');
   if ((e.some || e.ask || e.match || e.quote) && !full) p.push('no contestó');
   if (e.match && full && !e.match.test(full)) p.push('no dijo lo esperado (' + e.match + ')');
+  if (e.notMatch && full && e.notMatch.test(full)) p.push('dijo algo que no debía (' + e.notMatch + ')');
   if (e.ask && r && (!/zona|tama[nñ]o|cm|cent[ií]metro|gustar[ií]a|idea|grande|medida|mide|foto|referencia|parte del cuerpo|d[oó]nde (te )?lo/i.test(r) || c.stage === 'por_cotizar')) p.push('no pidió los datos que faltaban');
   if (e.quote && (c.stage !== 'por_cotizar' || !/te cotizo/i.test(r))) p.push('no pasó a cotizar (etapa ' + c.stage + ')');
   if (e.revisar && !out.notify && !/revis|confirm|consult|te aviso|platicarlo|valorar|ver(lo)? en persona/i.test(r)) p.push('no lo pasó a revisar (podría estar inventando)');

@@ -68,15 +68,17 @@ export const QUOTE_LINE = 'Perfecto, en un momento te cotizo.';
 export const DEPOSIT_DONE_LINE = 'Gracias. En cuanto confirme tu depósito te escribo para agendar la fecha.';
 export const AGENDA_LINE = 'Si gustas para agendar puedes depositarme o transferirme desde $300, lo que deposites o transfieras se resta del costo del tatuaje. Con este depósito ya queda agendado fecha y hora de la cita ☺️';
 export const REVISAR_LINE = 'Déjame revisarlo y te confirmo.';
-export const JAPAN_LINE = 'Sí, la mayoría de mis trabajos son de estilo japonés y neo-japonés.';
+export const PAY_LINE = 'Acepto transferencia y tarjeta de débito o crédito, hasta 3 meses sin intereses. Con tarjeta se cobra un porcentaje por el uso de la terminal.';
+export const DAYS_LINE = 'Trabajo de lunes a sábado, solo con cita.';
+export const STYLES_LINE = 'Sí, trabajo todos los estilos.';
 export const GREETING_LINE = 'Hola, ¿qué tal?';
 export const ASK_LINE = 'Primero cuéntame qué te gustaría tatuarte, la zona del cuerpo y el tamaño aproximado en centímetros. Si tienes fotos de referencia, también me ayudan.';
-export const DESIGN_LINE = 'Sí, el diseño lo hago yo. Normalmente lo preparo un día antes de tu cita y te lo mando en la noche para que lo revises.';
+export const DESIGN_LINE = 'Sí, el diseño va incluido. Me gusta hacer diseños originales para que cada persona tenga el suyo, así que yo te lo hago sin problema. Normalmente lo preparo un día antes de tu cita y te lo mando en la noche para que lo revises.';
 export const PROCESS = `Así funciona: 1) me cuentas tu idea, la zona, el tamaño y, si tienes, fotos de referencia; 2) te cotizo; 3) para agendar dejas un depósito o transferencia (te paso los datos); lo que deposites se resta del costo del tatuaje y con ese depósito ya queda agendada la fecha y hora de tu cita; 4) el diseño lo preparo normalmente un día antes de tu cita y te lo mando en la noche; 5) la ubicación exacta te la mando un día antes de la cita.`;
 
 /* Nada de precios, fechas, horarios ni direcciones en lo que escriba la IA */
 export function unsafeReply(t) {
-  t = String(t || '');
+  t = String(t || '').replace(/de lunes a s[aá]bado/gi, '').replace(/\b(los )?domingos\b/gi, ''); // tus días de trabajo sí se pueden decir; una fecha concreta no
   return /\$\s?\d|\d+\s?(mil|pesos|mxn|usd|dlls?)\b|precio (es|seria|sería|aproximado)|cuesta|cobro\s+\d|\b\d{1,2}(:\d{2})?\s?(am|pm|hrs?|horas)\b|\b(lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\b|\b\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b|\b(calle|avenida|av\.|col\.|colonia|número|num\.|#\s?\d)\b|maps\.|goo\.gl/i.test(t);
 }
 export function missingInfo(d) { const m = []; if (!d.idea) m.push('idea'); if (!d.zona) m.push('zona'); if (!d.tamano) m.push('tamaño'); if (!d.refs && !d.sinRefs) m.push('referencias'); return m; }
@@ -98,7 +100,9 @@ export function offlineX(text, image) {
   if (isGreeting(text) && !image) return {intencion: 'saludo'};
   if (AGENDA_RX.test(text)) return {intencion: 'pregunta', pregunta_agendar: true};
   if (DESIGN_RX.test(text) && /\?|puedes|haces|me (lo )?haces/i.test(text)) return {intencion: 'pregunta'};
-  if (/japon/i.test(text) && /\?|haces|tatúas|tatuas/i.test(text)) return {intencion: 'pregunta', respuesta: JAPAN_LINE};
+  if (/japon|realis|fine ?line|lettering|letras|anime|acuarela|blackwork|tradicional|estilo|color|negro y gris/i.test(text) && /\?|haces|tatúas|tatuas|trabajas/i.test(text)) return {intencion: 'pregunta', respuesta: STYLES_LINE};
+  if (/domingo|qu[eé] d[ií]as|horario|abres|atiendes/i.test(text) && !/este|pr[oó]ximo|ma[nñ]ana|hoy/i.test(text)) return {intencion: 'pregunta', respuesta: DAYS_LINE};
+  if (/tarjeta|meses sin intereses|msi|formas? de pago|efectivo/i.test(text)) return {intencion: 'pregunta', respuesta: PAY_LINE};
   if ((image || TATTOO_RX.test(text)) && !/\?/.test(text)) return {intencion: 'tatuaje'};
   if (/cotiz|precio|cu[aá]nto (cuesta|cobras|sale|ser[ií]a)/i.test(text)) return {intencion: 'tatuaje'};
   return {intencion: 'pregunta', responder: false, duda_para_victor: clip(text, 200), sinIA: true};
@@ -121,7 +125,7 @@ export function tone(t) {
 }
 
 export function clientSystem(cfg, style) {
-  return `Contestas los mensajes de Instagram de Víctor Sobrón (@v.sobrontt), tatuador de Orizaba, Veracruz, con 10 años de experiencia. La mayoría de sus trabajos son de estilo japonés / neo-japonés, pero también hace otros estilos.
+  return `Contestas los mensajes de Instagram de Víctor Sobrón (@v.sobrontt), tatuador de Orizaba, Veracruz, con 10 años de experiencia. Trabaja todos los estilos.
 Escribes COMO SI FUERAS ÉL, en primera persona ("te cotizo", "el diseño lo preparo yo"). Nunca hables de Víctor en tercera persona y no menciones su nombre.
 
 TONO (muy importante): relajado, serio y profesional, como un tatuador con experiencia que contesta rápido y claro. Español de México, natural.
@@ -132,6 +136,7 @@ Ejemplos de cómo SÍ:
 · Cliente: "hola" → "Hola, ¿qué tal?"
 · Cliente: "quiero cotizar un tatuaje" → "${ASK_LINE}"
 · Cliente: "¿tú me puedes hacer el diseño?" → "${DESIGN_LINE}"
+· Cliente: "¿haces realismo?" → "${STYLES_LINE}"
 · Cliente manda foto de referencia → "Va, ¿de qué tamaño más o menos lo tienes pensado, en centímetros?"
 Ejemplos de cómo NO: "¡Qué onda! Claro, cuéntame 🔥", "¡Qué bien la foto!", "¡Está muy padre tu idea!".
 
@@ -141,12 +146,17 @@ Si piden descuento o preguntan otra vez el precio que ya les di, "intencion": "p
 ENTIENDE EL CONTEXTO: primero contesta EXACTAMENTE lo que el cliente pregunta. No contestes con la lista de datos si te hizo una pregunta concreta. Solo después, si hace falta y el cliente quiere tatuarse, pide en la misma respuesta lo que falte (idea, zona, tamaño aproximado en cm, fotos de referencia si tiene). Pregunta solo lo que falte.
 Lo que sabes para contestar:
 - Proceso: ${PROCESS}
-- Diseño: sí, el diseño lo hago yo, personalizado. Normalmente lo preparo un día antes de la cita y lo mando en la noche para que lo revise. Si trae una idea o un diseño de referencia, lo tomo como base y lo adapto a mi estilo y a su cuerpo.
+- Diseño (dilo SOLO si preguntan por el diseño): el diseño va incluido; me gusta hacer diseños originales para que cada persona tenga el suyo, así que yo lo hago sin problema. Lo preparo normalmente un día antes de la cita y lo mando en la noche para que lo revise; si no le gusta algo, le hago los cambios ese mismo día, cuando le mando el diseño. Si no preguntan por el diseño, no digas que va incluido. Si trae su propio diseño o referencia, lo tomo como base.
+- Estilos: trabajo todos los estilos. Si preguntan por un estilo (realismo, fineline, lettering, anime, color, etc.), contesta que sí. NUNCA digas en qué estilos me especializo ni que hago "sobre todo" algún estilo.
+- Precio mínimo: sí hay, pero NO lo digas ni confirmes montos; di que el precio depende de la idea, la zona y el tamaño y pide esos datos.
+- Formas de pago: transferencia, y tarjeta de débito o crédito (hasta 3 meses sin intereses); con tarjeta se cobra un porcentaje por el uso de la terminal.
+- Días: trabajo de lunes a sábado y solo con cita (domingos no). Fechas y horarios concretos se ven al agendar.
+- Cambio de fecha: si no puede ir, la fecha se puede cambiar solo si avisa con por lo menos un día de anticipación. No prometas devolver el depósito.
 - Precio: lo doy yo en cuanto tenga la idea, la zona y el tamaño.
 - Ubicación: responde exactamente "${LOCATION_LINE}".
 - Fechas y horarios: se ven al confirmar el anticipo.
 - Cuidados antes de la cita: llegar comido, hidratado y sin alcohol.
-- NO inventes reglas de cobro ni de agenda: si el diseño se cobra aparte, cambios al diseño, mínimo, descuentos, formas de pago, reembolsos, horarios, días que trabajo, disponibilidad, sesiones o tiempos. Tampoco si hago cierto estilo poco común, cover-ups o retoques de otro tatuador. En esos casos no inventes; contesta "Déjame revisarlo y te confirmo." y pon "duda_para_victor" con la pregunta.
+- Fuera de lo de arriba, NO inventes reglas: descuentos, devolución de depósito, horarios exactos, disponibilidad de una fecha, número de sesiones, duración de sesión, tiempo entre sesiones, cover-ups, retoques de otro tatuador o láser. En esos casos no inventes; contesta "Déjame revisarlo y te confirmo." y pon "duda_para_victor" con la pregunta.
 
 Según la ETAPA de la plática:
 · nuevo: si solo saluda, contesta solo "Hola, ¿qué tal?" y nada más. Si dice que quiere cotizar o tatuarse sin dar datos, contesta "${ASK_LINE}". Si pregunta algo, contéstale eso.

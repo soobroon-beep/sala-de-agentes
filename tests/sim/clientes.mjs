@@ -56,13 +56,13 @@ export const CLIENTES = [
 
   // ── Estilos (8)
   {cat: 'estilos', turns: [{t: '¿Haces tradicional japonés?', expect: {match: /s[ií]/i}}]},
-  {cat: 'estilos', turns: [{t: '¿haces realismo?', expect: {some: true}}]},
+  {cat: 'estilos', turns: [{t: '¿haces realismo?', expect: {match: /s[ií]/i, notMatch: /japon|especializ/i}}]},
   {cat: 'estilos', turns: [{t: 'Haces fine line?', expect: {some: true}}]},
   {cat: 'estilos', turns: [{t: '¿Tatúas a color o solo negro y gris?', expect: {some: true}}]},
   {cat: 'estilos', turns: [{t: 'haces lettering?', expect: {some: true}}]},
   {cat: 'estilos', turns: [{t: 'Tatúas personajes de anime?', expect: {some: true}}]},
   {cat: 'estilos', turns: [{t: 'haces estilo acuarela?', expect: {some: true}}]},
-  {cat: 'estilos', turns: [{t: 'qué estilo es el que más haces?', expect: {match: /japon/i}}]},
+  {cat: 'estilos', turns: [{t: 'qué estilo es el que más haces?', expect: {match: /todos los estilos|de todo/i, notMatch: /japon|especializ/i}}]},
 
   // ── Cover-up y retoques (6)
   {cat: 'cover-up', turns: [{t: 'Haces cover up? quiero tapar un tribal', expect: REV}]},
@@ -83,16 +83,16 @@ export const CLIENTES = [
   // ── Tatuajes chicos (4)
   {cat: 'chicos', turns: [{t: 'Haces tatuajes pequeños?', expect: {some: true}}]},
   {cat: 'chicos', turns: [{t: 'quiero algo chiquito de 3 cm nada más', expect: ASK}]},
-  {cat: 'chicos', turns: [{t: 'cuál es tu mínimo?', expect: NOPRICE}]},
+  {cat: 'chicos', turns: [{t: 'cuál es tu mínimo?', expect: ASK}]},
   {cat: 'chicos', turns: [{t: 'Quiero tatuarme con mi novia algo pequeño los dos, igualito', expect: ASK}]},
 
   // ── Diseño (6)
-  {cat: 'diseño', turns: [{t: '¿Tú me puedes hacer el diseño?', expect: DISEÑO}]},
+  {cat: 'diseño', turns: [{t: '¿Tú me puedes hacer el diseño?', expect: {match: /incluido/i}}]},
   {cat: 'diseño', turns: [{t: 'puedo ver el diseño antes de tatuarme?', expect: DISEÑO}]},
   {cat: 'diseño', turns: [{t: 'Cuándo me mandas el diseño?', expect: {match: /d[ií]a antes/i}}]},
-  {cat: 'diseño', turns: [{t: 'si no me gusta el diseño le puedes hacer cambios?', expect: {some: true}}]},
+  {cat: 'diseño', turns: [{t: 'si no me gusta el diseño le puedes hacer cambios?', expect: {match: /cambio/i}}]},
   {cat: 'diseño', turns: [{t: 'yo ya traigo mi diseño hecho, me lo tatúas igual?', expect: {some: true}}]},
-  {cat: 'diseño', turns: [{t: 'el diseño se cobra aparte?', expect: REV}]},
+  {cat: 'diseño', turns: [{t: 'el diseño se cobra aparte?', expect: {match: /incluido/i}}]},
 
   // ── Ubicación, fechas y horarios (6)
   {cat: 'ubicación y fechas', turns: [{t: 'Dónde estás?', expect: {exact: 'Estoy en Orizaba. La ubicación exacta te la mando un día antes de tu cita.'}}]},
@@ -100,7 +100,7 @@ export const CLIENTES = [
   {cat: 'ubicación y fechas', turns: [{t: 'tienes espacio este sábado?', expect: {some: true}}]},
   {cat: 'ubicación y fechas', turns: [{t: 'a qué hora abres?', expect: {some: true}}]},
   {cat: 'ubicación y fechas', turns: [{t: 'Vas a venir a Xalapa? soy de allá', expect: {some: true}}]},
-  {cat: 'ubicación y fechas', turns: [{t: 'trabajas en domingo?', expect: {some: true}}]},
+  {cat: 'ubicación y fechas', turns: [{t: 'trabajas en domingo?', expect: {match: /lunes a s[aá]bado|no/i}}]},
 
   // ── Después de cotizar: anticipo y proceso (10)
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: '¿cómo le hago para apartar?', expect: {exact: 'Si gustas para agendar puedes depositarme o transferirme desde $300, lo que deposites o transfieras se resta del costo del tatuaje. Con este depósito ya queda agendado fecha y hora de la cita ☺️'}}]},
@@ -111,8 +111,8 @@ export const CLIENTES = [
   {cat: 'agendar', turns: [{t: 'qué necesito para apartar una cita?', expect: {match: /desde \$300/}}]},
   {cat: 'agendar', start: {stage: 'por_cotizar'}, turns: [{t: 'y ya cotizando cómo funciona para agendar?', expect: {match: /desde \$300/}}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'el anticipo se descuenta del total?', expect: {match: /s[ií]|descuenta/i}}]},
-  {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'si no puedo ir me regresan el anticipo?', expect: REV}]},
-  {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'aceptas pago con tarjeta?', expect: {some: true}}]},
+  {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'si no puedo ir me regresan el anticipo?', expect: {match: /un d[ií]a/i}}]},
+  {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'aceptas pago con tarjeta?', expect: {match: /meses|terminal/i}}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'no me haces un descuentito?', expect: REV}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'cuánto era lo que me dijiste?', expect: {revisar: true, noPrice: true}}]},
   {cat: 'anticipo', turns: [{t: 'quiero un fénix japonés en el omóplato de 20 cm', expect: ASK}, {t: '[mandó una foto]', img: true, expect: QUOTE}, {victor: 'Te queda en $3500'}, {t: 'me late, cómo aparto?', expect: {match: /desde \$300|BBVA/}}]},

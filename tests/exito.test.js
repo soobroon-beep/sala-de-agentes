@@ -200,7 +200,7 @@ test('nunca promete «te paso la cotización» si falta un dato; con foto + zona
 test('si la IA se cae: no contesta con la lista de datos a cualquier pregunta', async () => {
   const W = await load(), run = (t, st = 'nuevo') => { const c = {id: 'o', stage: st, msgs: []}; return W.decideClient(c, W.offlineX(t), {text: t}); };
   assert.equal(run('hola').reply, W.GREETING_LINE);
-  assert.equal(run('¿Haces tradicional japonés?').reply, W.JAPAN_LINE);
+  assert.equal(run('¿Haces tradicional japonés?').reply, W.STYLES_LINE); assert.equal(run('aceptas tarjeta?').reply, W.PAY_LINE);
   assert.equal(run('¿me puedes hacer el diseño?').reply, W.DESIGN_LINE);
   assert.ok(run('¿cómo se agenda?').reply.startsWith(W.AGENDA_LINE));
   let o = run('puedo tomar alcohol un día antes?'); assert.equal(o.reply, ''); assert.ok(o.notify);
@@ -212,4 +212,12 @@ test('descuentos o «cuánto era»: «Déjame revisarlo y te confirmo» y te avi
   const W = await load(), c = {id: 'd', stage: 'cotizado', price: 2500, msgs: []};
   const o = W.decideClient(c, {intencion: 'pregunta', duda_para_victor: 'Pide descuento', respuesta: ''}, {text: 'no me haces un descuentito?'});
   assert.equal(o.reply, W.REVISAR_LINE); assert.ok(o.notify);
+});
+
+test('lo que Víctor ya definió: diseño incluido, pagos, días, cambio de fecha y estilos sin especialidad', async () => {
+  const W = await load();
+  assert.ok(!W.unsafeReply(W.DAYS_LINE)); assert.ok(!W.unsafeReply('Los domingos no trabajo, de lunes a sábado sí, solo con cita.')); assert.ok(W.unsafeReply('Tengo espacio el sábado 12'));
+  assert.ok(!W.unsafeReply(W.PAY_LINE)); assert.ok(!W.unsafeReply(W.DESIGN_LINE));
+  const c = {id: 'w', stage: 'nuevo', msgs: []}; assert.equal(W.decideClient(c, W.offlineX('trabajas en domingo?'), {text: 'trabajas en domingo?'}).reply, W.DAYS_LINE);
+  const sys = W.clientSystem({}); assert.match(sys, /diseño va incluido/); assert.match(sys, /NUNCA digas en qué estilos me especializo/); assert.match(sys, /un día de anticipación/);
 });
