@@ -14,8 +14,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 if (!KEY) { console.error('Falta GROQ_KEY'); process.exit(1); }
 
 const ids = new Set(((await (await fetch('https://api.groq.com/openai/v1/models', {headers: {authorization: 'Bearer ' + KEY}})).json()).data || []).filter(m => m.active !== false).map(m => m.id));
-const avail = PREF.filter(m => ids.has(m));
-const LIVE = avail[0], SIMS = avail.slice(2); // el 1º es el que contesta a tus clientes; el 2º es su respaldo: a esos dos casi no se les toca
+const SKIP = /whisper|guard|tts|orpheus|playai|compound|prompt-guard|distil|embed|safeguard|allam/i;
+const avail = PREF.filter(m => ids.has(m)).concat([...ids].filter(m => !PREF.includes(m) && !SKIP.test(m)));
+console.log('modelos en Groq hoy:', [...ids].join(', '));
+const LIVE = avail[0], SIMS = avail.slice(2).length ? avail.slice(2) : avail.slice(1); // el 1º es el que contesta a tus clientes; el 2º es su respaldo: a esos dos casi no se les toca
 console.log('modelo principal:', LIVE, '· modelos de prueba:', SIMS.join(', '));
 const used = {}, dead = new Set();
 
