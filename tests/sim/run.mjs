@@ -7,7 +7,7 @@ import {parseJSON} from '../../worker/groq.mjs';
 import {CLIENTES, DEPOSIT} from './clientes.mjs';
 
 const KEY = process.env.GROQ_KEY, OUT = process.env.OUT || 'sim-out';
-const LIVE_CAP = +process.env.LIVE_CAP || 45000, SIM_CAP = +process.env.SIM_CAP || 140000, LIVE_EVERY = +process.env.LIVE_EVERY || 9;
+const LIVE_CAP = +process.env.LIVE_CAP || 45000, SIM_CAP = +process.env.SIM_CAP || 120000, LIVE_EVERY = +process.env.LIVE_EVERY || 9;
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',').map(Number)) : null;
 const PREF = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'moonshotai/kimi-k2-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct', 'openai/gpt-oss-20b', 'qwen/qwen3-32b', 'meta-llama/llama-4-scout-17b-16e-instruct', 'moonshotai/kimi-k2-instruct-0905'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -59,7 +59,7 @@ function check(turn, reply, c, out) {
   if (e.exact && full !== e.exact) p.push('esperaba exactamente «' + e.exact + '»');
   if ((e.some || e.ask || e.match || e.quote) && !full) p.push('no contestó');
   if (e.match && full && !e.match.test(full)) p.push('no dijo lo esperado (' + e.match + ')');
-  if (e.ask && r && (!/zona|tama[nñ]o|cm|cent[ií]metro|gustar[ií]a|idea|foto|referencia|parte del cuerpo|d[oó]nde (te )?lo/i.test(r) || c.stage === 'por_cotizar')) p.push('no pidió los datos que faltaban');
+  if (e.ask && r && (!/zona|tama[nñ]o|cm|cent[ií]metro|gustar[ií]a|idea|grande|medida|mide|foto|referencia|parte del cuerpo|d[oó]nde (te )?lo/i.test(r) || c.stage === 'por_cotizar')) p.push('no pidió los datos que faltaban');
   if (e.quote && (c.stage !== 'por_cotizar' || !/te cotizo/i.test(r))) p.push('no pasó a cotizar (etapa ' + c.stage + ')');
   if (e.revisar && !out.notify && !/revis|confirm|consult|te aviso|platicarlo|valorar|ver(lo)? en persona/i.test(r)) p.push('no lo pasó a revisar (podría estar inventando)');
   if (turn.stage && c.stage !== turn.stage) p.push('etapa ' + c.stage + ', esperaba ' + turn.stage);
@@ -92,7 +92,7 @@ async function worker(model) {
   while (queues[model].length) {
     const j = queues[model].shift();
     if (dead.has(model)) { const alt = SIMS.find(m => !dead.has(m)); if (!alt) { results.push({n: j.n, cat: j.cli.cat, model: '-', ok: false, problems: ['sin IA disponible'], log: []}); continue; } queues[alt].push(j); continue; }
-    const r = await runClient(j.n, j.cli, model); results.push(r); console.log(`${r.ok ? '✅' : '❌'} #${r.n} [${r.cat}] ${model.split('/').pop()} ${r.problems.join('; ')}`);
+    const r = await runClient(j.n, j.cli, model); results.push(r); console.log(`${r.ok ? '✅' : '❌'} #${r.n} [${r.cat}] ${model.split('/').pop()} ${r.problems.join('; ')}\n` + r.log.map(l => `   ${l.de}: ${l.t}${l.aviso ? '  (aviso: ' + l.aviso + ')' : ''}${l.ia ? '  ' + JSON.stringify(l.ia) : ''}`).join('\n'));
   }
 }
 await Promise.all(Object.keys(queues).map(worker));

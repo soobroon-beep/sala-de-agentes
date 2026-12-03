@@ -177,7 +177,7 @@ export function decideClient(conv, x, opts = {}) {
   if (x.duda_para_victor && String(x.duda_para_victor).toLowerCase() !== 'null') out.notify = ['❓ Pregunta para ti: ' + (c.user ? '@' + c.user : 'cliente'), clip(x.duda_para_victor, 200)];
   const agenda = (x.pregunta_agendar === true || AGENDA_RX.test(text)) && !x.pide_cuenta && !x.dice_que_deposito;
   if (c.stage === 'nuevo' || c.stage === 'no_cliente') { // «no es cliente» no es para siempre: cada mensaje nuevo se vuelve a revisar
-    if (x.conversacion_nueva === false) { c.stage = 'manual'; return out; }
+    if (x.conversacion_nueva === false && !c.greeted && !(c.msgs || []).some(m => m.f === 'b')) { c.stage = 'manual'; return out; } // si ya le contestó el asistente (el saludo), no es plática tuya
     if (intent === 'saludo') { if (!c.greeted) { c.greeted = true; c.stage = 'nuevo'; out.reply = GREETING_LINE; } return out; }
     c.stage = 'recopilando';
   }

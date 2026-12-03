@@ -178,3 +178,10 @@ test('si preguntan cómo se cotiza o se agenda, manda tu texto fijo del depósit
   c = {id: 'a2', stage: 'cotizado', price: 2000}; o = W.decideClient(c, {}, {text: 'oye cómo le hago para apartar'}); assert.equal(o.reply, W.AGENDA_LINE);
   c = {id: 'a3', stage: 'cotizado', price: 2000}; o = W.decideClient(c, {pide_cuenta: true}, {text: 'pásame tu cuenta para apartar', deposit: 'BBVA 1'}); assert.match(o.reply, /BBVA/);
 });
+
+test('después del «Hola, ¿qué tal?», si dice que quiere cotizar, sí contesta (no se queda callado)', async () => {
+  const W = await load(), c = {id: 's', stage: 'nuevo', msgs: []};
+  W.decideClient(c, {intencion: 'saludo'}, {text: 'hola buenas tardes'}); c.msgs.push({f: 'b', t: W.GREETING_LINE});
+  const o = W.decideClient(c, {intencion: 'tatuaje', conversacion_nueva: false}, {text: 'quisiera cotizar un tatuaje'});
+  assert.equal(o.reply, W.ASK_LINE); assert.equal(c.stage, 'recopilando');
+});
