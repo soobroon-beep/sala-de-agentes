@@ -280,7 +280,7 @@
         <label class="ex-row"><input type="checkbox" data-c="dmOn" ${c.dmOn !== false ? 'checked' : ''}> Que conteste los mensajes de Instagram</label>
         <label class="lbl">Datos para el depósito (los manda SOLO cuando el cliente ya tiene tu cotización y los pide)</label>
         <textarea class="in" rows="4" data-c="deposit" placeholder="Ej.&#10;Banco: …&#10;Titular: …&#10;Número de cuenta o tarjeta: …&#10;Concepto: tu nombre">${esc(c.deposit || '')}</textarea>
-        <label class="lbl">Ejemplos de cómo te gusta que conteste (pega mensajes que te gustaron; Sofi copia ese tono)</label><textarea class="in" rows="4" data-c="ejemplos" placeholder="Ej.&#10;¡Qué onda! Claro que sí, con gusto te tatúo 🔥 ¿Qué idea traes?&#10;Va, mándame fotos de referencia y te cotizo al momento">${esc(c.ejemplos || '')}</textarea>
+        <label class="lbl">Ejemplos de cómo te gusta que conteste (pega mensajes que te gustaron; Sofi copia ese tono)</label><textarea class="in" rows="4" data-c="ejemplos" placeholder="Ej.&#10;Hola, ¿qué tal?&#10;Primero cuéntame qué te gustaría tatuarte, la zona del cuerpo y el tamaño aproximado en centímetros.">${esc(c.ejemplos || '')}</textarea>
         <p class="muted small">Además, Sofi aprende sola de cómo les escribes tú a tus clientes.</p>
         <label class="lbl">Indicaciones extra para Sofi (opcional)</label><textarea class="in" rows="2" data-c="extra" placeholder="Ej. si preguntan por cover-ups, di que sí hago">${esc(c.extra || '')}</textarea></div>
       <div class="ex-card glass"><h3>📅 Calendario «🔥Tatuajes🔥»</h3><p class="muted small">Para guardar las citas solas, comparte ese calendario con el servidor de la Sala (permiso «Hacer cambios en eventos»):</p>

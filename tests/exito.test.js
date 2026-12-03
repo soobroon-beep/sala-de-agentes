@@ -23,7 +23,7 @@ test('nunca manda precios, fechas, horarios ni direcciones', async () => {
 
 test('amigos, spam o pláticas ya empezadas no se contestan', async () => {
   const W = await load();
-  const a = {id: '3', stage: 'nuevo'}; W.decideClient(a, {es_cliente: false, respuesta: 'hola'}, {text: 'qué onda wey'}); assert.equal(a.stage, 'no_cliente');
+  const a = {id: '3', stage: 'nuevo'}; W.decideClient(a, {es_cliente: false, respuesta: 'hola'}, {text: 'vendo seguidores, escríbeme'}); assert.equal(a.stage, 'no_cliente');
   const b = {id: '4', stage: 'nuevo'}; const o = W.decideClient(b, {es_cliente: true, conversacion_nueva: false, respuesta: 'Va'}, {text: 'ok nos vemos el viernes'}); assert.equal(b.stage, 'manual'); assert.equal(o.reply, '');
 });
 
@@ -77,7 +77,7 @@ test('después de cotizar sigue guiando: explica el proceso, no repite precios y
   let o = W.decideClient(c, {responder: true, respuesta: `${W.PROCESS}`}, {text: '¿cómo le hago para apartar?'}); assert.match(o.reply, /anticipo/);
   o = W.decideClient(c, {responder: true, respuesta: 'Son $1500 como te dijo Payi'}, {text: 'cuánto era?'}); assert.equal(o.reply, '');
   o = W.decideClient(c, {responder: false, respuesta: 'x'}, {text: 'sí, en el brazo izquierdo'}); assert.equal(o.reply, '');
-  o = W.decideClient(Object.assign(c, {stage: 'agendado'}), {responder: true, respuesta: 'El diseño lo trabaja Payi un día antes de tu cita 🙌'}, {text: 'cuándo veo el diseño?'}); assert.match(o.reply, /un día antes/);
+  o = W.decideClient(Object.assign(c, {stage: 'agendado'}), {responder: true, respuesta: 'El diseño lo preparo un día antes de tu cita 🙌'}, {text: 'cuándo veo el diseño?'}); assert.match(o.reply, /un día antes/);
 });
 
 test('IA a prueba de fallas: usa los modelos que existen, espera el límite y saca el JSON aunque falle el modo JSON', async () => {
@@ -128,4 +128,45 @@ test('Ciro solo acepta formatos válidos; Stats calcula promedios reales', async
   assert.equal(await crew.ciro(async () => ({formato: 'inventado'}), {item: {files: [], about: ''}, plan: {hook: '', narration: ''}}), null);
   const st = crew.stats({items: {a: {ig: {}, metrics: {views: 100}, plan: {tpl: 'etapas', hook: 'A', hashtags: ['#koi']}}, b: {ig: {}, metrics: {views: 300}, plan: {tpl: 'revelacion', hook: 'B', hashtags: ['#koi']}}}});
   assert.equal(st.avg, 200); assert.equal(st.best[0].gancho, 'B'); assert.equal(st.formats[0].k, 'revelacion'); assert.equal(st.tags[0].k, '#koi');
+});
+
+test('tono serio: un «hola» se contesta solo con «Hola, ¿qué tal?» y una sola vez', async () => {
+  const W = await load();
+  for (const t of ['hola', 'Qué onda', 'buenas tardes!', 'Holaaa 👋']) {
+    const c = {id: 'g', stage: 'nuevo'}; const o = W.decideClient(c, {intencion: 'tatuaje', respuesta: '¡Qué onda! Cuéntame qué te gustaría, la zona y el tamaño 🔥'}, {text: t});
+    assert.equal(o.reply, W.GREETING_LINE, t); assert.equal(c.stage, 'nuevo');
+    assert.equal(W.decideClient(c, {intencion: 'saludo'}, {text: 'hola'}).reply, '');
+  }
+});
+
+test('si quiere cotizar: «Primero cuéntame qué te gustaría tatuarte…», sin «qué onda»', async () => {
+  const W = await load(), c = {id: 'q', stage: 'nuevo', greeted: true};
+  const o = W.decideClient(c, {intencion: 'tatuaje', respuesta: ''}, {text: 'quiero cotizar un tatuaje'});
+  assert.equal(o.reply, W.ASK_LINE); assert.ok(!/qu[eé] onda/i.test(o.reply)); assert.equal(c.stage, 'recopilando');
+});
+
+test('contesta lo que preguntan: el diseño (aunque la IA falle)', async () => {
+  const W = await load();
+  let c = {id: 'd1', stage: 'nuevo'}; let o = W.decideClient(c, {}, {text: '¿tú me puedes hacer el diseño?'}); assert.equal(o.reply, W.DESIGN_LINE);
+  c = {id: 'd2', stage: 'nuevo'}; o = W.decideClient(c, {intencion: 'pregunta', respuesta: '¡Claro que sí! El diseño lo hago yo, lo preparo un día antes de tu cita y te lo mando en la noche 🔥'}, {text: 'me haces el diseño?'});
+  assert.match(o.reply, /^El diseño lo hago yo/); assert.ok(!/[!¡🔥]/u.test(o.reply));
+});
+
+test('quita el entusiasmo de más: nada de «qué bien la foto» ni «está muy padre tu idea»', async () => {
+  const W = await load();
+  assert.equal(W.tone('¡Qué bien la foto! ¿De qué tamaño lo quieres?'), '¿De qué tamaño lo quieres?');
+  assert.equal(W.tone('¡Está muy padre tu idea! ¿En qué zona del cuerpo?'), '¿En qué zona del cuerpo?');
+  assert.equal(W.tone('Va, ¿de qué tamaño?'), 'Va, ¿de qué tamaño?');
+});
+
+test('temas ajenos al tatuaje: no contesta; cuando vuelve al tatuaje, contesta otra vez', async () => {
+  const W = await load(), c = {id: 'p', stage: 'cotizado', price: 1500};
+  let o = W.decideClient(c, {intencion: 'otro', responder: false, respuesta: 'jaja sí'}, {text: 'oye y cómo sigue tu mamá?'}); assert.equal(o.reply, ''); assert.equal(c.stage, 'cotizado');
+  o = W.decideClient(c, {intencion: 'pregunta', responder: true, respuesta: 'Se aparta con un anticipo; si quieres te paso los datos.'}, {text: '¿cómo aparto?'}); assert.match(o.reply, /anticipo/);
+});
+
+test('lo que no sabe con seguridad te lo pasa a ti', async () => {
+  const W = await load(), c = {id: 'v', stage: 'nuevo'};
+  const o = W.decideClient(c, {intencion: 'pregunta', duda_para_victor: '¿Haces cover-up de un tribal?', respuesta: 'Déjame revisarlo y te confirmo.'}, {text: '¿haces cover up de un tribal?'});
+  assert.equal(o.reply, 'Déjame revisarlo y te confirmo.'); assert.ok(o.notify);
 });
