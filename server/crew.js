@@ -17,6 +17,8 @@ const FORMATS = {
   revelacion: 'Revelación al beat: proceso rápido y explota con el resultado (el más viral para resultados llamativos)',
   antesdespues: 'Antes y después: piel limpia/diseño → tatuaje terminado',
   etapas: 'Etapas del proceso: stencil → trazo → sombra → resultado, con etiquetas',
+  dia: 'Un día en mi vida: cada clip con su hora y lo que hace el tatuador (cuando el material es de varias partes del día)',
+  serie: 'Serie por partes: Parte 1, 2, 3… del mismo tatuaje para que lo sigan (cuando el tatuaje es de varias sesiones)',
   timelapse: 'Timelapse acelerado de la sesión completa',
   narrado: 'Proceso narrado, más calmado y de historia (para piezas con significado)',
   significado: 'El significado del tatuaje (ideal japonés: koi, hannya, dragón…)',
