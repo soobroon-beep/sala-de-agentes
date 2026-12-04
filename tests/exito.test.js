@@ -171,10 +171,15 @@ test('lo que no sabe con seguridad te lo pasa a ti', async () => {
   assert.equal(o.reply, 'Déjame revisarlo y te confirmo.'); assert.ok(o.notify);
 });
 
-test('si preguntan cómo se cotiza o se agenda, manda tu texto fijo del depósito desde $300', async () => {
+test('el texto del depósito desde $300 SOLO sale después de cotizar, cuando quiere agendar', async () => {
   const W = await load();
   let c = {id: 'a1', stage: 'nuevo'}; let o = W.decideClient(c, {intencion: 'pregunta', pregunta_agendar: true}, {text: '¿cómo se agenda?'});
-  assert.ok(o.reply.startsWith(W.AGENDA_LINE)); assert.match(o.reply, /Primero cuéntame/);
+  assert.equal(o.reply, W.AGENDA_LINE + '\n\n' + W.ASK_AFTER_AGENDA);
+  c = {id: 'a6', stage: 'nuevo'}; o = W.decideClient(c, {intencion: 'tatuaje', pregunta_agendar: true}, {text: '¿cómo se cotiza?'}); assert.equal(o.reply, W.ASK_LINE);
+  c = {id: 'a0', stage: 'nuevo'}; o = W.decideClient(c, {intencion: 'tatuaje', pregunta_agendar: true, respuesta: W.AGENDA_LINE}, {text: 'quiero checar una cotización para un tatuaje'});
+  assert.equal(o.reply, W.ASK_LINE);
+  c = {id: 'a4', stage: 'por_cotizar'}; o = W.decideClient(c, {intencion: 'pregunta', pregunta_agendar: true}, {text: 'y cómo funciona para agendar?'}); assert.equal(o.reply, W.QUOTE_FIRST_LINE);
+  c = {id: 'a5', stage: 'cotizado', price: 2000}; o = W.decideClient(c, {intencion: 'pregunta', quiere_agendar: true}, {text: 'va, me late, quiero agendar'}); assert.equal(o.reply, W.AGENDA_LINE);
   c = {id: 'a2', stage: 'cotizado', price: 2000}; o = W.decideClient(c, {}, {text: 'oye cómo le hago para apartar'}); assert.equal(o.reply, W.AGENDA_LINE);
   c = {id: 'a3', stage: 'cotizado', price: 2000}; o = W.decideClient(c, {pide_cuenta: true}, {text: 'pásame tu cuenta para apartar', deposit: 'BBVA 1'}); assert.match(o.reply, /BBVA/);
 });
@@ -202,7 +207,7 @@ test('si la IA se cae: no contesta con la lista de datos a cualquier pregunta', 
   assert.equal(run('hola').reply, W.GREETING_LINE);
   assert.equal(run('¿Haces tradicional japonés?').reply, W.STYLES_LINE); assert.equal(run('aceptas tarjeta?').reply, W.PAY_LINE);
   assert.equal(run('¿me puedes hacer el diseño?').reply, W.DESIGN_LINE);
-  assert.ok(run('¿cómo se agenda?').reply.startsWith(W.AGENDA_LINE));
+  assert.equal(run('¿cómo se agenda?').reply, W.AGENDA_LINE + '\n\n' + W.ASK_AFTER_AGENDA); assert.equal(run('quiero cotizar').reply, W.ASK_LINE); assert.equal(run('¿cómo se agenda?', 'cotizado').reply, W.AGENDA_LINE);
   let o = run('puedo tomar alcohol un día antes?'); assert.equal(o.reply, ''); assert.ok(o.notify);
   assert.equal(run('quiero cotizar un tatuaje').reply, W.ASK_LINE);
   o = run('no me haces un descuentito?', 'cotizado'); assert.equal(o.reply, ''); assert.ok(o.notify);
@@ -229,4 +234,21 @@ test('sesiones, cover-ups, retoques de otros y láser', async () => {
   assert.equal(run('me retocas un tatuaje que me hizo otro tatuador?'), W.NO_RETOUCH_LINE);
   assert.equal(run('Haces eliminación con láser?'), W.NO_LASER_LINE);
   for (const l of [W.COVER_LINE, W.SESSIONS_LINE, W.NO_RETOUCH_LINE, W.NO_LASER_LINE]) assert.ok(!W.unsafeReply(l) && W.tone(l) === l, l);
+});
+
+test('flujo completo: hola → datos → cotizas → quiere agendar → texto $300 → cuenta → comprobante → confirmas → elige día → calendario', async () => {
+  const W = await load(), c = {id: 'flow', stage: 'nuevo', msgs: [], user: 'cliente1'}, say = (x, t, o = {}) => { const r = W.decideClient(c, x, Object.assign({text: t, deposit: 'BBVA 0123'}, o)); if (r.reply) c.msgs.push({f: 'b', t: r.reply}); return r; };
+  assert.equal(say({intencion: 'saludo'}, 'hola').reply, W.GREETING_LINE);
+  assert.equal(say({intencion: 'tatuaje'}, 'quiero hacerme un tatuaje').reply, W.ASK_LINE);
+  let o = say({intencion: 'tatuaje', idea: 'koi', zona: 'antebrazo', tamano: '15 cm'}, 'un koi en el antebrazo de 15 cm', {image: true});
+  assert.equal(o.reply, W.QUOTE_LINE); assert.equal(c.stage, 'por_cotizar');
+  W.applyEcho(c, {precio: 2500}); assert.equal(c.stage, 'cotizado');
+  assert.equal(say({intencion: 'pregunta', lo_pensara: true}, 'va, lo voy a pensar').reply, W.THINK_LINE);
+  assert.equal(say({intencion: 'tatuaje', quiere_agendar: true}, 'ok sí quiero, qué día puedo agendar?').reply, W.AGENDA_LINE);
+  o = say({intencion: 'tatuaje', quiere_agendar: true}, 'sí, claro quiero agendar'); assert.match(o.reply, /BBVA/); assert.equal(c.stage, 'espera_deposito');
+  o = say({intencion: 'tatuaje'}, '[mandó una foto]', {image: true}); assert.equal(o.reply, W.DEPOSIT_DONE_LINE); assert.equal(c.stage, 'por_confirmar'); assert.ok(o.notify);
+  W.applyEcho(c, {confirma_deposito: true, anticipo: 300, fechas: ['2026-12-10', '2026-12-12']}); assert.equal(c.stage, 'agendando');
+  o = say({intencion: 'tatuaje', fecha_elegida: '2026-12-12', hora_elegida: '12:00'}, 'el sábado a las 12 me queda');
+  assert.ok(o.calendar); assert.equal(o.reply, W.BOOKED_LINE); assert.equal(c.date.date, '2026-12-12');
+  const ev = W.eventBody(c); assert.match(ev.description, /@cliente1/); assert.match(ev.description, /Depositó: \$300/); assert.match(ev.description, /Resta: \$2200/);
 });
