@@ -252,3 +252,9 @@ test('flujo completo: hola → datos → cotizas → quiere agendar → texto $3
   assert.ok(o.calendar); assert.equal(o.reply, W.BOOKED_LINE); assert.equal(c.date.date, '2026-12-12');
   const ev = W.eventBody(c); assert.match(ev.description, /@cliente1/); assert.match(ev.description, /Depositó: \$300/); assert.match(ev.description, /Resta: \$2200/);
 });
+
+test('pregunta que le toca a Víctor al inicio: «Déjame revisarlo», no la lista de datos', async () => {
+  const W = await load(), c = {id: 'r', stage: 'nuevo', msgs: []};
+  const o = W.decideClient(c, {intencion: 'pregunta', responder: false, duda_para_victor: 'Retoque de un tatuaje que le hice', respuesta: ''}, {text: 'el tatuaje que me hiciste ya se ve deslavado, lo retocas?'});
+  assert.equal(o.reply, W.REVISAR_LINE); assert.ok(o.notify);
+});

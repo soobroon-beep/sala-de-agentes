@@ -250,6 +250,7 @@ export function decideClient(conv, x, opts = {}) {
     let r = answer || safe(x.respuesta);
     if (/cotiz|precio|ya tengo (todo|lo b[aá]sico)/i.test(r) && !/\?/.test(r)) r = ''; // nunca prometer la cotización si aún falta algo
     if (!r && x.sinIA && x.duda_para_victor) return out; // sin IA y no se entendió: te avisa y no contesta
+    if (!r && out.notify && intent === 'pregunta') { if (!x.sinIA) out.reply = REVISAR_LINE; return out; } // pregunta que te toca a ti: no le mandes la lista de datos
     out.reply = r || fallbackAsk(d); return out;
   }
   const talk = () => { if (x.responder !== false && intent !== 'saludo') out.reply = answer || safe(x.respuesta) || (out.notify ? REVISAR_LINE : ''); return out; };
