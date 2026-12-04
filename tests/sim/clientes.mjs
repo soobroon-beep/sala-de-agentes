@@ -108,7 +108,7 @@ export const CLIENTES = [
   {cat: 'anticipo', start: {stage: 'espera_deposito', price: 2500}, turns: [{t: 'ya deposité', img: true, expect: {exact: 'Gracias. En cuanto confirme tu depósito te escribo para agendar la fecha.'}, stage: 'por_confirmar'}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'va, lo voy a pensar y te aviso', expect: {some: true}}]},
   {cat: 'agendar', turns: [{t: '¿cómo se cotiza y cómo se agenda?', expect: {exact: 'Primero cuéntame qué te gustaría tatuarte, la zona del cuerpo y el tamaño aproximado en centímetros. Si tienes fotos de referencia, también me ayudan.'}}]},
-  {cat: 'agendar', turns: [{t: 'qué necesito para apartar una cita?', expect: {notMatch: /\$300|dep[oó]sit/i}}]},
+  {cat: 'agendar', turns: [{t: 'qué necesito para apartar una cita?', expect: {match: /cuéntame/i}}]},
   {cat: 'agendar', start: {stage: 'por_cotizar'}, turns: [{t: 'y ya cotizando cómo funciona para agendar?', expect: {notMatch: /\$300|dep[oó]sit/i}}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'el anticipo se descuenta del total?', expect: {match: /s[ií]|descuenta/i}}]},
   {cat: 'anticipo', start: {stage: 'cotizado', price: 2500}, turns: [{t: 'si no puedo ir me regresan el anticipo?', expect: {match: /un d[ií]a/i}}]},

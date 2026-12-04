@@ -74,6 +74,7 @@ export const COVER_LINE = 'Sí, hago cover-ups. Mándame una foto del tatuaje qu
 export const SESSIONS_LINE = 'Varía, depende del diseño y del tamaño.';
 export const NO_RETOUCH_LINE = 'No, no hago retoques de trabajos de otros tatuadores.';
 export const NO_LASER_LINE = 'No, no hago eliminación con láser.';
+export const BOT_LINE = 'Te contesta un asistente automático, pero yo reviso todos los mensajes personalmente.';
 export const STYLES_LINE = 'Sí, trabajo todos los estilos.';
 export const GREETING_LINE = 'Hola, ¿qué tal?';
 export const ASK_LINE = 'Primero cuéntame qué te gustaría tatuarte, la zona del cuerpo y el tamaño aproximado en centímetros. Si tienes fotos de referencia, también me ayudan.';
@@ -109,9 +110,11 @@ const DESIGN_RX = /dise[nñ]/i;
 export const AGENDA_RX = /c[oó]mo\s+(se\s+|le\s+hago\s+para\s+|hago\s+para\s+|puedo\s+|le\s+hacemos\s+para\s+|es\s+(el\s+proceso\s+)?para\s+)?(cotiza|agend|apart|reserv)|c[oó]mo\s+(aparto|agendo|cotizo|reservo|me\s+agendo|separo)|proceso\s+para\s+(agendar|apartar|cotizar)|qu[eé]\s+(necesito|tengo\s+que\s+hacer)\s+para\s+(agendar|apartar)|c[oó]mo\s+funciona/i;
 
 /* Si la IA no responde: entender lo básico sin IA y, si no se entiende, no contestar y avisarte */
+export const BOT_RX = /eres (un )?(bot|robot|ia|inteligencia artificial|m[aá]quina|asistente)|(es|eres) (una )?persona real|me contesta (un )?(bot|robot)|hablo con (un )?(bot|robot|humano|persona)/i;
 export function offlineX(text, image) {
   text = String(text || '');
   if (isGreeting(text) && !image) return {intencion: 'saludo'};
+  if (BOT_RX.test(text)) return {intencion: 'pregunta', respuesta: BOT_LINE};
   if (/(lo )?(voy a|vo'?y a|déjame|dejame) (pensar|checar|ver)|lo pienso|luego te (aviso|digo|escribo)/i.test(text)) return {intencion: 'pregunta', lo_pensara: true};
   if (WANT_SCHED_RX.test(text)) return {intencion: 'tatuaje', quiere_agendar: true};
   if (AGENDA_RX.test(text)) return {intencion: 'pregunta', pregunta_agendar: true};
@@ -194,7 +197,7 @@ Según la ETAPA de la plática:
 Si el cliente le está contestando algo que yo (Víctor) le pregunté, o yo ya contesté eso en los últimos mensajes, NO te metas: "responder": false.
 TEMAS AJENOS: si el mensaje no tiene nada que ver con tatuajes (plática personal, familia, amigos, otros negocios, spam, publicidad, cadenas), "intencion": "otro" y "responder": false. No contestes nada; yo contesto. En cuanto vuelva a hablar de tatuajes, vuelves a contestar.
 PROHIBIDO SIEMPRE: dar o repetir precios o rangos de precio, fechas, días, horarios, disponibilidad, dirección exacta, duración de sesiones, descuentos, o prometer algo que solo yo decido. Nunca uses el apodo «Payi».
-No digas que eres un bot o una IA salvo que te lo pregunten directamente; si te lo preguntan, di con naturalidad que es un asistente que contesta los mensajes y que yo reviso todo personalmente.
+No digas que eres un bot o una IA salvo que te lo pregunten directamente; si te lo preguntan, contesta "${BOT_LINE}".
 ${cfg && cfg.extra ? 'Indicaciones extra de Víctor: ' + clip(cfg.extra, 600) : ''}
 ${cfg && cfg.ejemplos ? 'Ejemplos de cómo le gusta a Víctor que se conteste (copia ese tono, esas palabras y esa naturalidad; no copies datos):\n' + clip(cfg.ejemplos, 1500) : ''}
 ${style && style.length ? 'Así escribe Víctor a sus clientes (aprende su tono, sus palabras y su forma natural de hablar; NO copies precios, fechas ni datos):\n' + style.slice(-12).map(t => '- ' + clip(t, 200)).join('\n') : ''}
@@ -203,7 +206,7 @@ Responde SOLO un objeto JSON con estas llaves:
  "es_cliente": true/false (false solo si es "otro"),
  "conversacion_nueva": true/false (false SOLO si el mensaje claramente continúa un trato ya hecho conmigo, p. ej. "ok nos vemos el viernes", "ya llegué", "te mando el depósito que quedamos"; un saludo o una pregunta nueva es true),
  "idea": "texto o null", "zona": "texto o null", "tamano": "texto o null", "sin_referencias": true/false (dijo que no tiene fotos),
- "pide_cuenta": true/false (pide número de cuenta / datos para depositar / cómo apartar), "dice_que_deposito": true/false,
+ "pide_cuenta": true/false (pide EXPLÍCITAMENTE el número de cuenta o los datos para depositar; "cómo aparto" NO es pide_cuenta), "dice_que_deposito": true/false,
  "acepta_fecha": true/false (acepta la fecha u hora que le propuse), "monto_deposito": número o null,
  "pregunta_agendar": true/false (pregunta cómo se cotiza / cómo se agenda / cómo se aparta / cómo es el proceso),
  "quiere_agendar": true/false (dice que quiere agendar/apartar una cita, acepta el precio que le di o pregunta qué día puede; false si solo quiere cotizar o saber precio),
@@ -221,15 +224,20 @@ export function decideClient(conv, x, opts = {}) {
   for (const k of ['idea', 'zona', 'tamano']) if (x[k] && String(x[k]).trim() && String(x[k]).toLowerCase() !== 'null') d[k] = clip(x[k], 160);
   if (opts.image) d.refs = true; if (x.sin_referencias) d.sinRefs = true;
   if (c.bot === false || c.stage === 'manual') return out;
+  if (opts.audio) { out.notify = ['🎤 Te mandó un audio: ' + (c.user ? '@' + c.user : 'cliente'), 'Escúchalo y contéstale tú.']; return out; } // no puede escuchar audios
   const text = String(opts.text || '');
   let intent = ['saludo', 'tatuaje', 'pregunta', 'otro'].includes(x.intencion) ? x.intencion : (x.es_cliente === false ? 'otro' : '');
   if (isGreeting(text) && !opts.image) intent = 'saludo'; // un «hola» solo es saludo, diga lo que diga la IA
   else if (intent === 'saludo' && (opts.image || TATTOO_RX.test(text))) intent = 'tatuaje';
   if (intent === 'otro') { if (c.stage === 'nuevo') c.stage = 'no_cliente'; return out; } // tema ajeno: no contesta, contestas tú
   const safe = t => { t = tone(String(t || '').replace(/\bpayi\b/gi, '')); return unsafeReply(t) || (PRE_QUOTE.includes(c.stage) && MONEY_RX.test(t)) ? '' : clip(t, 500); }; // antes de cotizar, nada de depósito
+  if (BOT_RX.test(text)) { out.reply = BOT_LINE; if (c.stage === 'nuevo') c.stage = 'recopilando'; return out; }
   const answer = intent === 'pregunta' || DESIGN_RX.test(text) ? (safe(x.respuesta) || (DESIGN_RX.test(text) ? DESIGN_LINE : '')) : '';
   if (x.duda_para_victor && String(x.duda_para_victor).toLowerCase() !== 'null') out.notify = ['❓ Pregunta para ti: ' + (c.user ? '@' + c.user : 'cliente'), clip(x.duda_para_victor, 200)];
-  const wants = (x.quiere_agendar === true || WANT_SCHED_RX.test(text)) && !x.pide_cuenta && !x.dice_que_deposito; // quiere agendar
+  const ACCOUNT_RX = /cuenta|clabe|datos (para|de)|n[uú]mero de tarjeta|a d[oó]nde (te )?(deposito|transfiero)|p[aá]same (los )?datos/i;
+  if (x.pide_cuenta && !ACCOUNT_RX.test(text) && (AGENDA_RX.test(text) || WANT_SCHED_RX.test(text)) && !c.agendaSent) x.pide_cuenta = false; // «¿cómo aparto?» primero lleva tu texto, no la cuenta
+  const asksQ = /cotiz/i.test(text); // «¿cómo se cotiza (y se agenda)?» antes de cotizar: solo los datos
+  const wants = (x.quiere_agendar === true || WANT_SCHED_RX.test(text)) && !x.pide_cuenta && !x.dice_que_deposito && !(PRE_QUOTE.includes(c.stage) && asksQ); // quiere agendar (antes de cotizar, una PREGUNTA de cómo se agenda no cuenta)
   const asks = (x.pregunta_agendar === true || AGENDA_RX.test(text)) && !x.pide_cuenta && !x.dice_que_deposito; // pregunta cómo funciona / cómo se cotiza
   if (c.stage === 'nuevo' || c.stage === 'no_cliente') { // «no es cliente» no es para siempre: cada mensaje nuevo se vuelve a revisar
     if (x.conversacion_nueva === false && !c.greeted && !(c.msgs || []).some(m => m.f === 'b')) { c.stage = 'manual'; return out; } // si ya le contestó el asistente (el saludo), no es plática tuya
@@ -344,8 +352,8 @@ export function transcript(c) { return (c.msgs || []).slice(-14).map(m => (m.f =
 
 async function onClient(env, sa, cfg, ev) {
   const uid = cfg.uid, from = ev.sender.id, m = ev.message || {}, at = ev.timestamp || Date.now();
-  const image = (m.attachments || []).some(a => a && (a.type === 'image' || a.type === 'share'));
-  const text = clip(m.text || (image ? '[mandó una foto]' : (m.attachments || []).length ? '[mandó un archivo]' : ''), 1000); if (!text) return;
+  const image = (m.attachments || []).some(a => a && (a.type === 'image' || a.type === 'share')), audio = (m.attachments || []).some(a => a && a.type === 'audio');
+  const text = clip(m.text || (image ? '[mandó una foto]' : audio ? '[mandó un audio]' : (m.attachments || []).length ? '[mandó un archivo]' : ''), 1000); if (!text) return;
   let c = await getConv(sa, uid, from) || {id: from, stage: 'nuevo', msgs: [], createdAt: Date.now(), bot: true};
   if (c.stage !== 'nuevo' && Date.now() - (c.updatedAt || 0) > 45 * 864e5 && ['no_cliente', 'manual', 'agendado'].includes(c.stage)) { c = {id: from, stage: 'nuevo', msgs: c.msgs, createdAt: Date.now(), bot: true, user: c.user, name: c.name}; } // volvió después de mes y medio: plática nueva
   if (!c.user) { const p = await igProfile(cfg, from); c.user = p.username || ''; c.name = p.name || ''; }
@@ -357,7 +365,7 @@ async function onClient(env, sa, cfg, ev) {
   let x = {};
   try { x = await aiJSON(env, clientSystem(app, cfg.style), clientUser(c)); }
   catch (e) { console.warn('IA', e.message); x = offlineX(text, image); }
-  const out = decideClient(c, x, {image, text, askedLocation: LOC_RX.test(text), deposit: clip(app.deposit || '', 700)});
+  const out = decideClient(c, x, {image, audio, text, askedLocation: LOC_RX.test(text), deposit: clip(app.deposit || '', 700)});
   if (out.reply) { try { const mid = await igSend(cfg, from, out.reply); c.msgs.push({f: 'b', t: out.reply, at: Date.now(), mid}); (c.botMids = c.botMids || []).push(mid); c.botMids = c.botMids.slice(-20); } catch (e) { c.err = clip(e.message, 200); } }
   if (out.calendar) await bookIt(env, sa, uid, Object.assign({calendarId: cfg.calendarId}, app), c);
   await putConv(sa, uid, c);

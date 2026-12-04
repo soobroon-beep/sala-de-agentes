@@ -258,3 +258,13 @@ test('pregunta que le toca a Víctor al inicio: «Déjame revisarlo», no la lis
   const o = W.decideClient(c, {intencion: 'pregunta', responder: false, duda_para_victor: 'Retoque de un tatuaje que le hice', respuesta: ''}, {text: 'el tatuaje que me hiciste ya se ve deslavado, lo retocas?'});
   assert.equal(o.reply, W.REVISAR_LINE); assert.ok(o.notify);
 });
+
+test('ronda 4: «cómo aparto» tras cotizar → tu texto (no la cuenta); preguntas de cómo agendar antes de cotizar → solo datos; bot; audios', async () => {
+  const W = await load();
+  let c = {id: 'p1', stage: 'cotizado', price: 2500, msgs: []};
+  let o = W.decideClient(c, {intencion: 'pregunta', pide_cuenta: true}, {text: '¿cómo le hago para apartar?', deposit: 'BBVA 1'}); assert.equal(o.reply, W.AGENDA_LINE);
+  o = W.decideClient(c, {intencion: 'tatuaje', pide_cuenta: true}, {text: 'pásame los datos de la cuenta', deposit: 'BBVA 1'}); assert.match(o.reply, /BBVA/);
+  c = {id: 'p2', stage: 'nuevo', msgs: []}; o = W.decideClient(c, {intencion: 'pregunta', quiere_agendar: true, pregunta_agendar: true}, {text: '¿cómo se cotiza y cómo se agenda?'}); assert.equal(o.reply, W.ASK_LINE);
+  c = {id: 'p3', stage: 'nuevo', msgs: []}; o = W.decideClient(c, {intencion: 'pregunta', respuesta: 'Soy un asistente, Víctor revisa todo'}, {text: '¿eres un bot?'}); assert.equal(o.reply, W.BOT_LINE);
+  c = {id: 'p4', stage: 'nuevo', msgs: []}; o = W.decideClient(c, {intencion: 'tatuaje'}, {text: '[mandó un audio]', audio: true}); assert.equal(o.reply, ''); assert.ok(o.notify);
+});
