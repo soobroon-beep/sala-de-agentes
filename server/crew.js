@@ -240,7 +240,46 @@ function remi(dur, edl) {
 }
 /* ── Beto · Música: elige el estilo del beat INKBOT (todos libres de derechos) según el ánimo y lo que mejor te ha rendido ── */
 const BEAT_STYLES = {taiko: 'Taiko japonés', phonk: 'Phonk', trap: 'Trap japonés', lofi: 'Lo-fi', drill: 'Drill oscuro'};
-function beto(srv, tpl) {
+/* ── Dara · Directora de arte: elige el «look» de la edición (motor de Reels de INKBOT) ── */
+const LOOKS = {viral: {name: 'Viral dinámico', music: ['phonk', 'trap']}, cine: {name: 'Cinematográfico', music: ['lofi', 'taiko']}, japones: {name: 'Japonés tradicional', music: ['taiko']},
+  oscuro: {name: 'Oscuro / Phonk', music: ['phonk', 'drill']}, minimal: {name: 'Minimal elegante', music: ['lofi']}, neon: {name: 'Neón urbano', music: ['trap', 'phonk']}};
+// lo que pides en la caja de cambios → cambios de look que entiende InkBot
+function lookAsk(text) {
+  const t = ' ' + String(text || '').toLowerCase() + ' ', o = {patch: {}};
+  if (/otro estilo|otro look|cambia el (estilo|look)/.test(t)) o.style = 'otro';
+  else if (/cinematogr|de cine\b|pel[ií]cula/.test(t)) o.style = 'cine';
+  else if (/japon[eé]s|tinta|sumi|oriental|irezumi/.test(t)) o.style = 'japones';
+  else if (/oscuro|phonk|dark|siniestr/.test(t)) o.style = 'oscuro';
+  else if (/minimal|elegante|sobrio|sencillo/.test(t) && !/subt[ií]tulo/.test(t)) o.style = 'minimal';
+  else if (/ne[oó]n/.test(t) && !/subt[ií]tulo/.test(t)) o.style = 'neon';
+  else if (/estilo viral|m[aá]s viral|m[aá]s llamativo/.test(t)) o.style = 'viral';
+  if (/subt[ií]tulos? (m[aá]s )?grandes?|palabra por palabra/.test(t)) Object.assign(o.patch, {subs: 'word', subsLock: true});
+  else if (/subt[ií]tulos? (con|en) (caja|fondo)|caja blanca/.test(t)) Object.assign(o.patch, {subs: 'box', subsLock: true});
+  else if (/subt[ií]tulos? (m[aá]s )?(peque|discret|limpio)/.test(t)) Object.assign(o.patch, {subs: 'clean', subsLock: true});
+  if (/m[aá]s efectos|m[aá]s intenso/.test(t)) Object.assign(o.patch, {fx: 'intenso', fxLock: true}); else if (/menos efectos|m[aá]s sutil|sin efectos/.test(t)) Object.assign(o.patch, {fx: 'suave', fxLock: true});
+  if (/blanco y negro|sin color/.test(t)) Object.assign(o.patch, {grade: 'mono', gradeLock: true}); else if (/m[aá]s color|colores vivos/.test(t)) Object.assign(o.patch, {grade: 'punch', gradeLock: true});
+  if (/sin barras/.test(t)) Object.assign(o.patch, {bars: false, barsLock: true}); else if (/barras de cine/.test(t)) Object.assign(o.patch, {bars: true, barsLock: true});
+  if (/otra letra|otra fuente|otro tipo de letra/.test(t)) o.patch.restyleText = true;
+  return o;
+}
+function dara(srv, {tpl, item, prev}) {
+  const ask = lookAsk(item && item.redo), keys = Object.keys(LOOKS), patch = Object.keys(ask.patch).length ? ask.patch : null;
+  const recent = Object.values(srv.items || {}).filter(s => s.plan && s.plan.estilo).sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).slice(0, 2).map(s => s.plan.estilo);
+  if (ask.style && ask.style !== 'otro') return {style: ask.style, patch, why: `${LOOKS[ask.style].name}: lo pediste en tus cambios`};
+  if (ask.style === 'otro' || (prev && prev.estilo && !patch && item && item.redo)) { const o = keys.filter(k => k !== (prev && prev.estilo)); const k = o[Math.floor(Math.random() * o.length)]; return {style: k, patch, why: `${LOOKS[k].name}: otro look distinto al anterior`}; }
+  if (prev && prev.estilo && patch) return {style: prev.estilo, patch, why: `${LOOKS[prev.estilo].name} con los ajustes que pediste`};
+  const pub = Object.values(srv.items || {}).filter(s => s.ig && s.metrics && s.plan && s.plan.estilo), by = {};
+  pub.forEach(s => { const v = +(s.metrics.views || s.metrics.reach || 0); by[s.plan.estilo] = by[s.plan.estilo] || {n: 0, v: 0}; by[s.plan.estilo].n++; by[s.plan.estilo].v += v; });
+  const best = Object.entries(by).filter(([, o]) => o.n >= 2).sort((a, b) => b[1].v / b[1].n - a[1].v / a[1].n)[0];
+  if (best && !recent.includes(best[0]) && Math.random() < .5) return {style: best[0], patch, why: `${LOOKS[best[0]].name}: es el look que mejor te ha rendido (${Math.round(best[1].v / best[1].n)} reproducciones promedio)`};
+  const calm = ['narrado', 'significado', 'asmr', 'marca', 'cuidados', 'cliente', 'local'].includes(tpl), txt = String((item && item.about) || '');
+  const jp = /jap|koi|carpa|hannya|drag[oó]n|oni|samur|geisha|tigre|kitsune|f[eé]nix|peon[ií]a|sakura|cerezo|irezumi/i.test(txt);
+  const w = keys.map(k => { let x = 1; if (recent.includes(k)) x *= .3; if (calm && ['cine', 'minimal', 'japones'].includes(k)) x += .6; if (!calm && ['viral', 'oscuro', 'neon'].includes(k)) x += .5; if (jp && k === 'japones') x += .9; return x; });
+  let r = Math.random() * w.reduce((a, b) => a + b, 0), k = keys[0]; for (let i = 0; i < keys.length; i++) { r -= w[i]; if (r <= 0) { k = keys[i]; break; } }
+  return {style: k, patch, why: `${LOOKS[k].name}${jp && k === 'japones' ? ' (le queda al diseño japonés)' : calm ? ' (video calmado)' : ' (video con energía)'}, distinto a los últimos`};
+}
+function beto(srv, tpl, look) {
+  if (look && LOOKS[look] && Math.random() < .75) { const m = LOOKS[look].music, s = m[Math.floor(Math.random() * m.length)]; return {style: s, why: `${BEAT_STYLES[s]}: va con el look ${LOOKS[look].name}`}; }
   const pub = Object.values(srv.items || {}).filter(s => s.ig && s.metrics && s.beatStyle), by = {};
   pub.forEach(s => { const v = +(s.metrics.views || s.metrics.reach || 0); by[s.beatStyle] = by[s.beatStyle] || {n: 0, v: 0}; by[s.beatStyle].n++; by[s.beatStyle].v += v; });
   const calm = ['narrado', 'significado', 'asmr'].includes(tpl), pool = calm ? ['lofi', 'taiko', 'lofi'] : ['phonk', 'trap', 'taiko', 'drill', 'phonk'];
@@ -250,4 +289,4 @@ function beto(srv, tpl) {
   const fresh = pool.filter(x => !recent.includes(x)), pick = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
   return {style: pick, why: `${BEAT_STYLES[pick]}${calm ? ' (video calmado)' : ' (video con energía)'}, distinto a los últimos`};
 }
-module.exports = {dani, olmo, bestFrame, frameScore, BASE_HOURS, beto, BEAT_STYLES, nico, remi, HOOK_TYPES, ciro, vira, hardChecks, tago, melo, pia, stats, statsText, FORMATS, BANNED_HOOKS, LOCAL};
+module.exports = {dani, olmo, bestFrame, frameScore, BASE_HOURS, beto, dara, lookAsk, LOOKS, BEAT_STYLES, nico, remi, HOOK_TYPES, ciro, vira, hardChecks, tago, melo, pia, stats, statsText, FORMATS, BANNED_HOOKS, LOCAL};
