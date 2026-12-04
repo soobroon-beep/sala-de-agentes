@@ -78,6 +78,10 @@ export const STYLES_LINE = 'Sí, trabajo todos los estilos.';
 export const GREETING_LINE = 'Hola, ¿qué tal?';
 export const ASK_LINE = 'Primero cuéntame qué te gustaría tatuarte, la zona del cuerpo y el tamaño aproximado en centímetros. Si tienes fotos de referencia, también me ayudan.';
 export const DESIGN_LINE = 'Sí, el diseño va incluido. Me gusta hacer diseños originales para que cada persona tenga el suyo, así que yo te lo hago sin problema. Normalmente lo preparo un día antes de tu cita y te lo mando en la noche para que lo revises.';
+export const QUOTE_FIRST_LINE = 'Primero te paso tu cotización y ya con eso vemos lo de agendar.';
+/* El depósito, la transferencia y el anticipo NO se mencionan antes de que Víctor cotice */
+export const MONEY_RX = /dep[oó]sit|transfer[ií]r|transfieras?\b|anticipo|apart(a|ar|as|o)\b|n[uú]mero de cuenta|datos (de|para) (la cuenta|dep)/i;
+export const PRE_QUOTE = ['nuevo', 'no_cliente', 'recopilando', 'por_cotizar'];
 export const PROCESS = `Así funciona: 1) me cuentas tu idea, la zona, el tamaño y, si tienes, fotos de referencia; 2) te cotizo; 3) para agendar dejas un depósito o transferencia (te paso los datos); lo que deposites se resta del costo del tatuaje y con ese depósito ya queda agendada la fecha y hora de tu cita; 4) el diseño lo preparo normalmente un día antes de tu cita y te lo mando en la noche; 5) la ubicación exacta te la mando un día antes de la cita.`;
 
 /* Nada de precios, fechas, horarios ni direcciones en lo que escriba la IA */
@@ -148,7 +152,8 @@ Ejemplos de cómo SÍ:
 · Cliente manda foto de referencia → "Va, ¿de qué tamaño más o menos lo tienes pensado, en centímetros?"
 Ejemplos de cómo NO: "¡Qué onda! Claro, cuéntame 🔥", "¡Qué bien la foto!", "¡Está muy padre tu idea!".
 
-Si preguntan cómo se cotiza, cómo se agenda, cómo se aparta o cómo es el proceso, pon "pregunta_agendar": true (el sistema manda un texto fijo con el depósito).
+Si preguntan cómo se cotiza, cómo se agenda, cómo se aparta o cómo es el proceso, pon "pregunta_agendar": true.
+DEPÓSITO: mientras yo NO haya dado el precio (etapas nuevo, recopilando, por_cotizar) NUNCA hables de depósito, transferencia, anticipo, apartar ni datos de cuenta; primero se piden la idea, la zona y el tamaño. Si ya le di el precio y dice que sí, que le parece bien, que quiere agendar o pregunta qué día hay, pon "quiere_agendar": true (el sistema manda el texto fijo para agendar con depósito).
 Nunca digas "te cotizo", "te paso el precio" ni "ya tengo todo": eso lo dice el sistema solo cuando ya están todos los datos. Tú solo pide lo que falte.
 Si piden descuento o preguntan otra vez el precio que ya les di, "intencion": "pregunta", "duda_para_victor" con lo que piden y responde "Déjame revisarlo y te confirmo.".
 ENTIENDE EL CONTEXTO: primero contesta EXACTAMENTE lo que el cliente pregunta. No contestes con la lista de datos si te hizo una pregunta concreta. Solo después, si hace falta y el cliente quiere tatuarse, pide en la misma respuesta lo que falte (idea, zona, tamaño aproximado en cm, fotos de referencia si tiene). Pregunta solo lo que falte.
@@ -173,7 +178,7 @@ Según la ETAPA de la plática:
 · nuevo: si solo saluda, contesta solo "Hola, ¿qué tal?" y nada más. Si dice que quiere cotizar o tatuarse sin dar datos, contesta "${ASK_LINE}". Si pregunta algo, contéstale eso.
 · recopilando: junta lo que falte, de forma natural.
 · por_cotizar: estoy por cotizarle; contesta sus dudas y dile que en un momento le paso la cotización.
-· cotizado: ya le di su cotización. Si está de acuerdo o pregunta cómo seguir, explícale que se aparta con un anticipo y ofrécele los datos. Si lo va a pensar, contesta amable y sin presionar.
+· cotizado: ya le di su cotización. Si está de acuerdo, acepta el precio, quiere agendar o pregunta cómo seguir, pon "quiere_agendar": true. Si lo va a pensar, contesta amable y sin presionar.
 · espera_deposito: ya tiene los datos; recuérdale que mande su comprobante por aquí y resuelve sus dudas.
 · por_confirmar: dijo que ya depositó; dile que confirmo el depósito y le escribo para agendar.
 · agendando / agendado: la fecha la doy yo personalmente; tú contestas dudas (diseño, ubicación, cuidados).
@@ -192,6 +197,7 @@ Responde SOLO un objeto JSON con estas llaves:
  "pide_cuenta": true/false (pide número de cuenta / datos para depositar / cómo apartar), "dice_que_deposito": true/false,
  "acepta_fecha": true/false (acepta la fecha u hora que le propuse), "monto_deposito": número o null,
  "pregunta_agendar": true/false (pregunta cómo se cotiza / cómo se agenda / cómo se aparta / cómo es el proceso),
+ "quiere_agendar": true/false (YA TIENE el precio y dice que sí, acepta, quiere agendar o pregunta qué día; false si solo quiere cotizar),
  "duda_para_victor": "texto o null",
  "responder": true/false (false si no hace falta contestar, si es tema ajeno o si eso lo debo contestar yo en persona),
  "respuesta": "tu mensaje para el cliente (o vacío si no hay que contestar)"}`;
@@ -209,18 +215,18 @@ export function decideClient(conv, x, opts = {}) {
   if (isGreeting(text) && !opts.image) intent = 'saludo'; // un «hola» solo es saludo, diga lo que diga la IA
   else if (intent === 'saludo' && (opts.image || TATTOO_RX.test(text))) intent = 'tatuaje';
   if (intent === 'otro') { if (c.stage === 'nuevo') c.stage = 'no_cliente'; return out; } // tema ajeno: no contesta, contestas tú
-  const safe = t => { t = tone(String(t || '').replace(/\bpayi\b/gi, '')); return unsafeReply(t) ? '' : clip(t, 500); };
+  const safe = t => { t = tone(String(t || '').replace(/\bpayi\b/gi, '')); return unsafeReply(t) || (PRE_QUOTE.includes(c.stage) && MONEY_RX.test(t)) ? '' : clip(t, 500); }; // antes de cotizar, nada de depósito
   const answer = intent === 'pregunta' || DESIGN_RX.test(text) ? (safe(x.respuesta) || (DESIGN_RX.test(text) ? DESIGN_LINE : '')) : '';
   if (x.duda_para_victor && String(x.duda_para_victor).toLowerCase() !== 'null') out.notify = ['❓ Pregunta para ti: ' + (c.user ? '@' + c.user : 'cliente'), clip(x.duda_para_victor, 200)];
-  const agenda = (x.pregunta_agendar === true || AGENDA_RX.test(text)) && !x.pide_cuenta && !x.dice_que_deposito;
+  const agenda = (x.pregunta_agendar === true || x.quiere_agendar === true || AGENDA_RX.test(text)) && !x.pide_cuenta && !x.dice_que_deposito;
   if (c.stage === 'nuevo' || c.stage === 'no_cliente') { // «no es cliente» no es para siempre: cada mensaje nuevo se vuelve a revisar
     if (x.conversacion_nueva === false && !c.greeted && !(c.msgs || []).some(m => m.f === 'b')) { c.stage = 'manual'; return out; } // si ya le contestó el asistente (el saludo), no es plática tuya
     if (intent === 'saludo') { if (!c.greeted) { c.greeted = true; c.stage = 'nuevo'; out.reply = GREETING_LINE; } return out; }
     c.stage = 'recopilando';
   }
-  if (agenda && ['recopilando', 'por_cotizar', 'cotizado', 'espera_deposito'].includes(c.stage)) { // tu texto fijo para agendar (con el monto)
-    out.reply = AGENDA_LINE; if (c.stage === 'recopilando' && missingInfo(d).length) out.reply += '\n\n' + (d.idea ? fallbackAsk(d) : ASK_LINE); return out;
-  }
+  if (agenda && c.stage === 'recopilando' && missingInfo(d).length) { out.reply = d.idea ? fallbackAsk(d) : ASK_LINE; return out; } // aún no hay cotización: primero los datos, nada de depósito
+  if (agenda && c.stage === 'por_cotizar') { out.reply = QUOTE_FIRST_LINE; return out; }
+  if (agenda && ['cotizado', 'espera_deposito'].includes(c.stage)) { out.reply = AGENDA_LINE; return out; } // ya le diste precio y quiere agendar: tu texto fijo del depósito
   if (c.stage === 'recopilando') {
     if (!d.idea && d.refs && d.zona && d.tamano) d.idea = 'según su foto de referencia';
     const lastBot = [...(c.msgs || [])].reverse().find(m => m.f === 'b'), ml = missingInfo(d);

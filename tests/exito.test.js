@@ -171,10 +171,14 @@ test('lo que no sabe con seguridad te lo pasa a ti', async () => {
   assert.equal(o.reply, 'Déjame revisarlo y te confirmo.'); assert.ok(o.notify);
 });
 
-test('si preguntan cómo se cotiza o se agenda, manda tu texto fijo del depósito desde $300', async () => {
+test('el texto del depósito desde $300 SOLO sale después de cotizar, cuando quiere agendar', async () => {
   const W = await load();
   let c = {id: 'a1', stage: 'nuevo'}; let o = W.decideClient(c, {intencion: 'pregunta', pregunta_agendar: true}, {text: '¿cómo se agenda?'});
-  assert.ok(o.reply.startsWith(W.AGENDA_LINE)); assert.match(o.reply, /Primero cuéntame/);
+  assert.equal(o.reply, W.ASK_LINE); assert.doesNotMatch(o.reply, /\$300|deposit/i);
+  c = {id: 'a0', stage: 'nuevo'}; o = W.decideClient(c, {intencion: 'tatuaje', pregunta_agendar: true, respuesta: W.AGENDA_LINE}, {text: 'quiero checar una cotización para un tatuaje'});
+  assert.equal(o.reply, W.ASK_LINE);
+  c = {id: 'a4', stage: 'por_cotizar'}; o = W.decideClient(c, {intencion: 'pregunta', pregunta_agendar: true}, {text: 'y cómo funciona para agendar?'}); assert.equal(o.reply, W.QUOTE_FIRST_LINE);
+  c = {id: 'a5', stage: 'cotizado', price: 2000}; o = W.decideClient(c, {intencion: 'pregunta', quiere_agendar: true}, {text: 'va, me late, quiero agendar'}); assert.equal(o.reply, W.AGENDA_LINE);
   c = {id: 'a2', stage: 'cotizado', price: 2000}; o = W.decideClient(c, {}, {text: 'oye cómo le hago para apartar'}); assert.equal(o.reply, W.AGENDA_LINE);
   c = {id: 'a3', stage: 'cotizado', price: 2000}; o = W.decideClient(c, {pide_cuenta: true}, {text: 'pásame tu cuenta para apartar', deposit: 'BBVA 1'}); assert.match(o.reply, /BBVA/);
 });
@@ -202,7 +206,7 @@ test('si la IA se cae: no contesta con la lista de datos a cualquier pregunta', 
   assert.equal(run('hola').reply, W.GREETING_LINE);
   assert.equal(run('¿Haces tradicional japonés?').reply, W.STYLES_LINE); assert.equal(run('aceptas tarjeta?').reply, W.PAY_LINE);
   assert.equal(run('¿me puedes hacer el diseño?').reply, W.DESIGN_LINE);
-  assert.ok(run('¿cómo se agenda?').reply.startsWith(W.AGENDA_LINE));
+  assert.equal(run('¿cómo se agenda?').reply, W.ASK_LINE); assert.equal(run('¿cómo se agenda?', 'cotizado').reply, W.AGENDA_LINE);
   let o = run('puedo tomar alcohol un día antes?'); assert.equal(o.reply, ''); assert.ok(o.notify);
   assert.equal(run('quiero cotizar un tatuaje').reply, W.ASK_LINE);
   o = run('no me haces un descuentito?', 'cotizado'); assert.equal(o.reply, ''); assert.ok(o.notify);
