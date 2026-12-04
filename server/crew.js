@@ -239,15 +239,18 @@ function remi(dur, edl) {
   return out.join(' · ');
 }
 /* ── Beto · Música: elige el estilo del beat INKBOT (todos libres de derechos) según el ánimo y lo que mejor te ha rendido ── */
-const BEAT_STYLES = {taiko: 'Taiko japonés', phonk: 'Phonk', trap: 'Trap japonés', lofi: 'Lo-fi', drill: 'Drill oscuro'};
+const BEAT_STYLES = {taiko: 'Taiko japonés', phonk: 'Phonk', trap: 'Trap japonés', lofi: 'Lo-fi', drill: 'Drill oscuro', dembow: 'Dembow', epico: 'Épico cinematográfico'};
 /* ── Dara · Directora de arte: elige el «look» de la edición (motor de Reels de INKBOT) ── */
 const LOOKS = {viral: {name: 'Viral dinámico', music: ['phonk', 'trap']}, cine: {name: 'Cinematográfico', music: ['lofi', 'taiko']}, japones: {name: 'Japonés tradicional', music: ['taiko']},
-  oscuro: {name: 'Oscuro / Phonk', music: ['phonk', 'drill']}, minimal: {name: 'Minimal elegante', music: ['lofi']}, neon: {name: 'Neón urbano', music: ['trap', 'phonk']}};
+  oscuro: {name: 'Oscuro / Phonk', music: ['phonk', 'drill']}, minimal: {name: 'Minimal elegante', music: ['lofi']}, neon: {name: 'Neón urbano', music: ['trap', 'phonk']},
+  manga: {name: 'Manga / Anime', music: ['trap', 'dembow']}, lujo: {name: 'Lujo dorado', music: ['epico', 'lofi']}};
 // lo que pides en la caja de cambios → cambios de look que entiende InkBot
 function lookAsk(text) {
   const t = ' ' + String(text || '').toLowerCase() + ' ', o = {patch: {}};
   if (/otro estilo|otro look|cambia el (estilo|look)/.test(t)) o.style = 'otro';
   else if (/cinematogr|de cine\b|pel[ií]cula/.test(t)) o.style = 'cine';
+  else if (/manga|anime|c[oó]mic/.test(t)) o.style = 'manga';
+  else if (/lujo|dorado|premium|[eé]pico/.test(t)) o.style = 'lujo';
   else if (/japon[eé]s|tinta|sumi|oriental|irezumi/.test(t)) o.style = 'japones';
   else if (/oscuro|phonk|dark|siniestr/.test(t)) o.style = 'oscuro';
   else if (/minimal|elegante|sobrio|sencillo/.test(t) && !/subt[ií]tulo/.test(t)) o.style = 'minimal';
@@ -260,6 +263,14 @@ function lookAsk(text) {
   if (/blanco y negro|sin color/.test(t)) Object.assign(o.patch, {grade: 'mono', gradeLock: true}); else if (/m[aá]s color|colores vivos/.test(t)) Object.assign(o.patch, {grade: 'punch', gradeLock: true});
   if (/sin barras/.test(t)) Object.assign(o.patch, {bars: false, barsLock: true}); else if (/barras de cine/.test(t)) Object.assign(o.patch, {bars: true, barsLock: true});
   if (/otra letra|otra fuente|otro tipo de letra/.test(t)) o.patch.restyleText = true;
+  // herramientas de edición de InkBot (contador, ubicación, stickers, partículas…)
+  const TOOL_RX = [['colorpop', /blanco y negro (al|en el) (inicio|principio|proceso)|de blanco y negro a color/], ['contador', /contador|reloj|cuenta (de )?las horas/], ['ubicacion', /ubicaci[oó]n|etiqueta (de|con) (mi )?ciudad/],
+    ['comentario', /burbuja|respondiendo|respuesta a (un )?comentario/], ['pregunta', /sticker de pregunta|pregunta al final/], ['emojis', /emojis?/], ['rodear', /c[ií]rculo|rodea|flecha/], ['deslizador', /deslizable|desliza|comparaci[oó]n/],
+    ['zoomdetalle', /zoom al detalle|acercamiento/], ['rayos', /rayos|luz detr[aá]s/], ['particulas', /p[eé]talos|sakura|chispas|part[ií]culas|polvo dorado/], ['velocidad', /l[ií]neas de velocidad/], ['latido', /latido/], ['cuenta', /cuenta regresiva/], ['titulo', /nombre del dise[nñ]o/]];
+  const add = [], del = [];
+  TOOL_RX.forEach(([k, rx]) => { const m = t.match(rx); if (!m) return; const pre = t.slice(Math.max(0, m.index - 22), m.index); (/(sin|quita\w*|no (pongas|uses|quiero)|elimina\w*)\s+(el |la |los |las |un |una )?$/.test(pre) ? del : add).push(k); });
+  if (add.length) o.patch.toolsAdd = add; if (del.length) o.patch.toolsDel = del;
+  if (/sakura|p[eé]talos/.test(t)) o.patch.particles = 'sakura'; else if (/chispas|fuego/.test(t)) o.patch.particles = 'chispas'; else if (/polvo dorado/.test(t)) o.patch.particles = 'oro';
   return o;
 }
 function dara(srv, {tpl, item, prev}) {
