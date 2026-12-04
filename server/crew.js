@@ -225,10 +225,23 @@ function olmo({plan, media, dur, melo: mel}) {
 
 /* ── Nico · Variedad: rota el tipo de gancho para que no todos se sientan iguales ── */
 const HOOK_TYPES = ['pregunta directa al público', 'POV («POV: …»)', 'reto o «¿te atreverías?»', 'dato curioso o significado del diseño', 'historia del cliente (por qué se lo hizo)', 'antes y después', 'detalle técnico que impresiona (horas, sesión, sombreado)', 'contraste inesperado'];
+// Nico elige el tipo de gancho CON DATOS: retención real (segundos promedio que lo ven / duración) y vistas.
+// 60 % usa el tipo que mejor ha retenido (sin repetir los 2 últimos), 40 % prueba uno nuevo para seguir aprendiendo.
+function hookStats(srv) {
+  const pub = Object.values(srv.items || {}).filter(s => s.ig && s.metrics && s.plan && s.plan.hookType && s.plan.kind === 'reel');
+  const views = pub.map(s => +(s.metrics.views || s.metrics.reach || 0)), avgV = views.length ? views.reduce((a, b) => a + b, 0) / views.length : 0, by = {};
+  pub.forEach(s => { const m = s.metrics, v = +(m.views || m.reach || 0), ret = m.avgWatch && s.plan.dur ? Math.min(1, m.avgWatch / s.plan.dur) : null;
+    const sc = (ret != null ? ret * 2 : 0) + (avgV ? Math.log2(1 + v / avgV) : 0) + ((+m.shares || 0) * 2 + (+m.saved || 0)) / Math.max(1, v) * 40;
+    (by[s.plan.hookType] = by[s.plan.hookType] || []).push(sc); });
+  return Object.entries(by).map(([t, a]) => ({t, n: a.length, avg: a.reduce((x, y) => x + y, 0) / a.length}));
+}
 function nico(srv) {
   const used = Object.values(srv.items || {}).filter(s => s.plan && s.plan.hookType).sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0)).slice(0, 5).map(s => s.plan.hookType);
-  const free = HOOK_TYPES.filter(t => !used.includes(t));
-  return (free.length ? free : HOOK_TYPES)[Math.floor(Math.random() * (free.length || HOOK_TYPES.length))];
+  const known = hookStats(srv).filter(x => !used.slice(0, 2).includes(x.t)).sort((a, b) => b.avg - a.avg);
+  if (known.length && Math.random() < .6) return known[0].t;
+  const free = HOOK_TYPES.filter(t => !used.includes(t) && !known.some(k => k.t === t));
+  const pool = free.length ? free : HOOK_TYPES.filter(t => !used.slice(0, 2).includes(t));
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 /* ── Remi · Ritmo y retención (revisa el video ya editado) ── */
 function remi(dur, edl) {
@@ -300,4 +313,4 @@ function beto(srv, tpl, look) {
   const fresh = pool.filter(x => !recent.includes(x)), pick = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
   return {style: pick, why: `${BEAT_STYLES[pick]}${calm ? ' (video calmado)' : ' (video con energía)'}, distinto a los últimos`};
 }
-module.exports = {dani, olmo, bestFrame, frameScore, BASE_HOURS, beto, dara, lookAsk, LOOKS, BEAT_STYLES, nico, remi, HOOK_TYPES, ciro, vira, hardChecks, tago, melo, pia, stats, statsText, FORMATS, BANNED_HOOKS, LOCAL};
+module.exports = {hookStats, dani, olmo, bestFrame, frameScore, BASE_HOURS, beto, dara, lookAsk, LOOKS, BEAT_STYLES, nico, remi, HOOK_TYPES, ciro, vira, hardChecks, tago, melo, pia, stats, statsText, FORMATS, BANNED_HOOKS, LOCAL};

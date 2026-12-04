@@ -15,6 +15,8 @@ async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, 
   try {
     const ctx = await browser.newContext({acceptDownloads: true, viewport: {width: 430, height: 900}});
     await ctx.addInitScript(() => { try { localStorage.setItem('reels-cfg-v1', JSON.stringify({handle: '@v.sobrontt', ciudad: 'Orizaba, Veracruz', estilo: 'neo-japonés', voz: 'off', cta: 'Agenda por DM 📩', marca: true, showHandle: true, sfx: true})); } catch {} });
+    // la IA que ve tus clips usa la llave gratis de Groq del servidor (solo en esta sesión, no se guarda)
+    if (process.env.GROQ_KEY || process.env.GEMINI_KEY) await ctx.addInitScript(k => { window.__VISION_KEYS = k; }, {groq: process.env.GROQ_KEY || '', gemini: process.env.GEMINI_KEY || ''});
     const page = await ctx.newPage();
     page.on('console', m => { if (m.type() === 'error') log('  InkBot: ' + m.text().slice(0, 160)); });
     await page.goto(INKBOT, {waitUntil: 'load', timeout: 90e3});
@@ -47,7 +49,7 @@ async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, 
       const extra = {beatStyle: beatStyle || undefined, hookMode: hookMode || undefined, T: secs || undefined, style: style || undefined, lookPatch: lookPatch || undefined}; // look de la edición que eligió Dara
       const r = await T.createOne(key2, 0, () => {}, Object.assign(extra, voice ? {plan: plan || undefined, voiceOn: true, voice} : {plan: plan || undefined, voiceOff: true}));
       const a = document.createElement('a'); a.href = r.url; a.download = 'reel.mp4'; document.body.appendChild(a); a.click();
-      return {clone: cloneInfo, beatStyle: r.beatStyle || '', voice: !!voice, audioMode: T.S.audio, tpl: cloneInfo && !cloneInfo.err ? key : key, tplName: r.tplName, style: r.style || '', styleName: r.styleName || '', T: r.T, hook: r.hook, warn: r.warn || '', plan: r.plan, clips: report, edl: T.lastEDL || null};
+      return {clone: cloneInfo, beatStyle: r.beatStyle || '', voice: !!voice, audioMode: T.S.audio, tpl: cloneInfo && !cloneInfo.err ? key : key, tplName: r.tplName, style: r.style || '', styleName: r.styleName || '', seen: r.seen || '', seenWarn: r.seenWarn || [], seenBy: r.seenBy || '', tools: r.tools || [], T: r.T, hook: r.hook, warn: r.warn || '', plan: r.plan, clips: report, edl: T.lastEDL || null};
     }, {info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote: ref && ref.note, secs});
     const d = await dl; await d.saveAs(outFile);
     if (!fs.existsSync(outFile) || fs.statSync(outFile).size < 50e3) throw new Error('InkBot entregó un video vacío');
