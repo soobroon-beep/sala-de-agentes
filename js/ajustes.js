@@ -15,7 +15,8 @@
   let cur = (() => { try { const v = localStorage.getItem(KEY); return valid(v) ? v : '3'; } catch { return '3'; } })();
 
   function apply(v) {
-    document.querySelectorAll('link[rel="icon"]').forEach(l => { l.href = `icons/app${v}-192.png`; });
+    const pc = !!window.__salaPC; // PC: el robot sin fondo y grande
+    document.querySelectorAll('link[rel="icon"]').forEach(l => { l.href = pc ? `icons/pc/app${v}-${l.sizes && String(l.sizes) === '32x32' ? 32 : 192}.png` : `icons/app${v}-192.png`; });
     document.querySelectorAll('link[rel="apple-touch-icon"]').forEach(l => { l.href = `icons/app${v}-maskable-192.png`; });
     const b = $('#brandIcon'); if (b) b.src = `icons/app${v}-192.png`;
   }
@@ -24,7 +25,7 @@
     return caches.open('sala-settings').then(c => c.put('./__app-icon', new Response(v))).catch(() => {});
   }
   function refreshManifest() {
-    const old = $('link[rel="manifest"]'); if (old) { const n = old.cloneNode(); n.href = 'manifest.webmanifest?i=' + cur; old.replaceWith(n); }
+    const old = $('link[rel="manifest"]'); if (old) { const n = old.cloneNode(); n.href = (window.__salaPC ? 'manifest-pc.webmanifest' : 'manifest.webmanifest') + '?i=' + cur; old.replaceWith(n); }
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
   }
   function choose(v, fromCloud) {

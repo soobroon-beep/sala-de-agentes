@@ -1,18 +1,19 @@
 /* SALA DE AGENTES · funciona como app instalada (PWA). Red primero: siempre la versión más nueva; sin conexión, la copia guardada. */
-const CACHE = 'sala-v16', SHELL = ['./', 'index.html', 'css/sala.css', 'js/rooms.js', 'js/engine.js', 'js/cloud.js', 'js/ai.js', 'js/tools.js', 'js/scene.js', 'js/memoria.js', 'js/app.js', 'js/voz-limpia.js', 'js/arqui.js', 'js/exito.js', 'js/conexiones.js', 'js/ajustes.js', 'vortex/llm.js', 'vortex/botlab-engine.js', 'vortex/nova-nexus.js', 'manifest.webmanifest', 'icons/app-192.png', 'icons/app1-192.png', 'icons/app2-192.png', 'icons/app3-192.png'];
+const CACHE = 'sala-v17', SHELL = ['./', 'index.html', 'css/sala.css', 'js/rooms.js', 'js/engine.js', 'js/cloud.js', 'js/ai.js', 'js/tools.js', 'js/scene.js', 'js/memoria.js', 'js/app.js', 'js/voz-limpia.js', 'js/arqui.js', 'js/exito.js', 'js/conexiones.js', 'js/ajustes.js', 'vortex/llm.js', 'vortex/botlab-engine.js', 'vortex/nova-nexus.js', 'manifest.webmanifest', 'manifest-pc.webmanifest', 'icons/app-192.png', 'icons/app1-192.png', 'icons/app2-192.png', 'icons/app3-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 /* Icono elegido en Configuración (1, 2 o 3; por defecto 3): se guarda en la caché «sala-settings» */
 const iconChoice = () => caches.open('sala-settings').then(c => c.match('./__app-icon')).then(r => r ? r.text() : '3').then(v => /^[123]$/.test(v) ? v : '3').catch(() => '3');
 function manifestConIcono(req) {
-  return iconChoice().then(v => fetch(req).catch(() => caches.match('manifest.webmanifest')).then(r => r.json()).then(m => {
-    if (Array.isArray(m.icons)) m.icons = m.icons.map(i => Object.assign({}, i, {src: i.src.replace(/icons\/app-/, 'icons/app' + v + '-')}));
+  const pc = /\/manifest-pc\.webmanifest$/.test(new URL(req.url).pathname); // PC: icons/pc/ (robot sin fondo)
+  return iconChoice().then(v => fetch(req).catch(() => caches.match(pc ? 'manifest-pc.webmanifest' : 'manifest.webmanifest')).then(r => r.json()).then(m => {
+    if (Array.isArray(m.icons)) m.icons = m.icons.map(i => Object.assign({}, i, {src: i.src.replace(/icons\/(pc\/)?app-/, (_, p) => 'icons/' + (p || '') + 'app' + v + '-')}));
     return new Response(JSON.stringify(m), {headers: {'Content-Type': 'application/manifest+json'}});
   }));
 }
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  if (u.pathname.endsWith('/manifest.webmanifest')) { e.respondWith(manifestConIcono(e.request)); return; }
+  if (/\/manifest(-pc)?\.webmanifest$/.test(u.pathname)) { e.respondWith(manifestConIcono(e.request)); return; }
   e.respondWith(fetch(e.request).then(r => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return r; }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html'))));
 });
 

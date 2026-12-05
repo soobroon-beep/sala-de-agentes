@@ -9,7 +9,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/app3-192.png">
 <link rel="apple-touch-icon" href="icons/app3-maskable-192.png">
-<script>/* Icono elegido en Configuración (por defecto el 3) */(function(){var v='3';try{v=localStorage.getItem('sala-icon')||'3';}catch(e){}if(!/^[123]$/.test(v))v='3';document.querySelector('link[rel="icon"]').href='icons/app'+v+'-192.png';document.querySelector('link[rel="apple-touch-icon"]').href='icons/app'+v+'-maskable-192.png';window.__salaIcon=v;})();</script>
+<script>/* Icono elegido en Configuración (por defecto el 3).
+   En PC (igual que VORTEX y Nova Hub): al instalar, en la barra de tareas, la pestaña y los favoritos de Chrome sale solo el robot, sin fondo y grande. En el celular todo sigue igual. */(function(){var v='3';try{v=localStorage.getItem('sala-icon')||'3';}catch(e){}if(!/^[123]$/.test(v))v='3';
+var pc=false;try{var u=navigator.userAgent||'',m=/Android|iPhone|iPad|iPod|Mobile/i.test(u)||(navigator.userAgentData&&navigator.userAgentData.mobile)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1);pc=!m&&matchMedia('(pointer: fine)').matches;}catch(e){}
+window.__salaPC=pc;var f=document.querySelector('link[rel="icon"]');f.href=pc?'icons/pc/app'+v+'-192.png':'icons/app'+v+'-192.png';
+if(pc){f.sizes='192x192';var f32=document.createElement('link');f32.rel='icon';f32.type='image/png';f32.sizes='32x32';f32.href='icons/pc/app'+v+'-32.png';f.parentNode.insertBefore(f32,f);document.querySelector('link[rel="manifest"]').href='manifest-pc.webmanifest';}
+document.querySelector('link[rel="apple-touch-icon"]').href='icons/app'+v+'-maskable-192.png';window.__salaIcon=v;})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/sala.css">
