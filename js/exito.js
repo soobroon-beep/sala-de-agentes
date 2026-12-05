@@ -146,7 +146,7 @@
       } catch (e) {
         if (!f.loc) return putFile(f, parent, onp);
         if (++fails > 40) throw e;
-        f.chk = true; upl && (upl.note = document.hidden ? '⏸️ En pausa: sigue sola cuando vuelvas a abrir la app' : '📶 Se cortó la señal… reintentando'); paintUp();
+        f.chk = true; const msg = document.hidden ? '⏸️ En pausa: sigue sola cuando vuelvas a abrir la app' : '📶 Se cortó la señal… reintentando'; if (upl) upl.note = msg; if (f.onNote) f.onNote(msg); paintUp();
         await sleep(Math.min(30e3, 1500 * fails));
       }
     }
@@ -474,6 +474,54 @@
     } catch (err) { u.busy = false; u.err = (err && err.message) || String(err); paint(); toast('⚠ ' + u.err); }
   }
   addEventListener('beforeunload', e => { if (upl && upl.busy) { e.preventDefault(); e.returnValue = ''; } });
+  /* ───────── ☁️ Reels en la nube (botón «En la nube» del Creador de Reels de INKBOT) ─────────
+     Los clips y los ajustes del reel van a tu Drive (carpeta «☁️ Reels en la nube», dentro de la del equipo); el servidor
+     lo arma con el mismo editor de INKBOT y deja el video en exito_srv.cloud[id]. Documento: users/<tú>/data/exito → cloud[]. */
+  let cloudBusy = false;
+  function cloudAuth() { // se llama directo desde el toque del botón: la ventana de Google sale sin que el celular la bloquee
+    const u = C.user(); if (u && hasDrive()) return Promise.resolve();
+    if (u) return driveToken().then(() => {});
+    const fb = fbNS(), p = new fb.auth.GoogleAuthProvider(); p.addScope('https://www.googleapis.com/auth/drive.file');
+    return fbAuth().signInWithPopup(p).then(async r => {
+      const t = r && r.credential && r.credential.accessToken;
+      if (t && r.user) { drive = {tok: t, exp: Date.now() + 55 * 6e4}; try { localStorage.setItem('exito-drive-' + r.user.uid, JSON.stringify(drive)); } catch {} }
+      for (let i = 0; i < 20 && !C.user(); i++) await new Promise(ok => setTimeout(ok, 150));
+      await load(true);
+    }).catch(e => { throw new Error(/popup/.test(String(e && e.code)) ? 'El celular bloqueó la ventana de Google: toca ☁️ otra vez' : (e && e.message) || 'No se pudo entrar con Google'); });
+  }
+  async function cloudFolder() {
+    if (D.cfg.cloudFolder) { try { const f = await gd(`https://www.googleapis.com/drive/v3/files/${D.cfg.cloudFolder}?fields=id,trashed`); if (!f.trashed) return f.id; } catch {} }
+    const root = await folder(); await shareFolder(root);
+    const f = await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: '☁️ Reels en la nube (INKBOT)', mimeType: 'application/vnd.google-apps.folder', parents: [root]})});
+    D.cfg.cloudFolder = f.id; await save(); return f.id;
+  }
+  async function cloudReel({files, audio, snap, title, onp}) {
+    if (cloudBusy) throw new Error('Ya hay un reel subiéndose a la nube'); cloudBusy = true;
+    onp = onp || (() => {});
+    try {
+      await load(true); onp(0, 'Preparando tu carpeta en Drive…');
+      const fid = await cloudFolder(), items = files.map((f, k) => ({file: f, role: 'clip', name: f.name || `clip${k + 1}`}));
+      if (audio) items.push({file: audio, role: 'audio', name: audio.name || 'audio'});
+      items.push({file: new File([JSON.stringify(snap)], 'ajustes.json', {type: 'application/json'}), role: 'snap', name: 'ajustes.json'});
+      const total = items.reduce((a, x) => a + x.file.size, 0) || 1, out = []; let done = 0, note = '';
+      for (const [k, it] of items.entries()) {
+        const lbl = () => note || (it.role === 'clip' ? `Subiendo ${k + 1} de ${files.length}…` : 'Guardando tus ajustes…');
+        const f = {file: it.file, onNote: m => { note = m; onp(done / total, m); }};
+        const driveId = await putFile(f, fid, x => { note = ''; onp(Math.min(.99, (done + x * it.file.size) / total), lbl()); });
+        done += it.file.size; out.push({driveId, name: it.name, type: it.file.type || '', size: it.file.size, role: it.role});
+      }
+      await load(true); D.cloud = (D.cloud || []).filter(j => j && Date.now() - (j.at || 0) < 14 * 864e5 && !(j.deleted && Date.now() - j.deleted > 864e5));
+      const job = {id: 'n' + uid(), at: Date.now(), title: String(title || 'Reel').slice(0, 60), files: out};
+      D.cloud.push(job); await save(); onp(1, '¡Subido! El servidor ya lo tiene en fila');
+      fbAuth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {});
+      return job;
+    } finally { cloudBusy = false; }
+  }
+  const cloudJob = id => (D.cloud || []).find(j => j.id === id);
+  async function cloudList() { await load(true); return (D.cloud || []).filter(j => j && !j.deleted).map(j => Object.assign({}, j, {srv: ((SRV.cloud || {})[j.id]) || {status: 'nuevo'}})).sort((a, b) => b.at - a.at); }
+  async function cloudDel(id) { await load(true); const j = cloudJob(id); if (j) { j.deleted = Date.now(); await save(); } }
+  async function cloudRetry(id) { await load(true); const j = cloudJob(id); if (j) { j.retry = Date.now(); await save(); } }
+
   async function pushOn() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('Este navegador no permite avisos. Instala la Sala en tu pantalla de inicio desde Chrome.');
     if (await Notification.requestPermission() !== 'granted') throw new Error('No diste permiso de avisos');
@@ -499,5 +547,5 @@
       <h2>Agentes del Éxito</h2><p>Tu equipo de Instagram y TikTok: edita y publica tus tatuajes, contesta a tus clientes hasta cotizar y audita qué funciona.</p>
       <div class="chips"><span class="on247">Funciona solo · 24/7</span><span>${TEAM.length} agentes</span><span>Instagram · TikTok</span></div><span class="btn pri">Entrar</span></a>`;
   }
-  window.SalaExito = {render, card, load, busy: () => !!(upl && upl.busy)};
+  window.SalaExito = {render, card, load, busy: () => !!(upl && upl.busy) || cloudBusy, signedIn: () => !!(C && C.user()), cloudAuth, cloudReel, cloudList, cloudDel, cloudRetry};
 })();

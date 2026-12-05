@@ -276,6 +276,9 @@ async function main() {
   const srv = parse(st0.docs.exito_srv) || {}; srv.items = srv.items || {}; srv.proj = srv.proj || {};
   const cfg = {igToken: st0.ig.token, igUserId: st0.ig.userId, igUsername: st0.ig.username};
   const c = app.cfg;
+  // ☁️ Reels en la nube (los que mandas desde el Creador de Reels de INKBOT): primero que todo, aunque el equipo esté en pausa
+  try { await require('./nube').runCloud({app, srv, save: async () => { srv.at = Date.now(); if (!DRY) await W('/srv/save', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({s: JSON.stringify(srv)})}); }, driveGet, putMedia, push, tmp: TMP, log, dry: DRY}); }
+  catch (e) { log('☁️ Reels en la nube: ' + clip(e.message, 160)); }
   log(`Estado: Instagram ${cfg.igToken ? '@' + cfg.igUsername + ' ✓' : 'sin conectar'} · Sofi ${c.dmOn === false ? 'apagada' : 'encendida'} · datos de depósito ${c.deposit ? '✓' : 'faltan'} · carpeta de Drive ${c.folderId ? '✓' : 'aún no'} · ${app.projects.filter(p => !p.deleted).length} proyecto(s)`);
   if (c.on === false) { log('Agentes del Éxito en pausa'); return; }
   // Neural Brain · cerebro «Tatuaje»: lo que ya aprendió de tus gustos (en InkBot y aquí) entra a todos los agentes

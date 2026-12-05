@@ -606,7 +606,7 @@ export default {
       }
       if (path === '/push/send' && req.method === 'POST') { // el servidor de contenido (GitHub Actions de la Sala) manda sus avisos por aquí
         if (!await trusted(req, env)) return new Response('No autorizado', {status: 401});
-        const b = await req.json().catch(() => ({})); const msgs = (Array.isArray(b.msgs) ? b.msgs : []).map(m => ({title: clip(m.title, 80), body: clip(m.body, 300), tag: clip(m.tag || 'exito', 30), url: SALA + '#/exito' + (/^\/[a-z]+$/.test(m.path || '') ? m.path : '')}));
+        const b = await req.json().catch(() => ({})); const msgs = (Array.isArray(b.msgs) ? b.msgs : []).map(m => ({title: clip(m.title, 80), body: clip(m.body, 300), tag: clip(m.tag || 'exito', 30), url: /^https:\/\/soobroon-beep\.github\.io\/InkBot\/[#\/a-z]*$/.test(m.href || '') ? m.href : SALA + '#/exito' + (/^\/[a-z]+$/.test(m.path || '') ? m.path : '')}));
         return new Response(JSON.stringify({ok: true, sent: await pushAll(env, msgs)}), {headers: {'content-type': 'application/json'}});
       }
       if (path === '/privacidad') return new Response(PRIVACY, {headers: {'content-type': 'text/html; charset=utf-8'}});

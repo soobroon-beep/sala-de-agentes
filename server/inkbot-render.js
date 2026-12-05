@@ -57,4 +57,55 @@ async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, 
   } finally { await browser.close().catch(() => {}); }
 }
 
-module.exports = {renderWithInkBot, CHROME};
+
+/* ☁️ Reels en la nube: arma el reel EXACTAMENTE como lo pediste en el Creador de Reels del celular.
+   snap = {S: tus elecciones (plantilla, estilo, audio, gancho, versiones…), ls: tus ajustes guardados de Reels, clips: [{city}], audio}
+   Corre el mismo «Crear reel» del celular (createAll) y descarga cada versión. */
+async function renderCloud({clips, audio, snap, outDir, log = console.log, timeoutMs = 40 * 60e3}) {
+  if (!CHROME) throw new Error('No hay Google Chrome en este servidor');
+  const {chromium} = require('playwright-core');
+  const browser = await chromium.launch({executablePath: CHROME, headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--enable-features=VaapiVideoEncoder', '--disable-dev-shm-usage']});
+  try {
+    const ctx = await browser.newContext({acceptDownloads: true, viewport: {width: 430, height: 900}});
+    await ctx.addInitScript(ls => { try { if (sessionStorage.getItem('nube-ls')) return; for (const k of Object.keys(ls || {})) localStorage.setItem(k, ls[k]); sessionStorage.setItem('nube-ls', '1'); } catch {} }, snap.ls || {});
+    if (process.env.GROQ_KEY || process.env.GEMINI_KEY) await ctx.addInitScript(k => { window.__VISION_KEYS = k; }, {groq: process.env.GROQ_KEY || '', gemini: process.env.GEMINI_KEY || ''});
+    const page = await ctx.newPage();
+    page.on('console', m => { if (m.type() === 'error') log('  InkBot: ' + m.text().slice(0, 160)); });
+    await page.goto(INKBOT, {waitUntil: 'load', timeout: 90e3});
+    await page.waitForFunction(() => window.REELS && window.REELS._t && window.REELS._t.createAll, null, {timeout: 60e3});
+    await page.evaluate(() => { window.REELS.open(); window.REELS._t.S.clips = []; });
+    await page.waitForSelector('#rv-file', {state: 'attached', timeout: 30e3});
+    await page.setInputFiles('#rv-file', clips.map(c => c.file));
+    await page.waitForFunction(n => window.REELS._t.S.clips.length >= n, clips.length, {timeout: 60e3});
+    if (audio) { await page.evaluate(() => { const i = document.createElement('input'); i.type = 'file'; i.id = 'nube-audio'; i.style.display = 'none'; document.body.appendChild(i); }); await page.setInputFiles('#nube-audio', audio); }
+    const work = page.evaluate(async ({snap, info, hasAudio}) => {
+      const R = window.REELS, T = R._t, S = T.S; R.open();
+      try { await document.fonts.load('150px "Bebas Neue"'); await document.fonts.load('900 70px Montserrat'); await document.fonts.load('800 50px Montserrat'); if (T.loadFonts) await T.loadFonts(); } catch {}
+      S.clips.forEach((c, i) => { c.city = !!(info[i] && info[i].city); });
+      Object.assign(S, snap.S || {});
+      if (hasAudio && snap.audio) {
+        const f = document.getElementById('nube-audio').files[0];
+        if (snap.audio.kind === 'mine') { S.musicFile = f; S.music = null; }
+        else if (snap.audio.key) await T.IDB.set(snap.audio.key, snap.audio.store === 'ab' ? await f.arrayBuffer() : f);
+      } else if (S.audio === 'mine' || S.audio === 'tlib' || S.audio === 'clone') S.audio = 'beat'; // el audio no llegó: música INKBOT
+      S.versions = Math.max(1, Math.min(3, +S.versions || 1));
+      await T.createAll();
+      if (!S.results.length) { const e = document.querySelector('#rv-results .rv-err'); throw new Error(e ? e.textContent.replace(/^⚠\s*/, '') : 'InkBot no terminó el video'); }
+      let hist = []; try { const ids = S.results.map(r => r.id); hist = (JSON.parse(localStorage.getItem('reels-hist-v1') || '[]') || []).filter(h => ids.includes(h.id)); } catch {}
+      return {hist, res: S.results.map(r => ({type: r.blob && r.blob.type || '', tplName: r.tplName || '', styleName: r.styleName || '', T: r.T, warn: r.warn || '', trendTip: r.trendTip || '', seen: r.seen || '',
+        plan: {hook: r.plan.hook || '', caption: r.plan.caption || '', hashtags: r.plan.hashtags || [], day: r.plan.day || '', time: r.plan.time || '', audioTip: r.plan.audioTip || ''}}))};
+    }, {snap, info: snap.clips || [], hasAudio: !!audio});
+    let tmo; const out = await Promise.race([work, new Promise((_, ko) => { tmo = setTimeout(() => ko(new Error('Tardó demasiado en armarse')), timeoutMs); })]).finally(() => clearTimeout(tmo));
+    const files = [];
+    for (let i = 0; i < out.res.length; i++) {
+      const dl = page.waitForEvent('download', {timeout: 120e3});
+      await page.evaluate(i => { const r = window.REELS._t.S.results[i], a = document.createElement('a'); a.href = r.url; a.download = 'reel' + i; document.body.appendChild(a); a.click(); a.remove(); }, i);
+      const f = path.join(outDir, `nube-${i}.${/webm/.test(out.res[i].type) ? 'webm' : 'mp4'}`); await (await dl).saveAs(f);
+      if (!fs.existsSync(f) || fs.statSync(f).size < 50e3) throw new Error('InkBot entregó un video vacío');
+      files.push(Object.assign({file: f}, out.res[i]));
+    }
+    return {files, hist: out.hist};
+  } finally { await browser.close().catch(() => {}); }
+}
+
+module.exports = {renderWithInkBot, renderCloud, CHROME};
