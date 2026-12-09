@@ -149,7 +149,7 @@ test('contesta lo que preguntan: el diseño (aunque la IA falle)', async () => {
   const W = await load();
   let c = {id: 'd1', stage: 'nuevo'}; let o = W.decideClient(c, {}, {text: '¿tú me puedes hacer el diseño?'}); assert.equal(o.reply, W.DESIGN_LINE);
   c = {id: 'd2', stage: 'nuevo'}; o = W.decideClient(c, {intencion: 'pregunta', respuesta: '¡Claro que sí! El diseño lo hago yo, lo preparo un día antes de tu cita y te lo mando en la noche 🔥'}, {text: 'me haces el diseño?'});
-  assert.match(o.reply, /^El diseño lo hago yo/); assert.ok(!/[!¡🔥]/u.test(o.reply));
+  assert.match(o.reply, /El diseño lo hago yo/); assert.ok(!/[!¡🔥]/u.test(o.reply)); // ahora conserva el «claro que sí» amable
 });
 
 test('quita el entusiasmo de más: nada de «qué bien la foto» ni «está muy padre tu idea»', async () => {
@@ -175,7 +175,7 @@ test('el texto del depósito desde $300 SOLO sale después de cotizar, cuando qu
   const W = await load();
   let c = {id: 'a1', stage: 'nuevo'}; let o = W.decideClient(c, {intencion: 'pregunta', pregunta_agendar: true}, {text: '¿cómo se agenda?'});
   assert.equal(o.reply, W.AGENDA_LINE + '\n\n' + W.ASK_AFTER_AGENDA);
-  c = {id: 'a6', stage: 'nuevo'}; o = W.decideClient(c, {intencion: 'tatuaje', pregunta_agendar: true}, {text: '¿cómo se cotiza?'}); assert.equal(o.reply, W.ASK_LINE);
+  c = {id: 'a6', stage: 'nuevo'}; o = W.decideClient(c, {intencion: 'tatuaje', pregunta_agendar: true}, {text: '¿cómo se cotiza?'}); assert.equal(o.reply, W.PROCESS_SHORT);
   c = {id: 'a0', stage: 'nuevo'}; o = W.decideClient(c, {intencion: 'tatuaje', pregunta_agendar: true, respuesta: W.AGENDA_LINE}, {text: 'quiero checar una cotización para un tatuaje'});
   assert.equal(o.reply, W.ASK_LINE);
   c = {id: 'a4', stage: 'por_cotizar'}; o = W.decideClient(c, {intencion: 'pregunta', pregunta_agendar: true}, {text: 'y cómo funciona para agendar?'}); assert.equal(o.reply, W.QUOTE_FIRST_LINE);
@@ -264,7 +264,36 @@ test('ronda 4: «cómo aparto» tras cotizar → tu texto (no la cuenta); pregun
   let c = {id: 'p1', stage: 'cotizado', price: 2500, msgs: []};
   let o = W.decideClient(c, {intencion: 'pregunta', pide_cuenta: true}, {text: '¿cómo le hago para apartar?', deposit: 'BBVA 1'}); assert.equal(o.reply, W.AGENDA_LINE);
   o = W.decideClient(c, {intencion: 'tatuaje', pide_cuenta: true}, {text: 'pásame los datos de la cuenta', deposit: 'BBVA 1'}); assert.match(o.reply, /BBVA/);
-  c = {id: 'p2', stage: 'nuevo', msgs: []}; o = W.decideClient(c, {intencion: 'pregunta', quiere_agendar: true, pregunta_agendar: true}, {text: '¿cómo se cotiza y cómo se agenda?'}); assert.equal(o.reply, W.ASK_LINE);
+  c = {id: 'p2', stage: 'nuevo', msgs: []}; o = W.decideClient(c, {intencion: 'pregunta', quiere_agendar: true, pregunta_agendar: true}, {text: '¿cómo se cotiza y cómo se agenda?'}); assert.equal(o.reply, W.PROCESS_SHORT);
   c = {id: 'p3', stage: 'nuevo', msgs: []}; o = W.decideClient(c, {intencion: 'pregunta', respuesta: 'Soy un asistente, Víctor revisa todo'}, {text: '¿eres un bot?'}); assert.equal(o.reply, W.BOT_LINE);
   c = {id: 'p4', stage: 'nuevo', msgs: []}; o = W.decideClient(c, {intencion: 'tatuaje'}, {text: '[mandó un audio]', audio: true}); assert.equal(o.reply, ''); assert.ok(o.notify);
+});
+
+test('«¿tienes fechas?» NO manda el depósito ni la cuenta ni «primero agenda»: contesta amable', async () => {
+  const W = await load();
+  const bad = r => /dep[oó]sit|transfer|\$300|cuenta|clabe|primero (tienes|debes)/i.test(r);
+  // antes de cotizar (aunque la IA se equivoque y marque quiere_agendar)
+  let c = {id: 'f1', stage: 'nuevo', msgs: []}; let o = W.decideClient(c, {intencion: 'pregunta', quiere_agendar: true}, {text: '¿qué días tienes?'});
+  assert.ok(o.reply.startsWith(W.AVAIL_PRE_LINE)); assert.ok(!bad(o.reply)); assert.ok(!o.reply.includes(W.AGENDA_LINE));
+  // saludo + fechas no se queda en saludo
+  c = {id: 'f2', stage: 'nuevo', msgs: []}; o = W.decideClient(c, {intencion: 'saludo'}, {text: 'hola, ¿tienes fechas disponibles?'});
+  assert.ok(o.reply.startsWith(W.AVAIL_PRE_LINE)); assert.ok(!bad(o.reply));
+  // ya con idea: pide solo lo que falta
+  c = {id: 'f3', stage: 'recopilando', msgs: [], data: {idea: 'un dragón'}}; o = W.decideClient(c, {intencion: 'pregunta', pregunta_fechas: true}, {text: 'tienes espacio este mes?'});
+  assert.match(o.reply, /zona/); assert.ok(!bad(o.reply));
+  // después de cotizar, aunque ya se le haya mandado el texto antes: ni cuenta ni presión, y te avisa a ti
+  c = {id: 'f4', stage: 'cotizado', price: 2500, agendaSent: true, msgs: []};
+  o = W.decideClient(c, {intencion: 'pregunta', quiere_agendar: true}, {text: 'y qué fechas tienes?', deposit: 'BBVA 1'});
+  assert.equal(o.reply, W.AVAIL_POST_LINE); assert.ok(!/BBVA/.test(o.reply)); assert.ok(!bad(o.reply)); assert.ok(o.notify); assert.equal(c.stage, 'cotizado');
+  // sin IA también se entiende
+  assert.equal(W.offlineX('¿tienes fechas?').pregunta_fechas, true);
+  // pero «quiero agendar» sigue funcionando igual
+  c = {id: 'f5', stage: 'cotizado', price: 2500, msgs: []}; o = W.decideClient(c, {intencion: 'pregunta', quiere_agendar: true}, {text: 'quiero agendar, qué días tienes?'}); assert.equal(o.reply, W.AGENDA_LINE);
+  c = {id: 'f6', stage: 'cotizado', price: 2500, agendaSent: true, msgs: []}; o = W.decideClient(c, {intencion: 'pregunta', quiere_agendar: true}, {text: 'sí, quiero agendar', deposit: 'BBVA 1'}); assert.match(o.reply, /BBVA/);
+});
+
+test('el tono ya no borra el «claro» ni el «con gusto», pero sigue sin exclamaciones, emojis ni elogios exagerados', async () => {
+  const W = await load();
+  assert.equal(W.tone('¡Claro! Con gusto te ayudo. ¿De qué tamaño lo quieres?'), 'Claro. Con gusto te ayudo. ¿De qué tamaño lo quieres?');
+  assert.equal(W.tone('¡Qué bien la foto! ¿De qué tamaño lo quieres?'), '¿De qué tamaño lo quieres?');
 });
