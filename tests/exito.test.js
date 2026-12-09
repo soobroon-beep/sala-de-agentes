@@ -297,3 +297,12 @@ test('el tono ya no borra el «claro» ni el «con gusto», pero sigue sin excla
   assert.equal(W.tone('¡Claro! Con gusto te ayudo. ¿De qué tamaño lo quieres?'), 'Claro. Con gusto te ayudo. ¿De qué tamaño lo quieres?');
   assert.equal(W.tone('¡Qué bien la foto! ¿De qué tamaño lo quieres?'), '¿De qué tamaño lo quieres?');
 });
+
+test('respuestas, reacciones y menciones a tus historias: Sofi no contesta', async () => {
+  const W = await load();
+  assert.equal(W.isStoryMsg({text: 'jaja qué chido', reply_to: {story: {id: '1', url: 'x'}}}), true);
+  assert.equal(W.isStoryMsg({text: '🔥', reply_to: {story: {id: '1'}}}), true);
+  assert.equal(W.isStoryMsg({attachments: [{type: 'story_mention'}]}), true);
+  assert.equal(W.isStoryMsg({text: 'hola, quiero cotizar', reply_to: {mid: 'm1'}}), false); // responder a un mensaje normal sí se contesta
+  assert.equal(W.isStoryMsg({text: 'hola'}), false);
+});

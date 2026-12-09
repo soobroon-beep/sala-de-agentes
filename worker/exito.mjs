@@ -369,14 +369,17 @@ export const LOC_RX = /d[oó]nde (est[aá]s|es|queda|te ubicas|tatu[aá]s)|ubica
 export const clientUser = (c, now = new Date()) => `HOY: ${now.toLocaleDateString('es-MX', {timeZone: TZ, dateStyle: 'full'})}\nETAPA: ${c.stage}\nDATOS YA JUNTADOS: ${JSON.stringify(c.data || {})}\nPLÁTICA (lo más reciente al final):\n${transcript(c)}`;
 export function transcript(c) { return (c.msgs || []).slice(-14).map(m => (m.f === 'c' ? 'Cliente' : m.f === 'p' ? 'Víctor' : 'Tú (asistente)') + ': ' + m.t).join('\n'); }
 
+/* Respuestas, reacciones o menciones a tus historias: se guardan para que las veas, pero Sofi NO contesta */
+export const isStoryMsg = m => !!(m && ((m.reply_to && m.reply_to.story) || (m.attachments || []).some(a => a && (a.type === 'story_mention' || a.type === 'reaction'))));
 async function onClient(env, sa, cfg, ev) {
   const uid = cfg.uid, from = ev.sender.id, m = ev.message || {}, at = ev.timestamp || Date.now();
   const image = (m.attachments || []).some(a => a && (a.type === 'image' || a.type === 'share')), audio = (m.attachments || []).some(a => a && a.type === 'audio');
-  const text = clip(m.text || (image ? '[mandó una foto]' : audio ? '[mandó un audio]' : (m.attachments || []).length ? '[mandó un archivo]' : ''), 1000); if (!text) return;
+  const story = isStoryMsg(m), text = clip((story ? '[Historia] ' : '') + (m.text || (image ? '[mandó una foto]' : audio ? '[mandó un audio]' : (m.attachments || []).length ? '[mandó un archivo]' : '')), 1000); if (!text) return;
   let c = await getConv(sa, uid, from) || {id: from, stage: 'nuevo', msgs: [], createdAt: Date.now(), bot: true};
   if (c.stage !== 'nuevo' && Date.now() - (c.updatedAt || 0) > 45 * 864e5 && ['no_cliente', 'manual', 'agendado'].includes(c.stage)) { c = {id: from, stage: 'nuevo', msgs: c.msgs, createdAt: Date.now(), bot: true, user: c.user, name: c.name}; } // volvió después de mes y medio: plática nueva
   if (!c.user) { const p = await igProfile(cfg, from); c.user = p.username || ''; c.name = p.name || ''; }
   c.msgs.push({f: 'c', t: text, at, mid: m.mid}); c.unread = true; await putConv(sa, uid, c);
+  if (story) return; // respuesta/reacción a una historia: no se contesta
   await sleep(+env.DEBOUNCE_MS || 7000); // si manda varios mensajes seguidos, se contesta una sola vez al final
   const fresh = await getConv(sa, uid, from); if (!fresh || (fresh.msgs || []).slice(-1)[0].mid !== m.mid) return; c = fresh;
   const app = await appCfg(sa, uid); if (app.dmOn === false || (app.paused || {})[from]) return;
