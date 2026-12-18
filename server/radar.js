@@ -65,20 +65,40 @@ function structure(c, name) {
 
 /* ───────── fuentes ───────── */
 const binance4h = async sym => (await get(`https://data-api.binance.vision/api/v3/klines?symbol=${sym}&interval=4h&limit=300`)).map(k => ({t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], tb: +k[9]}));
-async function yahoo(sym) {
-  const j = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1h&range=90d`), r = j.chart.result[0], q = r.indicators.quote[0];
-  const c = r.timestamp.map((t, i) => ({t: t * 1000, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume[i] || 0})).filter(x => x.c != null && x.h != null);
-  return c;
+// Yahoo limita a los servidores de GitHub si se le pregunta todo a la vez: se pregunta en fila, se alterna el host
+// y, si aún así no responde, se usa Stooq (velas diarias) para no quedarse sin bolsa.
+let yq = Promise.resolve(); const ycache = {};
+const STOOQ = {'^GSPC': '^spx', '^IXIC': '^ndq', '^VIX': 'vi.f', 'DX-Y.NYB': 'dx.f', '^TNX': '10usy.b'};
+function yahoo(sym) {
+  if (ycache[sym]) return ycache[sym];
+  const job = yq.then(async () => {
+    let last;
+    for (const host of ['query2', 'query1']) {
+      try {
+        const j = await get(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1h&range=90d`, {tries: 1}), r = j.chart.result[0], q = r.indicators.quote[0];
+        return r.timestamp.map((t, i) => ({t: t * 1000, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume[i] || 0})).filter(x => x.c != null && x.h != null);
+      } catch (e) { last = e; await sleep(2500); }
+    }
+    if (STOOQ[sym]) {
+      const csv = await get(`https://stooq.com/q/d/l/?s=${encodeURIComponent(STOOQ[sym])}&i=d`, {json: false}), rows = csv.trim().split('\n').slice(1).map(l => l.split(','));
+      const c = rows.map(r => ({t: Date.parse(r[0]), o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] || 0})).filter(x => isFinite(x.c) && x.c > 0);
+      if (c.length > 50) { c.daily = true; return c; }
+    }
+    throw last;
+  });
+  yq = job.catch(() => {}).then(() => sleep(1200));
+  return (ycache[sym] = job);
 }
+const to4h = c => c.daily ? c : group(c, 4);
 
 /* ═════════ Orión · estructura 4 h ═════════ */
 async function orion() {
   const out = {id: 'orion', assets: {}, notes: [], errs: []}, W8 = {BTC: .45, ETH: .2, SPX: .2, NDX: .15};
-  const tasks = {BTC: () => binance4h('BTCUSDT'), ETH: () => binance4h('ETHUSDT'), SPX: async () => group(await yahoo('^GSPC'), 4), NDX: async () => group(await yahoo('^IXIC'), 4)};
+  const tasks = {BTC: () => binance4h('BTCUSDT'), ETH: () => binance4h('ETHUSDT'), SPX: async () => to4h(await yahoo('^GSPC')), NDX: async () => to4h(await yahoo('^IXIC'))};
   const names = {BTC: 'Bitcoin', ETH: 'Ethereum', SPX: 'S&P 500', NDX: 'Nasdaq'};
   let s = 0, wsum = 0;
   await Promise.all(Object.entries(tasks).map(async ([k, fn]) => {
-    try { const c = await fn(), r = structure(c, names[k]); if (!r) throw new Error('pocas velas'); out.assets[k] = Object.assign(r, {candles: k === 'BTC' ? c.slice(-60).map(x => [x.t, +x.c.toFixed(0)]) : undefined}); s += r.score * W8[k]; wsum += W8[k]; out.notes.push(...r.notes); }
+    try { const c = await fn(), r = structure(c, names[k] + (c.daily ? ' (diario)' : '')); if (!r) throw new Error('pocas velas'); out.assets[k] = Object.assign(r, {candles: k === 'BTC' ? c.slice(-60).map(x => [x.t, +x.c.toFixed(0)]) : undefined}); s += r.score * W8[k]; wsum += W8[k]; out.notes.push(...r.notes); }
     catch (e) { out.errs.push(`${k}: ${clip(e.message, 60)}`); }
   }));
   out.score = wsum ? clamp(s / wsum, -2, 2) : 0; out.conf = clamp(wsum, 0, 1); out.ok = wsum > 0;
@@ -159,7 +179,7 @@ async function pulso() {
     else if (Math.abs(now - wk) >= 20) { s += (now > wk ? .3 : -.3); out.notes.push(`Miedo/codicia cambió de ${wk} a ${now} en una semana`); }
     n++;
   } catch (e) { out.errs.push('miedo y codicia: ' + clip(e.message, 40)); }
-  const chg = async (sym, h) => { const c = await yahoo(sym), L = c.length - 1, b = c[Math.max(0, L - h)]; return {last: c[L].c, pct: (c[L].c / b.c - 1) * 100}; };
+  const chg = async (sym, h) => { const c = await yahoo(sym), L = c.length - 1, b = c[Math.max(0, L - (c.daily ? 1 : h))]; return {last: c[L].c, pct: (c[L].c / b.c - 1) * 100}; };
   try {
     const v = await chg('^VIX', 24); out.data.vix = +v.last.toFixed(1);
     if (v.last > 25 && v.pct > 12) { s -= .8; out.notes.push(`VIX en ${v.last.toFixed(1)} y subiendo ${v.pct.toFixed(0)}%: pánico en la bolsa (risk-off)`); }
