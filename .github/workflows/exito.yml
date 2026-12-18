@@ -2,7 +2,7 @@ name: Agentes del Éxito · contenido 24/7
 # Cada hora el equipo de contenido (server/exito.js) revisa lo que subiste desde la Sala: lo planea, lo edita con el motor de Reels
 # de INKBOT (Chrome invisible; ffmpeg de respaldo), te avisa para que lo apruebes y a su hora lo publica en Instagram.
 # No guarda llaves de Firebase: se identifica con el token firmado de GitHub (id-token) y el servidor «sala-exito» lee/escribe por él.
-# Secreto de ESTE repo: GROQ_KEY (IA gratis).
+# Secretos de ESTE repo: GROQ_KEY (IA gratis). Opcionales para voz natural: GEMINI_KEY, ELEVEN_KEY, ELEVEN_VOICE.
 on:
   schedule: [{cron: '17,47 * * * *'}]
   workflow_dispatch:
@@ -30,6 +30,10 @@ jobs:
         run: node server/exito.js
         env:
           GROQ_KEY: ${{ secrets.GROQ_KEY }}
+          # voz natural (opcionales): llave gratis de Gemini (aistudio.google.com) y/o tu ElevenLabs (+ ID de tu voz clonada)
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          ELEVEN_KEY: ${{ secrets.ELEVEN_KEY }}
+          ELEVEN_VOICE: ${{ secrets.ELEVEN_VOICE }}
           CALENDARIO: ${{ inputs.calendario }}
           REHACER: ${{ inputs.rehacer }}
           PRUEBA: ${{ inputs.prueba }}
