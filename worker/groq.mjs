@@ -42,3 +42,30 @@ export async function groqJSON(key, system, user, {temperature = .5, max = 2500,
   cache.at = 0; // la próxima vez vuelve a preguntar qué modelos hay
   throw new Error('IA sin respuesta (' + last + ')');
 }
+/* Lo mismo pero para texto libre o JSON con mensajes ya armados (el equipo del Taller y las salas en modo automático).
+   Devuelve {text, model}. Un modelo retirado (404) se salta y la lista se vuelve a pedir la próxima vez. */
+export async function groqChat(key, messages, {temperature = .5, max = 1400, json = false, fetchFn = fetch, maxWaitMs = 90e3, signal} = {}) {
+  if (!key) throw new Error('Falta la llave de la IA (GROQ_KEY)');
+  const list = await groqModels(key, fetchFn), t0 = Date.now(), errs = [];
+  for (const model of list) {
+    let note = '';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (signal && signal.aborted) throw new Error('cancelado');
+      const body = {model, temperature, max_tokens: max, messages};
+      if (json && attempt < 2) body.response_format = {type: 'json_object'};
+      if (/gpt-oss/.test(model)) body.reasoning_effort = 'low';
+      try {
+        const r = await fetchFn('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key}, body: JSON.stringify(body), signal});
+        if (r.status === 429) { const ra = Math.min(30, +(r.headers.get('retry-after') || 0) || 4 * (attempt + 1)); note = '429'; if (Date.now() - t0 + ra * 1000 > maxWaitMs) break; await sleep(ra * 1000 + 300); continue; }
+        if (r.status === 400 || r.status === 422) { const txt = await r.text().catch(() => ''); note = r.status + ''; if (/model/i.test(txt) && /not|decommission|exist/i.test(txt)) break; if (json) { attempt = Math.max(attempt, 1); continue; } break; }
+        if (!r.ok) { note = r.status + ''; if (r.status === 401) throw new Error('La llave de Groq no sirve (401): revisa el secreto GROQ_KEY'); break; }
+        const j = await r.json(), text = String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+        if (text) return {text, model: model + ' · Groq'}; note = 'vacía';
+      } catch (e) { if (/401|cancelado/.test(e.message) || (signal && signal.aborted)) throw e; note = String(e.message).slice(0, 50); break; }
+    }
+    errs.push(model + ' ' + (note || '?'));
+    if (Date.now() - t0 > maxWaitMs) break;
+  }
+  cache.at = 0;
+  throw new Error(errs.join(' · ') || 'Groq sin modelos');
+}

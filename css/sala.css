@@ -412,3 +412,9 @@ a.rv-app{text-decoration:none;color:inherit}
 .rd-assets{display:grid;grid-template-columns:1fr 1fr;gap:6px}.rd-assets span{font-size:13px;background:var(--glass2);border:1px solid var(--line);border-radius:12px;padding:6px 8px}.rd-assets small{color:var(--mut);display:block;font-size:11px}.rd-assets .up,.rd-alerts .ok{color:var(--ok)}.rd-assets .dn,.rd-alerts .ko{color:var(--bad)}
 .rd-acc{font-size:13px;margin:4px 0}.rd-acc b{font-family:var(--fh);font-size:22px;color:#e879f9;margin-right:4px}
 .rd-alerts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}.rd-alerts li{border-left:3px solid var(--bad);padding:4px 0 4px 12px}.rd-alerts li.up{border-color:var(--ok)}.rd-alerts p{margin:2px 0;font-size:13px;color:#c9cfdd}.rd-alerts small{color:var(--mut);font-size:11.5px}
+
+/* Celular: «Iniciar sesión» queda como icono redondo para que quepan las 5 pestañas (Historial y Consumo se cortaban y no se podían tocar) */
+.acct-ic{display:none}
+@media (max-width:640px){.acct:has(.acct-in){width:34px;height:34px;padding:0}.acct .acct-in{display:none}.acct .acct-ic{display:block}}
+@media (max-width:480px){.top{gap:4px;padding-left:8px;padding-right:5px}.tabs{-webkit-mask-image:none;mask-image:none}.tabs a{padding:6px 4px;font-size:11px}.cfg-g{width:32px;height:32px}.acct:has(.acct-in){width:32px;height:32px}}
+@media (max-width:374px){.brand{display:none}}

@@ -62,26 +62,32 @@ async function salaState() { const d = await getDoc('sala'); try { return d && d
 
 /* ───────── IA: SIEMPRE la gratis (IA gratis de VORTEX → Groq de respaldo). Nunca «Tu IA» (tu clave de pago):
    el modo automático corre 24/7 y gastaba tu saldo de Claude sin que usaras la app. ───────── */
+/* Por qué fallaba (dic 2026, 9 de 10 sesiones del Taller): la IA gratis de VORTEX solo da 1 respuesta cada 45 s por red y el equipo
+   habla varias veces seguidas; el respaldo de Groq tenía una lista fija con un modelo ya retirado (404) y ante un 429 esperaba 8 s fijos
+   y se rendía sin anotarlo. Ahora: Groq usa los modelos que existen HOY y espera lo que pide, y si todo falla se respeta el
+   «Retry after» de VORTEX y se le vuelve a preguntar una vez. */
+let groqMod = null;
+const sleepMs = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(ok, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); no(new Error('cancelado')); }, {once: true}); });
 async function ai(messages, o = {}) {
   const L = globalThis.CCTLLM;
   try { L.ownSave && L.ownSave(null); } catch {}
   const spec = o.purpose === 'spec', json = o.purpose === 'json', errs = [];
-  try {
+  const vortex = async () => {
     const r = await L.chat(messages, {purpose: 'text', noOwn: true, maxTokens: spec ? 1800 : json ? 1600 : 1100, temperature: spec ? .3 : json ? .2 : .5, signal: o.signal});
-    const text = String(r.text || '').trim(); if (text) return {text, model: String(r.model || '')};
-  } catch (e) { errs.push('VORTEX: ' + clip(e.message, 80)); }
+    const text = String(r.text || '').trim(); if (!text) throw new Error('respuesta vacía'); return {text, model: String(r.model || '')};
+  };
+  let retryAfter = 0;
+  try { return await vortex(); } catch (e) { errs.push('VORTEX: ' + clip(e.message, 80)); const m = /retry after (\d+)\s*s/i.exec(e.message); if (m) retryAfter = +m[1]; }
+  if (o.signal && o.signal.aborted) throw new Error('cancelado');
   const key = process.env.GROQ_KEY;
-  if (key) for (const model of ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b']) {
-    for (let t = 0; t < 2; t++) {
-      try {
-        const body = {model, temperature: spec || json ? .25 : .5, max_tokens: spec ? 2200 : 1400, messages};
-        if (json) body.response_format = {type: 'json_object'};
-        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key}, body: JSON.stringify(body)});
-        if (r.status === 429) { await new Promise(ok => setTimeout(ok, 8000)); continue; }
-        if (!r.ok) { errs.push(model + ' ' + r.status); break; }
-        const j = await r.json(), text = String(j.choices && j.choices[0].message.content || '').trim(); if (text) return {text, model: model + ' · Groq'};
-      } catch (e) { errs.push(model + ': ' + clip(e.message, 60)); break; }
-    }
+  if (key) {
+    try {
+      groqMod = groqMod || await import('../worker/groq.mjs');
+      return await groqMod.groqChat(key, messages, {temperature: spec || json ? .25 : .5, max: spec ? 2200 : 1400, json, maxWaitMs: 90e3, signal: o.signal});
+    } catch (e) { if (o.signal && o.signal.aborted) throw e; errs.push('Groq: ' + clip(e.message, 160)); }
+  }
+  if (retryAfter && retryAfter <= 60) { // el límite de VORTEX ya pasó mientras se intentaba Groq, o falta poco
+    try { await sleepMs((retryAfter + 2) * 1000, o.signal); return await vortex(); } catch (e) { if (o.signal && o.signal.aborted) throw e; errs.push('VORTEX (2.º intento): ' + clip(e.message, 60)); }
   }
   throw new Error('Ninguna IA respondió (' + errs.join(' · ') + ')');
 }

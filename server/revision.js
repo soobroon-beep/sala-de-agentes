@@ -26,7 +26,10 @@ async function openApp(browser, app, dev) {
   const ctx = await browser.newContext({viewport: dev.vp, isMobile: dev.mobile, hasTouch: dev.mobile, deviceScaleFactor: dev.mobile ? 2 : 1, locale: 'es-MX', timezoneId: 'America/Mexico_City'});
   const page = await ctx.newPage(); page.__where = 'al abrir';
   page.on('pageerror', e => errs.push({kind: 'js', msg: clip(e.message, 220), where: page.__where}));
-  page.on('console', m => { if (m.type() === 'error' && !NOISE.test(m.text())) errs.push({kind: 'console', msg: clip(m.text(), 220), where: page.__where}); });
+  // Lo que escribe el iframe de inicio de sesión de Google/Firebase (otro dominio) no es código de la app: en celular Firebase lo carga
+  // de entrada y Chrome rechaza su «requestStorageAccess» por ser de terceros (falsa alarma de dic 2026 en VORTEX; el inicio de sesión funciona igual)
+  const AUTH_FRAME = /firebaseapp\.com\/__\/auth|accounts\.google\.com|apis\.google\.com/;
+  page.on('console', m => { if (m.type() !== 'error' || NOISE.test(m.text())) return; let src = ''; try { src = (m.location() || {}).url || ''; } catch {} if (AUTH_FRAME.test(src) || /^requestStorageAccess:/.test(m.text())) return; errs.push({kind: 'console', msg: clip(m.text(), 220), where: page.__where}); });
   const origin = new URL(app.url).origin;
   page.on('response', r => { const u = r.url(), st = r.status(); if (st >= 500 || (st >= 400 && u.startsWith(origin) && !/favicon|\.map$/.test(u))) http.push(`${st} ${clip(u.split('?')[0], 140)}`); });
   const t0 = Date.now(); let main = null, err = '';
