@@ -68,6 +68,7 @@ const binance4h = async sym => (await get(`https://data-api.binance.vision/api/v
 // Yahoo limita a los servidores de GitHub si se le pregunta todo a la vez: se pregunta en fila, se alterna el host
 // y, si aún así no responde, se usa Stooq (velas diarias) para no quedarse sin bolsa.
 let yq = Promise.resolve(); const ycache = {};
+const CNBC = {'^GSPC': '.SPX', '^IXIC': '.IXIC', '^VIX': '.VIX', 'DX-Y.NYB': '.DXY', '^TNX': 'US10Y'};
 const STOOQ = {'^GSPC': '^spx', '^IXIC': '^ndq', '^VIX': 'vi.f', 'DX-Y.NYB': 'dx.f', '^TNX': '10usy.b'};
 function yahoo(sym) {
   if (ycache[sym]) return ycache[sym];
@@ -79,6 +80,14 @@ function yahoo(sym) {
         return r.timestamp.map((t, i) => ({t: t * 1000, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume[i] || 0})).filter(x => x.c != null && x.h != null);
       } catch (e) { last = e; await sleep(2500); }
     }
+    if (CNBC[sym]) { // CNBC: velas intradía (se juntan en bloques de 4 h por hora real)
+      for (const rng of ['1M', '5D']) {
+        try {
+          const j = await get(`https://ts-api.cnbc.com/harmony/app/charts/${rng}.json?symbol=${encodeURIComponent(CNBC[sym])}`, {tries: 1}), bars = ((j.barData || {}).priceBars || []).map(b => ({t: +b.tradeTimeinMills, o: +b.open, h: +b.high, l: +b.low, c: +b.close, v: +b.volume || 0})).filter(b => isFinite(b.c) && b.c > 0 && b.t);
+          if (bars.length > 30) { bars.bucket = true; return bars; }
+        } catch (e) { last = e; }
+      }
+    }
     if (STOOQ[sym]) {
       const csv = await get(`https://stooq.com/q/d/l/?s=${encodeURIComponent(STOOQ[sym])}&i=d`, {json: false}), rows = csv.trim().split('\n').slice(1).map(l => l.split(','));
       const c = rows.map(r => ({t: Date.parse(r[0]), o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] || 0})).filter(x => isFinite(x.c) && x.c > 0);
@@ -89,7 +98,11 @@ function yahoo(sym) {
   yq = job.catch(() => {}).then(() => sleep(1200));
   return (ycache[sym] = job);
 }
-const to4h = c => c.daily ? c : group(c, 4);
+function by4h(c) { // velas de cualquier tamaño → bloques de 4 h por hora real
+  const m = new Map(); for (const x of c) { const k = Math.floor(x.t / 144e5); const b = m.get(k); if (!b) m.set(k, Object.assign({}, x)); else { b.h = Math.max(b.h, x.h); b.l = Math.min(b.l, x.l); b.c = x.c; b.v += x.v; } }
+  return [...m.values()].sort((a, b) => a.t - b.t);
+}
+const to4h = c => c.daily ? c : c.bucket ? by4h(c) : group(c, 4);
 
 /* ═════════ Orión · estructura 4 h ═════════ */
 async function orion() {
@@ -179,7 +192,7 @@ async function pulso() {
     else if (Math.abs(now - wk) >= 20) { s += (now > wk ? .3 : -.3); out.notes.push(`Miedo/codicia cambió de ${wk} a ${now} en una semana`); }
     n++;
   } catch (e) { out.errs.push('miedo y codicia: ' + clip(e.message, 40)); }
-  const chg = async (sym, h) => { const c = await yahoo(sym), L = c.length - 1, b = c[Math.max(0, L - (c.daily ? 1 : h))]; return {last: c[L].c, pct: (c[L].c / b.c - 1) * 100}; };
+  const chg = async (sym, h) => { const c = await yahoo(sym), L = c.length - 1, tgt = c[L].t - h * 3600e3 * (c.daily ? 1.4 : 1); let b = c[0]; for (const x of c) if (x.t <= tgt) b = x; return {last: c[L].c, pct: (c[L].c / b.c - 1) * 100}; };
   try {
     const v = await chg('^VIX', 24); out.data.vix = +v.last.toFixed(1);
     if (v.last > 25 && v.pct > 12) { s -= .8; out.notes.push(`VIX en ${v.last.toFixed(1)} y subiendo ${v.pct.toFixed(0)}%: pánico en la bolsa (risk-off)`); }
