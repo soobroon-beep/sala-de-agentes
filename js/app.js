@@ -92,6 +92,7 @@
         <a class="btn pri" href="#/sala/${encodeURIComponent(r.id)}">${ic('play', 16)}Entrar a la sala</a></article>`).join('')}
         ${revCard()}
         ${window.SalaExito ? window.SalaExito.card() : ''}
+        ${window.SalaRadar ? window.SalaRadar.card() : ''}
         <a class="card glass" href="#/memoria" style="--c:#fb923c"><div class="card-top"><div class="stack"><span class="av" style="--c:#fb923c;width:38px;height:38px"><img src="icons/bots/cometa.png" alt=""></span><span class="av" style="--c:#20bf9f;width:38px;height:38px"><img src="icons/bots/robot.png" alt=""></span><span class="av" style="--c:#548fff;width:38px;height:38px"><img src="icons/bots/estrella.png" alt=""></span></div></div>
           <h2>Memoria compartida</h2><p>Claude, ChatGPT y Gemini leen qué estás creando y guardan lo que avanzan, para no volver a explicarles el contexto.</p><div class="chips"><span>3 IAs</span><span>Bitácora y proyectos</span></div><span class="btn pri">${ic('open', 16)}Abrir memoria</span></a>
         <a class="card glass new" href="#/editor/nueva"><span class="plus">${ic('plus', 26)}</span><h2>Crear sala</h2><p>Arma tu propio equipo: nombre, papel e instrucciones de cada agente, quién revisa a quién y qué datos usan.</p></a>
@@ -644,6 +645,7 @@
     else if (h[0] === 'consumo') { if (h[1]) curRoom = h[1]; paintNav(); consumo(h[1] || null); pullServer(); }
     else if (h[0] === 'revision') { if (h[1]) curRoom = h[1]; paintNav(); revision(h[1] || null); pullServer(); }
     else if (h[0] === 'memoria') { if (h[1]) curRoom = h[1]; paintNav(); if (h[1]) roomMemory(h[1]); else memHome(); }
+    else if (h[0] === 'radar' && window.SalaRadar) { curRoom = null; paintNav(); window.SalaRadar.render(view); }
     else if (h[0] === 'exito' && window.SalaExito) { curRoom = null; paintNav(); window.SalaExito.render(view, h.slice(1)); }
     else if (h[0] === 'editor') { if (h[1] === 'nueva' && draft && draft._for === 'nueva' && !$('.edit')) { draft = null; } editor(h[1] || 'nueva'); }
     else { home(); pullServer(); }

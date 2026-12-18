@@ -45,6 +45,13 @@ Sin sesión funciona con la IA gratis y guarda en el dispositivo; enviar a Nova 
 ## Pruebas
 `node --test tests/`
 
+## Ojos de Dios · radar de mercado (cripto + bolsa)
+Sala `#/radar` (`js/radar.js`) y servidor `server/radar.js`, cada 30 min (flujo «Ojos de Dios», `radar.yml`). Fuentes gratis:
+- **Orión** — estructura 4 h de BTC, ETH (Binance), S&P 500 y Nasdaq (Yahoo): nube EMA 100, rupturas de máximos/mínimos, money flow y volumen.
+- **Leviatán** — ballenas y flujos: compras/ventas agresivas en spot, prima de Coinbase (EE. UU.), open interest vs precio, funding y long/short (OKX, respaldo Hyperliquid), liquidaciones y stablecoins (DefiLlama).
+- **Pulso** — miedo y codicia, VIX, dólar (DXY) y bono a 10 años. **Heraldo** / **Atlas** — noticias cripto y globales leídas por la IA (Groq). **Cronos** — calendario de alto impacto (Forex Factory).
+- **Oráculo** — suma ponderada; avisa al celular solo si coinciden ≥4 agentes (incluye estructura o ballenas), va contra la tendencia de 4 h y se confirma 2 revisiones seguidas, con descanso de 24 h. Mide si cada aviso acertó a 24 y 72 h. Sensibilidad y pausa desde la app (documento `radar`); estado en `radar_srv` (lo guarda el Worker, `/srv/radar`).
+
 ## Agentes del Éxito (Instagram y TikTok)
 Sala propia (`#/exito`, `js/exito.js`) para tus redes de tatuador. Tú subes fotos y videos (van a tu Google Drive, carpeta «Agentes del Éxito (Sala)») y das Sí / No; el resto corre solo:
 - **Contenido (cada hora, `server/exito.js`)**: Kai planea (gancho, textos, caption, hashtags, día: 3 Reels + 2 publicaciones por semana), Dara (directora de arte) elige el look de la edición —viral, cinematográfico, japonés con tinta, oscuro, minimal o neón— y entiende los cambios de look que pidas en la caja de cambios (Beto elige la música que va con ese look), Rex edita los Reels con el **motor de Reels de INKBOT** en un Chrome invisible (ffmpeg de respaldo), Luna te avisa para revisar (Sí / No / caja de cambios), Max publica en Instagram (Reels fuera de la cuadrícula por defecto) y deja el video para TikTok, Vera audita los números cada semana y Tito busca tendencias.

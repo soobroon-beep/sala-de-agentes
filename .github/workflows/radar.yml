@@ -1,0 +1,24 @@
+name: Ojos de Dios · radar de mercado 24/7
+# Cada 30 min: Orión (estructura 4 h), Leviatán (ballenas y flujos), Pulso (sentimiento), Heraldo (noticias cripto),
+# Atlas (noticias globales) y Cronos (calendario) le pasan su lectura al Oráculo. Si hay confluencia fuerte de un posible
+# cambio de tendencia, te llega una notificación al celular. Todo con fuentes gratis; la IA es la de siempre (GROQ_KEY).
+# No guarda llaves de Firebase: se identifica con el token firmado de GitHub y el servidor «sala-exito» guarda el estado.
+on:
+  schedule: [{cron: '7,37 * * * *'}]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency: {group: radar, cancel-in-progress: false}
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Ojos de Dios
+        run: node server/radar.js
+        env:
+          GROQ_KEY: ${{ secrets.GROQ_KEY }}

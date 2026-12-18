@@ -531,6 +531,11 @@ async function srv(req, env, path) {
     if (!cfg.uid) return J({ok: false}); const b = await req.json(); if (typeof b.s !== 'string' || b.s.length > 900000) return new Response('Muy grande', {status: 413});
     await fsMerge(sa, `users/${cfg.uid}/data/exito_srv`, {s: b.s, at: Date.now()}); return J({ok: true});
   }
+  if (path === '/srv/radar') { // «Ojos de Dios»: el radar de mercado guarda/lee su estado (solo radar_srv)
+    if (!cfg.uid) return J({ok: false});
+    if (req.method === 'POST') { const b = await req.json(); if (typeof b.s !== 'string' || b.s.length > 900000) return new Response('Muy grande', {status: 413}); await fsMerge(sa, `users/${cfg.uid}/data/radar_srv`, {s: b.s, at: Date.now()}); return J({ok: true}); }
+    const [d, c] = await Promise.all([fsGet(sa, `users/${cfg.uid}/data/radar_srv`), fsGet(sa, `users/${cfg.uid}/data/radar`)]); return J({ok: true, s: d && d.s || '', cfg: c || {}});
+  }
   if (path === '/srv/config' && req.method === 'POST') { const b = await req.json(); const o = {}; if (typeof b.calendarId === 'string' && b.calendarId.length < 200) o.calendarId = b.calendarId; if (Object.keys(o).length) await fsMerge(sa, 'exito/config', o); return J({ok: true}); }
   if (path === '/srv/brain') { // GET: lo que sabe tu cerebro de tatuaje · POST {events}: le manda lo que hizo el equipo
     try {
@@ -628,7 +633,7 @@ export default {
       }
       if (path === '/push/send' && req.method === 'POST') { // el servidor de contenido (GitHub Actions de la Sala) manda sus avisos por aquí
         if (!await trusted(req, env)) return new Response('No autorizado', {status: 401});
-        const b = await req.json().catch(() => ({})); const msgs = (Array.isArray(b.msgs) ? b.msgs : []).map(m => ({title: clip(m.title, 80), body: clip(m.body, 300), tag: clip(m.tag || 'exito', 30), url: /^https:\/\/soobroon-beep\.github\.io\/InkBot\/[#\/a-z]*$/.test(m.href || '') ? m.href : SALA + '#/exito' + (/^\/[a-z]+$/.test(m.path || '') ? m.path : '')}));
+        const b = await req.json().catch(() => ({})); const msgs = (Array.isArray(b.msgs) ? b.msgs : []).map(m => ({title: clip(m.title, 80), body: clip(m.body, 300), tag: clip(m.tag || 'exito', 30), url: /^https:\/\/soobroon-beep\.github\.io\/InkBot\/[#\/a-z]*$/.test(m.href || '') ? m.href : m.app === 'radar' ? SALA + '#/radar' : SALA + '#/exito' + (/^\/[a-z]+$/.test(m.path || '') ? m.path : '')}));
         return new Response(JSON.stringify({ok: true, sent: await pushAll(env, msgs)}), {headers: {'content-type': 'application/json'}});
       }
       if (path === '/privacidad') return new Response(PRIVACY, {headers: {'content-type': 'text/html; charset=utf-8'}});
