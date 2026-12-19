@@ -86,7 +86,7 @@ NO pongas símbolo, monedas ni temporalidad: los fija la sala.`;
     {id: 'novahub', name: 'Nova HUB', url: 'https://soobroon-beep.github.io/Nova-HUB/', repo: 'Nova-HUB', ping: 'https://nova-hub-push.soobroon.workers.dev/ai/status', agent: ['hubble', 'Hubble', 'planeta', '#548fff']},
     {id: 'neural', name: 'Neural Brain', url: 'https://soobroon-beep.github.io/Neural-Brain-Claude/', repo: 'Neural-Brain-Claude', agent: ['synapse', 'Synapse', 'pulpo', '#f472b6']},
     {id: 'inkbot', name: 'INKBOT PRO', url: 'https://soobroon-beep.github.io/InkBot/', repo: 'InkBot', agent: ['tinta', 'Tinta', 'cometa', '#fb923c']},
-    {id: 'sala', name: 'Sala de agentes', url: 'https://soobroon-beep.github.io/sala-de-agentes/', repo: 'sala-de-agentes', agent: ['eco', 'Eco', 'vortice', '#a3e635']},
+    {id: 'sala', name: 'Nova Agents', url: 'https://soobroon-beep.github.io/sala-de-agentes/', repo: 'sala-de-agentes', agent: ['eco', 'Eco', 'vortice', '#a3e635']},
     {id: 'moldes', name: "Moldes Gaby's", url: 'https://soobroon-beep.github.io/moldesgabys/', repo: 'moldesgabys', agent: ['lira', 'Lira', 'luna', '#f0b90b']}
   ];
   const INSPECT = 'Eres {name}, inspector de la app {app} del usuario. Tu herramienta ya abrió la app con un navegador real en PC y celular, apretó sus botones, midió la carga y revisó sus tareas automáticas en GitHub. Con esos datos REALES dile a Quasar (el probador) en pocas líneas: si la app funciona, qué falló exactamente (con la evidencia), qué tan grave es para el usuario y qué botones o partes debe volver a probar. Si todo está bien, dilo en una frase. No inventes nada fuera de los datos.';

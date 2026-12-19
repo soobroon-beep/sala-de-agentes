@@ -21,7 +21,7 @@
   function Scene(host, room) {
     const agents = room.flow.map(id => room.agents.find(a => a.id === id)).filter(Boolean), nodes = new Map();
     host.innerHTML = `<svg class="sc-links" aria-hidden="true"><defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g class="sc-back"></g><g class="sc-ring"></g><g class="sc-pk"></g></svg>
-      <div class="sc-core"><div class="sc-core-ring"></div><img src="icons/bots/${esc(room.icon)}.png" alt=""><b class="sc-round">Lista</b><small class="sc-status">Esperando tu pedido</small></div>
+      <div class="sc-core"><div class="sc-core-ring"></div><img src="icons/bots/${esc(room.icon)}.png" alt=""><div class="sc-core-t"><b class="sc-round">Lista</b><small class="sc-status">Esperando tu pedido</small></div></div><div class="sc-legend"><span><i class="lg-f"></i>pasa el trabajo</span><span><i class="lg-b"></i>regresa para corregir</span></div>
       <div class="sc-nodes"></div><div class="sc-cap" hidden><span class="sc-cap-av"></span><p></p></div>`;
     const svg = host.querySelector('svg'), gRing = svg.querySelector('.sc-ring'), gBack = svg.querySelector('.sc-back'), gPk = svg.querySelector('.sc-pk'), box = host.querySelector('.sc-nodes');
     const all = agents.concat([{id: 'user', name: 'Tú', role: room.final === 'proposal' ? 'Nova Bot Lab' : 'Informe', icon: null, color: '#e8ecf5'}]);
@@ -32,14 +32,22 @@
       box.appendChild(el); nodes.set(a.id, {a, el, x: 0, y: 0});
     }
     const paths = new Map(); let W = 0, H = 0;
-    function layout() {
+    function layout() { // flujo de trabajo: en PC de izquierda a derecha (en zigzag); en el celular, de arriba abajo
       const r = host.getBoundingClientRect(); W = r.width; H = r.height; svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-      const n = all.length, narrow = W < 560, cx = W / 2, cy = narrow ? H * .41 : H / 2 + 6, rx = W * (narrow ? .37 : .37), ry = H * (narrow ? .29 : .35);
-      all.forEach((a, i) => { const t = -Math.PI / 2 + (i / n) * Math.PI * 2, N = nodes.get(a.id); N.x = cx + rx * Math.cos(t); N.y = cy + ry * Math.sin(t); N.el.style.left = N.x + 'px'; N.el.style.top = N.y + 'px'; N.el.classList.toggle('lbl-left', Math.cos(t) < -.35); N.el.classList.toggle('bub-down', Math.sin(t) < -.6); });
+      // serpentina: tantas columnas como quepan; cada fila va y regresa, así nunca se sale del lienzo
+      const n = all.length, narrow = W < 640, NW = narrow ? 140 : 176, gap = narrow ? 18 : 56;
+      const cols = Math.max(1, Math.min(n, Math.floor((W - 24 + gap) / (NW + gap)))), rows = Math.ceil(n / cols);
+      const rh = rows > 1 ? Math.min(narrow ? 120 : 160, (H - 190) / (rows - 1)) : 0, top = Math.max(narrow ? 100 : 120, (H + 30) / 2 - (rows - 1) * rh / 2);
+      const gx0 = (W - (cols - 1) * (NW + gap)) / 2;
+      all.forEach((a, i) => { const N = nodes.get(a.id), r = Math.floor(i / cols), k = i % cols;
+        N.x = gx0 + (r % 2 ? cols - 1 - k : k) * (NW + gap);
+        N.y = top + r * rh;
+        N.el.style.left = N.x + 'px'; N.el.style.top = N.y + 'px'; N.el.classList.toggle('lbl-left', false); N.el.classList.toggle('bub-down', N.y < H * .4); });
       gRing.innerHTML = ''; gBack.innerHTML = ''; paths.clear();
-      const curve = (A, Bn, k, cls, g) => { const mx = (A.x + Bn.x) / 2, my = (A.y + Bn.y) / 2, qx = mx + (cx - mx) * k, qy = my + (cy - my) * k, p = document.createElementNS(NS, 'path'); p.setAttribute('d', `M${A.x},${A.y} Q${qx},${qy} ${Bn.x},${Bn.y}`); p.setAttribute('class', cls); g.appendChild(p); return p; };
-      for (let i = 0; i < all.length - 1; i++) { const A = nodes.get(all[i].id), Bn = nodes.get(all[i + 1].id), p = curve(A, Bn, .28, 'ln', gRing); p.style.setProperty('--c', A.a.color); paths.set(A.a.id + '>' + Bn.a.id, p); }
-      for (const a of agents) if (a.back && nodes.get(a.back)) { const p = curve(nodes.get(a.id), nodes.get(a.back), .82, 'ln back', gBack); paths.set(a.id + '>' + a.back, p); }
+      const mk = (d, cls, g) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); g.appendChild(p); return p; };
+      const fwd = (A, B) => Math.abs(B.y - A.y) > 30 ? `M${A.x},${A.y} C${A.x},${(A.y + B.y) / 2} ${B.x},${(A.y + B.y) / 2} ${B.x},${B.y}` : `M${A.x},${A.y} C${(A.x + B.x) / 2},${A.y} ${(A.x + B.x) / 2},${B.y} ${B.x},${B.y}`;
+      for (let i = 0; i < all.length - 1; i++) { const A = nodes.get(all[i].id), Bn = nodes.get(all[i + 1].id), p = mk(fwd(A, Bn), 'ln', gRing); p.style.setProperty('--c', A.a.color); paths.set(A.a.id + '>' + Bn.a.id, p); }
+      for (const a of agents) if (a.back && nodes.get(a.back)) { const A = nodes.get(a.id), B = nodes.get(a.back), d = Math.abs(A.y - B.y) > 30 ? `M${A.x},${A.y} Q${Math.max(12, Math.min(A.x, B.x) - (narrow ? 70 : 140))},${(A.y + B.y) / 2} ${B.x},${B.y}` : `M${A.x},${A.y} Q${(A.x + B.x) / 2},${Math.max(40, A.y - 80)} ${B.x},${B.y}`; paths.set(a.id + '>' + a.back, mk(d, 'ln back', gBack)); }
     }
     const ro = new ResizeObserver(() => layout()); ro.observe(host); layout();
 
@@ -56,7 +64,7 @@
     }
     function packet(from, to, color) {
       return new Promise(done => {
-        const p = paths.get(from + '>' + to) || (() => { const A = nodes.get(from), Bn = nodes.get(to); if (!A || !Bn) return null; const x = document.createElementNS(NS, 'path'); x.setAttribute('d', `M${A.x},${A.y} Q${W / 2},${H / 2} ${Bn.x},${Bn.y}`); x.setAttribute('class', 'ln tmp'); gBack.appendChild(x); setTimeout(() => x.remove(), 1800); return x; })();
+        const p = paths.get(from + '>' + to) || (() => { const A = nodes.get(from), Bn = nodes.get(to); if (!A || !Bn) return null; const x = document.createElementNS(NS, 'path'); x.setAttribute('d', `M${A.x},${A.y} Q${(A.x + Bn.x) / 2},${Math.min(A.y, Bn.y) - 90} ${Bn.x},${Bn.y}`); x.setAttribute('class', 'ln tmp'); gBack.appendChild(x); setTimeout(() => x.remove(), 1800); return x; })();
         if (!p) return done(); p.classList.add('hot'); p.style.setProperty('--h', color); setTimeout(() => p.classList.remove('hot'), 1500);
         if (RM()) return done();
         const len = p.getTotalLength(), dots = [0, 1, 2].map(k => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', k ? 2.6 - k * .6 : 4.2); c.setAttribute('fill', color); c.setAttribute('opacity', k ? .55 - k * .15 : 1); if (!k) c.setAttribute('filter', 'url(#glow)'); gPk.appendChild(c); return c; });

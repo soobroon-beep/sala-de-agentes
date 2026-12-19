@@ -1,5 +1,5 @@
 /* SALA DE AGENTES · funciona como app instalada (PWA). Red primero: siempre la versión más nueva; sin conexión, la copia guardada. */
-const CACHE = 'sala-v18', SHELL = ['./', 'index.html', 'css/sala.css', 'js/radar.js', 'js/rooms.js', 'js/engine.js', 'js/cloud.js', 'js/ai.js', 'js/tools.js', 'js/scene.js', 'js/memoria.js', 'js/app.js', 'js/voz-limpia.js', 'js/arqui.js', 'js/exito.js', 'js/conexiones.js', 'js/ajustes.js', 'vortex/llm.js', 'vortex/botlab-engine.js', 'vortex/nova-nexus.js', 'manifest.webmanifest', 'manifest-pc.webmanifest', 'icons/app-192.png', 'icons/app1-192.png', 'icons/app2-192.png', 'icons/app3-192.png'];
+const CACHE = 'sala-v19', SHELL = ['./', 'index.html', 'css/sala.css', 'css/studio.css', 'js/radar.js', 'js/rooms.js', 'js/engine.js', 'js/cloud.js', 'js/ai.js', 'js/tools.js', 'js/scene.js', 'js/memoria.js', 'js/app.js', 'js/voz-limpia.js', 'js/arqui.js', 'js/exito.js', 'js/conexiones.js', 'js/ajustes.js', 'vortex/llm.js', 'vortex/botlab-engine.js', 'vortex/nova-nexus.js', 'manifest.webmanifest', 'manifest-pc.webmanifest', 'icons/app-192.png', 'icons/app1-192.png', 'icons/app2-192.png', 'icons/app3-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 /* Icono elegido en Configuración (1, 2 o 3; por defecto 3): se guarda en la caché «sala-settings» */
@@ -19,8 +19,8 @@ self.addEventListener('fetch', e => {
 
 /* Avisos de Agentes del Éxito (y de toda la Sala) con la app cerrada */
 self.addEventListener('push', e => {
-  let m = {}; try { m = e.data ? e.data.json() : {}; } catch { m = {title: 'Sala de agentes', body: e.data ? e.data.text() : ''}; }
-  e.waitUntil(iconChoice().then(v => self.registration.showNotification(m.title || 'Sala de agentes', {body: m.body || '', tag: m.tag || 'sala', icon: 'icons/app' + v + '-192.png', badge: 'icons/app' + v + '-192.png', data: {url: m.url || './#/exito'}, renotify: true})));
+  let m = {}; try { m = e.data ? e.data.json() : {}; } catch { m = {title: 'Nova Agents', body: e.data ? e.data.text() : ''}; }
+  e.waitUntil(iconChoice().then(v => self.registration.showNotification(m.title || 'Nova Agents', {body: m.body || '', tag: m.tag || 'sala', icon: 'icons/app' + v + '-192.png', badge: 'icons/app' + v + '-192.png', data: {url: m.url || './#/exito'}, renotify: true})));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close(); const url = (e.notification.data && e.notification.data.url) || './#/exito';

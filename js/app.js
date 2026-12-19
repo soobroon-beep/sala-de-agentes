@@ -80,22 +80,71 @@
   const av = (a, s = 34) => a && a.icon ? `<span class="av" style="--c:${a.color};width:${s}px;height:${s}px"><img src="icons/bots/${esc(a.icon)}.png" alt=""></span>` : `<span class="av you" style="width:${s}px;height:${s}px">Tú</span>`;
 
   /* ───────── Inicio: salas ───────── */
+  /* Mini grafo de cada sala: los agentes en fila, conectados; un paquete de luz viaja de uno a otro sin parar */
+  function flowSVG(r, W = 300, H = 74) {
+    const ag = r.flow.map(id => r.agents.find(a => a.id === id)).filter(Boolean).slice(0, 7), n = ag.length + 1, pad = 22, step = (W - pad * 2) / Math.max(1, n - 1), k = 'f' + Math.random().toString(36).slice(2, 7);
+    const P = ag.map((a, i) => ({x: pad + i * step, y: H / 2 + (i % 2 ? -10 : 10), a})).concat([{x: W - pad, y: H / 2, a: null}]);
+    let edges = '', dots = ''; const seg = 1.3, total = (P.length - 1) * seg, kt = Math.min(.98, seg / total).toFixed(3);
+    for (let i = 0; i < P.length - 1; i++) { const A = P[i], B = P[i + 1], d = `M${A.x},${A.y} C${A.x + step / 2},${A.y} ${B.x - step / 2},${B.y} ${B.x},${B.y}`; edges += `<path d="${d}" class="fe"/>`; dots += `<circle r="2.8" fill="${A.a ? A.a.color : '#fff'}" class="fd"><animateMotion dur="${total}s" begin="${(i * seg).toFixed(2)}s" repeatCount="indefinite" path="${d}" keyPoints="0;1;1" keyTimes="0;${kt};1" calcMode="linear"/></circle>`; }
+    const nodes = P.map((p, i) => p.a ? `<g transform="translate(${p.x} ${p.y})"><circle r="15" fill="#15151a" stroke="${p.a.color}" stroke-opacity=".55"/><circle r="15" fill="none" stroke="${p.a.color}" class="fr" style="animation-delay:${((i * seg + seg) % total).toFixed(2)}s;animation-duration:${total}s"/><clipPath id="${k}${i}"><circle r="12"/></clipPath><image href="icons/bots/${esc(p.a.icon)}.png" x="-12" y="-12" width="24" height="24" clip-path="url(#${k}${i})"/></g>`
+      : `<g transform="translate(${p.x} ${p.y})"><rect x="-11" y="-11" width="22" height="22" rx="6" fill="#15151a" stroke="#4a4a55"/><path d="${r.final === 'proposal' ? 'M-4 0h8M0 -4v8' : 'M-5 -3h10M-5 1h10M-5 5h6'}" stroke="#c9cad3" stroke-width="1.6" stroke-linecap="round"/></g>`).join('');
+    return `<svg class="flow" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${edges}${dots}${nodes}</svg>`;
+  }
+  const lastRunOf = id => allRuns().find(x => x.room === id);
+  function activityHTML() {
+    const list = allRuns().slice(0, 9);
+    if (!list.length) return `<div class="act-empty">${ic('clock', 18)}<span>Cuando tus agentes trabajen, aquí ves cada sesión en tiempo real.</span></div>`;
+    return list.map(r => { const o = OUT[r.outcome] || [r.outcome || '—', '']; const room = roomById(r.room); return `<a class="act-row" href="#/sala/${encodeURIComponent(r.room)}/${r.id}"><time>${new Date(r.at).toLocaleTimeString('es-MX', {hour: '2-digit', minute: '2-digit'})}</time>${room ? av(room, 22) : ''}<span class="act-t"><b>${esc(r.roomName || (room && room.name) || '')}</b><small>${esc(r.title || '')}</small></span><span class="st ${o[1]}">${esc(o[0])}</span>${r.auto ? `<span class="st auto" title="Lo hizo el servidor solo">${ic('motor', 11)}</span>` : ''}</a>`; }).join('');
+  }
+  /* Mapa en vivo: cada sala es un marco con sus agentes como nodos (puertos de entrada/salida) y paquetes que viajan */
+  function boardSVG(r) {
+    const ag = r.flow.map(id => r.agents.find(a => a.id === id)).filter(Boolean), list = ag.concat([null]), n = list.length;
+    const NW = 114, NH = 40, GX = 34, GY = 30, cols = Math.min(n, innerWidth < 700 ? 2 : 4), rows = Math.ceil(n / cols), W = cols * NW + (cols - 1) * GX + 24, H = rows * NH + (rows - 1) * GY + 24, k = 'b' + Math.random().toString(36).slice(2, 7);
+    const P = list.map((a, i) => { const row = Math.floor(i / cols), c = row % 2 ? cols - 1 - i % cols : i % cols; return {x: 12 + c * (NW + GX), y: 12 + row * (NH + GY), a, row}; });
+    const seg = 1.1, total = (n - 1) * seg + .6, kt = Math.min(.98, seg / total).toFixed(3); let edges = '', dots = '', nodes = '';
+    for (let i = 0; i < n - 1; i++) { const A = P[i], B = P[i + 1]; let d;
+      if (A.row === B.row) { const rt = B.x > A.x, x1 = rt ? A.x + NW : A.x, x2 = rt ? B.x : B.x + NW, y = A.y + NH / 2, m = (x1 + x2) / 2; d = `M${x1},${y} C${m},${y} ${m},${y} ${x2},${y}`; }
+      else { const x1 = A.x + NW / 2, y1 = A.y + NH, x2 = B.x + NW / 2, y2 = B.y, m = (y1 + y2) / 2; d = `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`; }
+      const col = A.a ? A.a.color : '#c6f432';
+      edges += `<path d="${d}" class="be" style="--c:${col}"/>`;
+      dots += `<circle r="3" fill="${col}" class="bd" opacity="0"><set attributeName="opacity" to="1" begin="${(i * seg).toFixed(2)}s"/><animateMotion dur="${total}s" begin="${(i * seg).toFixed(2)}s" repeatCount="indefinite" path="${d}" keyPoints="0;1;1" keyTimes="0;${kt};1" calcMode="linear"/></circle>`; }
+    P.forEach((p, i) => { const busy = `style="animation-delay:${(i * seg).toFixed(2)}s;animation-duration:${total}s"`;
+      if (p.a) nodes += `<g transform="translate(${p.x} ${p.y})" class="bn" style="--c:${p.a.color}"><rect width="${NW}" height="${NH}" rx="8" class="bn-r"/><rect width="${NW}" height="${NH}" rx="8" class="bn-hot" ${busy}/><rect x="0" y="8" width="2.5" height="${NH - 16}" rx="1" fill="${p.a.color}"/><clipPath id="${k}${i}"><rect x="9" y="8" width="24" height="24" rx="6"/></clipPath><rect x="9" y="8" width="24" height="24" rx="6" fill="${p.a.color}" fill-opacity=".22"/><image href="icons/bots/${esc(p.a.icon)}.png" x="9" y="8" width="24" height="24" clip-path="url(#${k}${i})"/><text x="40" y="18" class="bn-t">${esc(p.a.name.slice(0, 11))}</text><text x="40" y="30" class="bn-s">${esc((p.a.role || '').slice(0, 13))}</text></g>`;
+      else nodes += `<g transform="translate(${p.x} ${p.y})" class="bn out"><rect width="${NW}" height="${NH}" rx="8" class="bn-r"/><rect width="${NW}" height="${NH}" rx="8" class="bn-hot" ${busy}/><text x="12" y="18" class="bn-k">SALIDA</text><text x="12" y="31" class="bn-t">${r.final === 'proposal' ? 'Nova Bot Lab' : 'Informe para ti'}</text></g>`; });
+    return `<svg class="board" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${edges}${nodes}${dots}</svg>`;
+  }
   function home() {
-    curRoom = null; paintNav(); const rs = rooms();
+    curRoom = null; paintNav(); const rs = rooms(), runs = allRuns(), day = runs.filter(r => Date.now() - r.at < 864e5).length;
+    const agents = rs.reduce((n, r) => n + r.agents.length, 0), isSolo = r => (r.id === 'taller-bots' && autoCfg().on !== false) || (r.auto && r.auto.on), solos = rs.filter(isSolo).length + 1;
+    const stat = (v, l, live) => `<div class="hs"><b>${live ? '<i class="ld"></i>' : ''}${v}</b><span>${l}</span></div>`;
+    const rev = R.REVISION;
     view.innerHTML = `<section class="home">
-      <div class="hero"><h1>Salas de agentes</h1><p>Equipos de IA que hablan entre ellos, usan datos reales y te entregan el trabajo terminado. ${C.user() ? '' : '<a href="#" data-a="login">Inicia sesión</a> para guardar tus salas y enviar bots a Nova Bot Lab.'}</p></div>
+      <div class="hero"><div><span class="kick"><i class="ld"></i>Estudio de agentes · en vivo</span><h1>Mapa de agentes</h1><p>Cada marco es un equipo. Los nodos son agentes; las líneas, cómo se pasan el trabajo. ${C.user() ? '' : '<a href="#" data-a="login">Inicia sesión</a> para guardar tus salas.'}</p></div>
+        <div class="hero-x"><a class="btn" href="#/historial">${ic('clock', 15)}Historial</a><a class="btn pri" href="#/editor/nueva">${ic('plus', 16)}Nueva sala</a></div></div>
+      <div class="hstats">${stat(agents, 'agentes')}${stat(rs.length + 1, 'salas')}${stat(solos, 'trabajan 24/7', true)}${stat(day, 'sesiones hoy')}${stat(runs.length, 'sesiones en total')}<div class="hs ai"><b>${esc(AI.label())}</b><span>motor de IA</span></div></div>
+      <div class="canvas">
+        <div class="cv-bar"><span>${ic('layers', 13)}workspace / nova-agents</span><span class="cv-l"><i class="lg-f"></i>flujo de trabajo <i class="lg-d"></i>paquete de información</span></div>
+        <div class="cv-in">${rs.map(r => { const lr = lastRunOf(r.id); return `<a class="frame" href="#/sala/${encodeURIComponent(r.id)}" style="--c:${r.color}">
+          <div class="fr-h">${av(r, 22)}<b>${esc(r.name)}</b>${isSolo(r) ? `<span class="badge live"><i class="ld"></i>24/7</span>` : `<span class="badge">manual</span>`}<span class="fr-go">Abrir ${ic('open', 12)}</span></div>
+          <div class="fr-b">${boardSVG(r)}</div>
+          <div class="fr-f"><span>${r.agents.length} agentes</span><span>${lr ? 'última sesión ' + ago(lr.at) : 'sin sesiones'}</span></div></a>`; }).join('')}
+          <a class="frame" href="#/revision/${rev.id}" style="--c:${rev.color}"><div class="fr-h">${av(rev, 22)}<b>${esc(rev.name)}</b><span class="badge live"><i class="ld"></i>cada 2 h</span><span class="fr-go">Abrir ${ic('open', 12)}</span></div><div class="fr-b">${boardSVG(rev)}</div><div class="fr-f"><span>${rev.agents.length} agentes</span><span>en el servidor</span></div></a>
+          <a class="frame add" href="#/editor/nueva"><span class="plus">${ic('plus', 22)}</span><b>Nuevo equipo</b><small>Arrastra agentes, define quién revisa a quién y ponlos a trabajar.</small></a>
+        </div></div>
       ${autoStrip()}
-      <div class="grid">${rs.map(r => `<article class="card glass" style="--c:${r.color}">
-        <div class="card-top"><div class="stack">${r.flow.map(id => r.agents.find(a => a.id === id)).filter(Boolean).map(a => av(a, 38)).join('')}</div>${r.builtin ? '' : `<button class="ib" data-a="edit" data-id="${r.id}" title="Editar sala">${ic('edit', 16)}</button>`}</div>
-        <h2>${esc(r.name)}</h2><p>${esc(r.desc || '')}</p>
-        <div class="chips">${(r.id === 'taller-bots' && autoCfg().on !== false) || (r.auto && r.auto.on) ? `<span class="on247">${ic('motor', 12)}Funciona solo${r.auto && r.auto.on ? ' · cada ' + r.auto.everyHours + ' h' : ''}</span>` : ''}<span>${r.agents.length} agentes</span><span>${r.final === 'proposal' ? 'Propone bots' : 'Entrega un informe'}</span>${r.agents.some(a => a.tool) ? '<span>Datos reales</span>' : ''}</div>
-        <a class="btn pri" href="#/sala/${encodeURIComponent(r.id)}">${ic('play', 16)}Entrar a la sala</a></article>`).join('')}
-        ${revCard()}
-        ${window.SalaExito ? window.SalaExito.card() : ''}
-        ${window.SalaRadar ? window.SalaRadar.card() : ''}
-        <a class="card glass" href="#/memoria" style="--c:#fb923c"><div class="card-top"><div class="stack"><span class="av" style="--c:#fb923c;width:38px;height:38px"><img src="icons/bots/cometa.png" alt=""></span><span class="av" style="--c:#20bf9f;width:38px;height:38px"><img src="icons/bots/robot.png" alt=""></span><span class="av" style="--c:#548fff;width:38px;height:38px"><img src="icons/bots/estrella.png" alt=""></span></div></div>
-          <h2>Memoria compartida</h2><p>Claude, ChatGPT y Gemini leen qué estás creando y guardan lo que avanzan, para no volver a explicarles el contexto.</p><div class="chips"><span>3 IAs</span><span>Bitácora y proyectos</span></div><span class="btn pri">${ic('open', 16)}Abrir memoria</span></a>
-        <a class="card glass new" href="#/editor/nueva"><span class="plus">${ic('plus', 26)}</span><h2>Crear sala</h2><p>Arma tu propio equipo: nombre, papel e instrucciones de cada agente, quién revisa a quién y qué datos usan.</p></a>
+      <div class="home-cols">
+        <div><div class="sec-h"><h2>Panel de salas</h2><span>${rs.length + 1} equipos</span></div>
+          <div class="tbl">${rs.concat([rev]).map(r => { const lr = lastRunOf(r.id), o = lr ? OUT[lr.outcome] || [lr.outcome, ''] : null, hr = r === rev ? `#/revision/${r.id}` : `#/sala/${encodeURIComponent(r.id)}`; return `<div class="tr" style="--c:${r.color}">${av(r, 30)}<div class="td-n"><b>${esc(r.name)}</b><small>${esc(r.desc || '')}</small></div>
+            <div class="stack">${r.flow.slice(0, 5).map(id => av(r.agents.find(a => a.id === id), 22)).join('')}</div>
+            <span class="td-s">${r === rev || isSolo(r) ? '<span class="badge live"><i class="ld"></i>auto</span>' : '<span class="badge">manual</span>'}</span>
+            <span class="td-l">${o ? `<span class="st ${o[1]}">${esc(o[0])}</span>` : '<span class="st">—</span>'}</span>
+            ${r.builtin || r === rev ? '' : `<button class="ib" data-a="edit" data-id="${r.id}" title="Editar sala">${ic('edit', 14)}</button>`}<a class="btn sm pri" href="${hr}">${ic('play', 13)}Correr</a></div>`; }).join('')}</div>
+          <div class="sec-h"><h2>Más espacios</h2></div>
+          <div class="grid more">${window.SalaExito ? window.SalaExito.card() : ''}${window.SalaRadar ? window.SalaRadar.card() : ''}
+            <a class="card glass" href="#/memoria" style="--c:#fb923c"><div class="card-top"><div class="stack"><span class="av" style="--c:#fb923c;width:30px;height:30px"><img src="icons/bots/cometa.png" alt=""></span><span class="av" style="--c:#20bf9f;width:30px;height:30px"><img src="icons/bots/robot.png" alt=""></span><span class="av" style="--c:#548fff;width:30px;height:30px"><img src="icons/bots/estrella.png" alt=""></span></div></div>
+            <h2>Memoria compartida</h2><p>Claude, ChatGPT y Gemini leen qué estás creando y guardan lo que avanzan.</p><span class="btn pri sm">${ic('open', 14)}Abrir memoria</span></a></div>
+        </div>
+        <aside class="act"><div class="act-h"><b>${ic('motor', 13)}consola</b><span class="badge live"><i class="ld"></i>en vivo</span></div><div class="act-l">${activityHTML()}</div><a class="act-more" href="#/historial">Ver todo el historial ${ic('open', 12)}</a></aside>
       </div>
       <p class="foot">IA: ${esc(AI.label())}. Las pruebas de bots son simulaciones con datos históricos; nada envía órdenes reales.</p></section>`;
   }
@@ -477,7 +526,7 @@
       const rep = ctx.report || (run.events.filter(x => x.type === 'msg').slice(-1)[0] || {}).text || '';
       emit({type: 'note', text: `Cadena: paso el resultado a «${target.name}» en 3 segundos…`}); paintPanel();
       setTimeout(() => { if (live.running) return; location.hash = '#/sala/' + encodeURIComponent(target.id); setTimeout(() => start(target, chainInputs(target, room, rep, ch.goal), {room: room.id, run: run.id}, (depth || 0) + 1), 600); }, 3000); }
-    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification('Sala de agentes', {body: ctx.outcome === 'propuesta' ? 'Nuevo bot aprobado para Nova Bot Lab' : 'La sesión de «' + room.name + '» terminó', icon: 'icons/app' + ((window.SalaAjustes && window.SalaAjustes.icon()) || '3') + '-192.png'}); } catch {}
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification('Nova Agents', {body: ctx.outcome === 'propuesta' ? 'Nuevo bot aprobado para Nova Bot Lab' : 'La sesión de «' + room.name + '» terminó', icon: 'icons/app' + ((window.SalaAjustes && window.SalaAjustes.icon()) || '3') + '-192.png'}); } catch {}
   }
 
   /* ───────── Historial ───────── */
@@ -651,7 +700,7 @@
     else { home(); pullServer(); }
   }
   addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
-  SC.sky($('#sky')); paintAcct(); route(); AI.boot().then(() => { if (!$('.room')) route(); }).catch(() => {});
+  if ($('#sky')) SC.sky($('#sky')); paintAcct(); route(); AI.boot().then(() => { if (!$('.room')) route(); }).catch(() => {});
   setInterval(() => { if (!document.hidden) pullServer(); }, 60000); // lo que hacen tus agentes en el servidor se actualiza solo
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   function loadDraft(d) { draft = Object.assign(d, {_for: 'arqui'}); wz = {step: 4, ag: null, agDraft: null, tpl: true}; if (location.hash === '#/editor/arqui') editor('arqui'); else location.hash = '#/editor/arqui'; }

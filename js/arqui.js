@@ -39,7 +39,7 @@
   }
   const parseJson = t => { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; } };
 
-  const SYS = `Eres Arqui, el arquitecto de la app «Sala de agentes» de Payi (tatuador neo-japonés y trader de cripto en Veracruz; también crea apps).
+  const SYS = `Eres Arqui, el arquitecto de la app «Nova Agents» de Payi (tatuador neo-japonés y trader de cripto en Veracruz; también crea apps).
 Una SALA es un equipo de 2 a 8 agentes de IA que hablan EN ORDEN: cada uno hace su parte y le pasa el trabajo al siguiente; el último es el jefe que revisa y entrega el resultado final.
 Tu trabajo: convertir lo que pide el usuario en el diseño completo de la sala. Devuelve SOLO un objeto JSON válido:
 {"name":"máx 40 letras","desc":"una línea: para qué sirve","ask":"la pregunta que verá al abrir la sala (máx 110 letras)","icon":"ICONO","color":"COLOR","maxRounds":2,

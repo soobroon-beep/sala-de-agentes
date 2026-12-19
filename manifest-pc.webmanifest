@@ -1,12 +1,12 @@
 {
-  "name": "Sala de agentes · Nova Nexus",
-  "short_name": "Sala",
+  "name": "Nova Agents · Agentes de IA",
+  "short_name": "Nova Agents",
   "description": "Salas de agentes de IA que trabajan en equipo.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#05070d",
-  "theme_color": "#05070d",
+  "background_color": "#0e0e11",
+  "theme_color": "#0e0e11",
   "icons": [
     {"src": "icons/pc/app-32.png?v=2", "sizes": "32x32", "type": "image/png", "purpose": "any"},
     {"src": "icons/pc/app-48.png?v=2", "sizes": "48x48", "type": "image/png", "purpose": "any"},

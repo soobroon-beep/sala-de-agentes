@@ -51,7 +51,7 @@
     if (open) return; open = true;
     const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'cfgBg';
     const sh = document.createElement('div'); sh.className = 'sheet glass cfg'; sh.id = 'cfgSheet'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-label', 'Configuración');
-    sh.innerHTML = `<div class="sheet-h"><span style="flex:1"><b>Configuración</b><small>Sala de agentes</small></span><button type="button" class="cfg-x" data-c="close" aria-label="Cerrar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    sh.innerHTML = `<div class="sheet-h"><span style="flex:1"><b>Configuración</b><small>Nova Agents</small></span><button type="button" class="cfg-x" data-c="close" aria-label="Cerrar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="cfg-body">
         <section><h3>Icono de la app</h3>
           <div class="ic-grid">${ICONS.map(i => `<button type="button" class="ic-opt" data-v="${i.id}"><img src="icons/app${i.id}-192.png" alt="" width="72" height="72"><b>${i.name}</b><small>${i.id === '3' ? 'Predeterminado' : i.note}</small></button>`).join('')}</div>
