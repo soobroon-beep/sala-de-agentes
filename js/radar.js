@@ -106,5 +106,5 @@
       <h2>Ojos de Dios</h2><p>Radar de mercado: noticias, ballenas, sentimiento, calendario y estructura de 4 h. Te avisa al celular cuando se juntan señales de un posible cambio de tendencia.</p>
       <div class="chips"><span class="on247">Funciona solo · cada 30 min</span><span>7 agentes</span><span>${esc(vt)}</span></div><span class="btn pri">Abrir radar</span></a>`;
   }
-  window.SalaRadar = {render: show, card, load};
+  window.SalaRadar = {agents: AG.map(a => Object.assign({color: a.c}, a)), render: show, card, load};
 })();
