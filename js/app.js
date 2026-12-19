@@ -137,7 +137,7 @@
           <div class="tbl">${rs.concat([rev]).map(r => { const lr = lastRunOf(r.id), o = lr ? OUT[lr.outcome] || [lr.outcome, ''] : null, hr = r === rev ? `#/revision/${r.id}` : `#/sala/${encodeURIComponent(r.id)}`; return `<div class="tr" style="--c:${r.color}">${av(r, 30)}<div class="td-n"><b>${esc(r.name)}</b><small>${esc(r.desc || '')}</small></div>
             <div class="stack">${r.flow.slice(0, 5).map(id => av(r.agents.find(a => a.id === id), 22)).join('')}</div>
             <span class="td-s">${r === rev || isSolo(r) ? '<span class="badge live"><i class="ld"></i>auto</span>' : '<span class="badge">manual</span>'}</span>
-            <span class="td-l">${o ? `<span class="st ${o[1]}">${esc(o[0])}</span>` : '<span class="st">—</span>'}</span>
+            <span class="td-l">${o ? `<a class="st ${o[1]}" href="#/sala/${encodeURIComponent(r.id)}/${lr.id}" title="Ver el último resultado">${esc(o[0])} ↗</a>` : '<span class="st">sin resultado</span>'}</span>
             ${r.builtin || r === rev ? '' : `<button class="ib" data-a="edit" data-id="${r.id}" title="Editar sala">${ic('edit', 14)}</button>`}<a class="btn sm pri" href="${hr}">${ic('play', 13)}Correr</a></div>`; }).join('')}</div>
           <div class="sec-h"><h2>Más espacios</h2></div>
           <div class="grid more">${window.SalaExito ? window.SalaExito.card() : ''}${window.SalaRadar ? window.SalaRadar.card() : ''}
@@ -423,7 +423,7 @@
     if (live && live.running && live.room.id !== id) { toast('Hay una sesión trabajando en «' + live.room.name + '»'); location.hash = '#/sala/' + live.room.id; return; }
     view.innerHTML = `<section class="room">
       <div class="room-bar"><a class="ib" href="#/" aria-label="Volver">${ic('back')}</a><div><h1>${esc(room.name)}</h1><small>${room.agents.length} agentes · ${replay && replay.auto ? 'sesión automática del servidor · ' + when(replay.at) : esc(AI.label())}</small></div><div class="sp"></div><span class="live-dot" hidden>En vivo</span><button class="btn ghost sm" data-a="stop" hidden>${ic('stop', 14)}Detener</button></div>
-      <div class="room-body"><div class="stage glass" id="stage"></div><aside class="panel glass" id="panel"></aside></div></section>`;
+      <div class="room-body"><div class="stage glass" id="stage"></div><aside class="agcol" id="agcol" aria-label="Agentes"></aside><aside class="panel glass" id="panel"></aside></div></section>`;
     const scene = SC.Scene($('#stage'), room);
     if (live && live.room.id === id && !replay && !live.replay) { live.scene = scene; replayInto(scene, live.events, true); paintPanel(); syncBar(); return; }
     if (replay) { live = {room, events: replay.events, inputs: replay.inputs, ctx: null, scene, running: false, replay}; replayInto(scene, replay.events, false); paintPanel(); syncBar(); return; }
@@ -463,15 +463,51 @@
     const P = $('#panel'); if (!P || !live) return; const room = live.room, ev = live.events;
     if (!ev.length && !live.running) {
       P.innerHTML = `<div class="setup"><h3>${room.kind === 'bots' ? 'Diseña tu bot' : 'Pedido para el equipo'}</h3>${room.kind === 'bots' ? `<p class="intro">Elige cómo quieres tu bot. El equipo lo diseña, lo prueba con datos reales y, si pasa todos los filtros, te llega a Nova Bot Lab.${autoCfg().on !== false ? ' <b>Además este equipo trabaja solo cada 3 horas</b> aunque no abras la app: lo que hace sale en el Historial como «Automático».' : ''}</p>` : room.auto && room.auto.on ? `<p class="intro"><b>Esta sala funciona sola cada ${room.auto.everyHours} h</b> con su tarea fija; sus informes salen en el Historial como «Automático».</p>` : ''}<form id="ask">${inputHTML(room, live.inputs)}<button class="btn pri wide" type="submit">${ic('play', 16)}Iniciar sesión de agentes</button></form>
-        <h3 class="mt">El equipo</h3><ol class="team">${room.flow.map(id => room.agents.find(a => a.id === id)).filter(Boolean).map(a => `<li>${av(a, 30)}<div><b>${esc(a.name)}</b><small>${esc(a.role)}${a.tool ? ' · ' + {market: 'datos del mercado', backtest: 'backtest real', bots: 'tus bots'}[a.tool] : ''}${a.back ? ' · puede regresar el trabajo a ' + esc((room.agents.find(x => x.id === a.back) || {}).name || '') : ''}</small></div></li>`).join('')}</ol></div>`;
-      return;
+        <h3 class="mt team-h">El equipo</h3><ol class="team">${room.flow.map(id => room.agents.find(a => a.id === id)).filter(Boolean).map(a => `<li>${av(a, 30)}<div><b>${esc(a.name)}</b><small>${esc(a.role)}${a.tool ? ' · ' + {market: 'datos del mercado', backtest: 'backtest real', bots: 'tus bots'}[a.tool] : ''}${a.back ? ' · puede regresar el trabajo a ' + esc((room.agents.find(x => x.id === a.back) || {}).name || '') : ''}</small></div></li>`).join('')}</ol></div>`;
+      paintAgents(); return;
     }
     const seen = live._shown || 0; live._shown = ev.length;
-    P.innerHTML = `<div class="feed" id="feed">${ev.map((e, k) => k >= seen && live.running ? evHTML(e).replace(/^<(article|div) class="/, '<$1 class="fresh ') : evHTML(e)).join('')}${live.running ? '<div class="typing" id="typing"></div>' : ''}</div>${resultHTML()}`;
-    paintTyping(); const f = $('#feed'); f.scrollTop = f.scrollHeight;
+    const dn = ev.filter(e => e.type === 'done').pop(), oc = dn && (OUT[dn.outcome] || [dn.outcome, '']);
+    P.innerHTML = `<div class="pn-h"><b>${ic('motor', 13)}Comunicación del equipo</b><small>${ev.filter(e => e.type === 'msg').length} mensajes</small></div>${dn ? `<button class="res-bar ${oc[1]}" data-a="goRes"><span><b>${esc(oc[0])}</b><small>${dn.outcome === 'propuesta' ? 'El bot llegó a Nova Bot Lab' : dn.outcome === 'informe' ? 'El informe final está listo' : 'Toca para ver en qué terminó'}</small></span><em>Ver resultado ${ic('open', 12)}</em></button>` : ''}<div class="feed" id="feed">${ev.map((e, k) => k >= seen && live.running ? evHTML(e).replace(/^<(article|div) class="/, '<$1 class="fresh ') : evHTML(e)).join('')}${live.running ? '<div class="typing" id="typing"></div>' : ''}</div>${resultHTML()}`;
+    paintTyping(); paintAgents(); const f = $('#feed'); f.scrollTop = f.scrollHeight;
     if (live.running && innerWidth <= 900 && innerHeight + scrollY > document.documentElement.scrollHeight - 700) scrollTo({top: document.documentElement.scrollHeight, behavior: 'smooth'}); // en el celular la sala queda fija arriba y el chat avanza abajo
   }
   const agentOf = id => live.room.agents.find(a => a.id === id);
+  /* Columna de agentes: cada uno con su estado y lo último que hizo; al tocarlo se abre su ficha */
+  function agentState(id) {
+    const ev = live.events, last = [...ev].reverse().find(e => e.agent === id && ['think', 'tool', 'msg', 'error'].includes(e.type)), got = [...ev].reverse().find(e => e.type === 'msg' && e.to === id);
+    const nm = x => x === 'user' ? 'ti' : (agentOf(x) || {}).name || '';
+    if (!last) return got ? ['recibió el trabajo', 'in'] : ['en espera', ''];
+    if (last.type === 'think') return ['pensando…', 'run'];
+    if (last.type === 'tool' && last.state === 'run') return ['usando su herramienta…', 'run'];
+    if (last.type === 'error') return ['no respondió', 'bad'];
+    if (last.type === 'msg') return [(last.verdict === 'cambios' ? 'regresó a ' : last.verdict === 'aprobado' ? 'aprobó → ' : 'pasó a ') + nm(last.to), last.verdict === 'cambios' ? 'warn' : 'ok'];
+    return ['trabajando', 'run'];
+  }
+  function paintAgents() {
+    const box = $('#agcol'); if (!box || !live) return; const room = live.room, list = room.flow.map(id => room.agents.find(a => a.id === id)).filter(Boolean);
+    box.innerHTML = `<div class="ag-h"><b>Agentes</b><small>${list.length} · toca uno para ver su tarea</small></div><div class="ag-l">${list.map((a, i) => { const [st, k] = agentState(a.id), n = live.events.filter(e => e.type === 'msg' && e.agent === a.id).length;
+      return `<button class="ag-it ${k}" data-a="agInfo" data-id="${esc(a.id)}" style="--c:${a.color}"><span class="ag-n">${i + 1}</span>${av(a, 34)}<span class="ag-t"><b>${esc(a.name)}</b><small>${esc(a.role)}</small><em><i></i>${esc(st)}</em></span>${n ? `<span class="ag-c">${n}</span>` : ''}</button>`; }).join('')}
+      <div class="ag-it out"><span class="ag-n">${ic('open', 12)}</span><span class="ag-t"><b>${room.final === 'proposal' ? 'Nova Bot Lab' : 'Tú'}</b><small>${room.final === 'proposal' ? 'recibe el bot aprobado' : 'recibes el informe final'}</small></span></div></div>`;
+  }
+  const TOOLN = {market: 'Datos del mercado en vivo', backtest: 'Backtest con velas reales', retest: 'Vuelve a probar', bots: 'Lee tus bots de Nova Bot Lab', web: 'Busca en internet', novahub: 'Lee Nova Hub', agenda: 'Lee tu agenda', github: 'Revisa GitHub', sentinel: 'Revisa servidores y bots', security: 'Escaneo de seguridad'};
+  function agentCard(id) {
+    const room = live.room, a = agentOf(id); if (!a) return; const fl = room.flow, i = fl.indexOf(id), nm = x => x === 'user' ? (room.final === 'proposal' ? 'Nova Bot Lab' : 'Tú') : (agentOf(x) || {}).name || '';
+    const from = i > 0 ? nm(fl[i - 1]) : 'Tu pedido', to = i + 1 < fl.length ? nm(fl[i + 1]) : nm('user');
+    const mine = live.events.filter(e => (e.agent === id && (e.type === 'msg' || (e.type === 'tool' && e.state !== 'run') || e.type === 'note' || e.type === 'error')) || (e.type === 'msg' && e.to === id));
+    const tool = a.tool ? (TOOLN[a.tool] || (/^inspect_/.test(a.tool) ? 'Abre la app y prueba cada botón' : a.tool)) : '';
+    const item = e => e.type === 'msg' && e.agent !== id ? `<li class="in" style="--c:${(agentOf(e.agent) || {}).color || '#888'}"><span class="hk">Recibió de ${esc(nm(e.agent))}</span><p>${esc(String(e.text || '').replace(/[*_`#>]/g, '').slice(0, 260))}${String(e.text || '').length > 260 ? '…' : ''}</p></li>`
+      : e.type === 'msg' ? `<li class="out"><span class="hk">Le dijo a ${esc(nm(e.to))}${e.verdict ? ' · ' + (e.verdict === 'aprobado' ? 'aprobó' : 'pidió cambios') : ''}</span><div class="txt">${md(e.text)}</div></li>`
+      : e.type === 'tool' ? `<li class="tl"><span class="hk">${ic('flask', 12)}Usó su herramienta</span><p>${esc(e.text || (e.state === 'ok' ? 'Listo' : 'Falló'))}</p></li>`
+      : `<li class="tl"><span class="hk">Nota</span><p>${esc(e.text || '')}</p></li>`;
+    const el = document.createElement('div'); el.id = 'agSheet';
+    el.innerHTML = `<div class="sheet-bg" data-a="agInfoClose"></div><div class="sheet glass ag-sheet" role="dialog" aria-label="${esc(a.name)}" style="--c:${a.color}"><div class="sheet-h">${av(a, 46)}<div><b>${esc(a.name)}</b><small>${esc(a.role)} · paso ${i + 1} de ${fl.length}</small></div><div class="sp"></div><button class="ib" data-a="agInfoClose" aria-label="Cerrar">${ic('x', 16)}</button></div>
+      <div class="sheet-b"><div class="ag-flow"><span>${esc(from)}</span><i>→</i><b>${esc(a.name)}</b><i>→</i><span>${esc(to)}</span>${a.back && a.output === 'verdict' ? `<em>es revisor: si algo no pasa, le regresa el trabajo a ${esc(nm(a.back))}</em>` : ''}</div>
+        <h4>Su tarea</h4><p class="ag-task">${esc(String(a.prompt || a.role || '').slice(0, 700))}${String(a.prompt || '').length > 700 ? '…' : ''}</p>
+        ${tool ? `<h4>Herramienta</h4><p class="ag-tool">${ic('flask', 13)}${esc(tool)}</p>` : ''}
+        <h4>Lo que hizo en esta sesión</h4>${mine.length ? `<ol class="ag-log">${mine.map(item).join('')}</ol>` : '<p class="ag-none">Todavía no ha trabajado en esta sesión.</p>'}</div></div>`;
+    document.body.appendChild(el);
+  }
   function paintTyping() { const t = $('#typing'); if (!t) return; const th = [...live.events].reverse().find(e => e.type === 'think' || e.type === 'msg' || (e.type === 'tool' && e.state === 'run')); if (!th || th.type === 'msg') { t.innerHTML = ''; return; } const a = agentOf(th.agent); t.innerHTML = a ? `${av(a, 24)}<span>${esc(a.name)} ${th.type === 'tool' ? 'usa su herramienta' : 'está escribiendo'}</span><i></i><i></i><i></i>` : ''; }
   function evHTML(e) {
     if (e.type === 'msg') { const a = agentOf(e.agent), to = e.to === 'user' ? {name: 'Tú'} : agentOf(e.to) || {};
@@ -512,7 +548,7 @@
       const keep = Object.assign({}, e); delete keep.ctx; if (keep.data && keep.tool === 'market') keep.data = {rows: keep.data.rows.map(r => ({sym: r.sym, regime: r.regime, ch24: r.ch24}))};
       if (e.type === 'proposal') live.proposal = e.proposal;
       run.events.push(keep); if (live.scene) live.scene.on(keep);
-      if (live.room.id === room.id && $('#panel')) { if (['msg', 'tool', 'note', 'round', 'error', 'done'].includes(e.type)) paintPanel(); else paintTyping(); }
+      if (live.room.id === room.id && $('#panel')) { if (['msg', 'tool', 'note', 'round', 'error', 'done'].includes(e.type)) paintPanel(); else { paintTyping(); paintAgents(); } }
     };
     const deps = {ai: E.meter(AI.chat, run), tools: {market: T.market, backtest: T.backtest, bots: T.bots, web: T.web, novahub: T.novahub, agenda: T.agenda, github: T.github}, parseSpec: T.parseSpec, checks: T.checks, signal: ctrl.signal,
       propose: async ctx => { try { return await T.propose(ctx); } catch (e) { if (e.login) { live.ctx = ctx; return null; } throw e; } }};
@@ -639,6 +675,9 @@
     const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
     if (a === 'login') { e.preventDefault(); try { await C.signIn(); } catch (er) { toast('No se pudo iniciar sesión'); } }
     else if (a === 'rmCoin') b.remove();
+    else if (a === 'agInfo') { const o = $('#agSheet'); if (o) o.remove(); agentCard(b.dataset.id); }
+    else if (a === 'agInfoClose') { const o = $('#agSheet'); if (o) o.remove(); }
+    else if (a === 'goRes') { const r = $('.result'); if (r) r.scrollIntoView({behavior: 'smooth', block: 'start'}); }
     else if (a === 'connOn' || a === 'connRefresh') { b.disabled = true; try { await (a === 'connOn' ? window.SalaConn.connect() : window.SalaConn.refresh(true)); toast('Nova Hub listo: tus agentes ya pueden leerlo'); } catch (er) { toast('No se pudo conectar Nova Hub: ' + (er.code || er.message)); } route(); }
     else if (a === 'connOff') { if (!confirm('¿Desconectar Nova Hub? Tus agentes dejarán de ver tus notas, proyectos y agenda.')) return; await window.SalaConn.disconnect(); route(); }
     else if (a === 'verOpen') { verFor = b.dataset.id; rerender(); }

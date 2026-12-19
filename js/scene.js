@@ -35,9 +35,10 @@
     function layout() { // flujo de trabajo: en PC de izquierda a derecha (en zigzag); en el celular, de arriba abajo
       const r = host.getBoundingClientRect(); W = r.width; H = r.height; svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       // serpentina: tantas columnas como quepan; cada fila va y regresa, así nunca se sale del lienzo
-      const n = all.length, narrow = W < 640, NW = narrow ? 140 : 176, gap = narrow ? 18 : 56;
+      const n = all.length, narrow = W < 760, NW = narrow ? 140 : 176; let gap = narrow ? 34 : 56; host.classList.toggle('narrow', narrow);
       const cols = Math.max(1, Math.min(n, Math.floor((W - 24 + gap) / (NW + gap)))), rows = Math.ceil(n / cols);
-      const rh = rows > 1 ? Math.min(narrow ? 120 : 160, (H - 190) / (rows - 1)) : 0, top = Math.max(narrow ? 100 : 120, (H + 30) / 2 - (rows - 1) * rh / 2);
+      if (cols > 1) gap = Math.max(gap, Math.min(110, (W - 40 - cols * NW) / (cols - 1)));
+      const rh = rows > 1 ? Math.min(W < 500 ? 120 : 170, (H - 190) / (rows - 1)) : 0, top = Math.max(narrow ? 100 : 120, (H + 30) / 2 - (rows - 1) * rh / 2);
       const gx0 = (W - (cols - 1) * (NW + gap)) / 2;
       all.forEach((a, i) => { const N = nodes.get(a.id), r = Math.floor(i / cols), k = i % cols;
         N.x = gx0 + (r % 2 ? cols - 1 - k : k) * (NW + gap);
@@ -45,9 +46,21 @@
         N.el.style.left = N.x + 'px'; N.el.style.top = N.y + 'px'; N.el.classList.toggle('lbl-left', false); N.el.classList.toggle('bub-down', N.y < H * .4); });
       gRing.innerHTML = ''; gBack.innerHTML = ''; paths.clear();
       const mk = (d, cls, g) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); g.appendChild(p); return p; };
-      const fwd = (A, B) => Math.abs(B.y - A.y) > 30 ? `M${A.x},${A.y} C${A.x},${(A.y + B.y) / 2} ${B.x},${(A.y + B.y) / 2} ${B.x},${B.y}` : `M${A.x},${A.y} C${(A.x + B.x) / 2},${A.y} ${(A.x + B.x) / 2},${B.y} ${B.x},${B.y}`;
-      for (let i = 0; i < all.length - 1; i++) { const A = nodes.get(all[i].id), Bn = nodes.get(all[i + 1].id), p = mk(fwd(A, Bn), 'ln', gRing); p.style.setProperty('--c', A.a.color); paths.set(A.a.id + '>' + Bn.a.id, p); }
-      for (const a of agents) if (a.back && nodes.get(a.back)) { const A = nodes.get(a.id), B = nodes.get(a.back), d = Math.abs(A.y - B.y) > 30 ? `M${A.x},${A.y} Q${Math.max(12, Math.min(A.x, B.x) - (narrow ? 70 : 140))},${(A.y + B.y) / 2} ${B.x},${B.y}` : `M${A.x},${A.y} Q${(A.x + B.x) / 2},${Math.max(40, A.y - 80)} ${B.x},${B.y}`; paths.set(a.id + '>' + a.back, mk(d, 'ln back', gBack)); }
+      // cada línea sale del puerto de salida de quien habla y entra al puerto de entrada de quien recibe (con flecha), igual que el motor: uno tras otro
+      const NH = narrow ? 50 : 58, hw = NW / 2, hh = NH / 2;
+      const port = (x, y, c, out) => { const k = document.createElementNS(NS, 'circle'); k.setAttribute('cx', x); k.setAttribute('cy', y); k.setAttribute('r', 4); k.setAttribute('class', 'pt' + (out ? ' out' : '')); k.style.setProperty('--c', c); gRing.appendChild(k); };
+      const arrow = (pth, c, g) => { const L = pth.getTotalLength(); if (L < 12) return; const e = pth.getPointAtLength(L), t = pth.getPointAtLength(L - 9), ang = Math.atan2(e.y - t.y, e.x - t.x), s = 6.5;
+        const pts = [[e.x, e.y], [e.x - s * Math.cos(ang - .45), e.y - s * Math.sin(ang - .45)], [e.x - s * Math.cos(ang + .45), e.y - s * Math.sin(ang + .45)]];
+        const h = document.createElementNS(NS, 'path'); h.setAttribute('d', `M${pts[0]}L${pts[1]}L${pts[2]}Z`); h.setAttribute('class', 'arw'); h.style.setProperty('--c', c); g.appendChild(h); };
+      const fwdD = (A, B) => { if (Math.abs(B.y - A.y) < 30) { const rt = B.x > A.x, x1 = A.x + (rt ? hw : -hw), x2 = B.x + (rt ? -hw - 5 : hw + 5), m = (x1 + x2) / 2; return [`M${x1},${A.y} C${m},${A.y} ${m},${B.y} ${x2},${B.y}`, [x1, A.y], [x2 + (rt ? 5 : -5), B.y]]; }
+        const dn = B.y > A.y, y1 = A.y + (dn ? hh : -hh), y2 = B.y + (dn ? -hh - 5 : hh + 5), m = (y1 + y2) / 2; return [`M${A.x},${y1} C${A.x},${m} ${B.x},${m} ${B.x},${y2}`, [A.x, y1], [B.x, y2 + (dn ? 5 : -5)]]; };
+      for (let i = 0; i < all.length - 1; i++) { const A = nodes.get(all[i].id), Bn = nodes.get(all[i + 1].id), [d, o, inn] = fwdD(A, Bn), p = mk(d, 'ln', gRing); p.style.setProperty('--c', A.a.color); paths.set(A.a.id + '>' + Bn.a.id, p); arrow(p, A.a.color, gRing); port(o[0], o[1], A.a.color, true); port(inn[0], inn[1], A.a.color, false); }
+      // «regresa para corregir»: sale por arriba del revisor y entra por arriba de a quien le regresa el trabajo (si está en otra fila, rodea por el costado)
+      for (const a of agents) if (a.back && a.output === 'verdict' && a.back !== a.id && nodes.get(a.back)) { const A = nodes.get(a.id), B = nodes.get(a.back); let d; // solo los revisores pueden regresar el trabajo (igual que el motor)
+        if (Math.abs(A.y - B.y) < 30) { const y1 = A.y - hh, pk = Math.max(18, y1 - 46); d = `M${A.x + 18},${y1} C${A.x + 18},${pk} ${B.x + 18},${pk} ${B.x + 18},${y1 - 5}`; }
+        else { const right = (A.x + B.x) / 2 >= W / 2, gx = right ? Math.min(W - 10, Math.max(A.x, B.x) + hw + 22) : Math.max(10, Math.min(A.x, B.x) - hw - 22), sx = A.x + (right ? hw : -hw), ex = B.x + (right ? hw + 5 : -hw - 5), ya = A.y + 12, yb = B.y + 12;
+          d = `M${sx},${ya} C${gx},${ya} ${gx},${ya} ${gx},${(ya + yb) / 2} C${gx},${yb} ${gx},${yb} ${ex},${yb}`; }
+        const p = mk(d, 'ln back', gBack); paths.set(a.id + '>' + a.back, p); arrow(p, '#f5b942', gBack); }
     }
     const ro = new ResizeObserver(() => layout()); ro.observe(host); layout();
 
