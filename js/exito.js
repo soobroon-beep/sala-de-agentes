@@ -495,6 +495,24 @@
     const f = await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: '☁️ Reels en la nube (INKBOT)', mimeType: 'application/vnd.google-apps.folder', parents: [root]})});
     D.cfg.cloudFolder = f.id; await save(); return f.id;
   }
+  /* Subida con la app cerrada (Chrome): los clips se parten en pedazos, se abre la subida de cada uno en Drive y el teléfono los
+     manda solo, aunque salgas de la app o bloquees la pantalla. Si el navegador no puede, regresa null y se sube como siempre. */
+  const PART = 32 * 1048576;
+  async function bgUpload(items, fid, title, onp) {
+    const reg = navigator.serviceWorker && await Promise.race([navigator.serviceWorker.ready, sleep(3000)]); if (!reg || !reg.backgroundFetch) return null;
+    const parts = items.flatMap((it, k) => { const n = Math.max(1, Math.ceil(it.file.size / PART)); return Array.from({length: n}, (_, i) => ({k, blob: it.file.slice(i * PART, Math.min(it.file.size, (i + 1) * PART)), name: it.name + (n > 1 ? `.p${i}` : ''), type: n > 1 ? 'application/octet-stream' : it.file.type || 'application/octet-stream'})); });
+    if (parts.length > 200 || parts.some(p => !p.blob.size)) return null;
+    const {ids} = await gd(`https://www.googleapis.com/drive/v3/files/generateIds?count=${parts.length}&space=drive&fields=ids`), t = await driveToken();
+    let ready = 0; const open = async (p, i) => {
+      const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {method: 'POST', headers: {authorization: 'Bearer ' + t, 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': p.type, 'x-upload-content-length': String(p.blob.size)}, body: JSON.stringify({id: ids[i], name: p.name, parents: [fid]})});
+      const loc = r.headers.get('location'); if (!r.ok || !loc) throw new Error('Drive ' + r.status); onp(.9 * ++ready / parts.length, 'Preparando la subida…'); return {loc, size: p.blob.size};
+    };
+    const locs = []; for (let i = 0; i < parts.length; i += 6) locs.push(...await Promise.all(parts.slice(i, i + 6).map((p, q) => open(p, i + q))));
+    const o = await (await fetch(W + '/up/open', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t: await fbAuth().currentUser.getIdToken(), files: locs})})).json(); if (!o.ok) throw new Error('El servidor no abrió la subida');
+    const id = 'n' + uid(), bg = await reg.backgroundFetch.fetch('reel-' + id, parts.map((p, i) => new Request(W + o.urls[i], {method: 'POST', headers: {'content-type': 'text/plain'}, body: p.blob})), {title: '☁️ Subiendo tu reel', icons: [{src: 'icon-192.png', sizes: '192x192', type: 'image/png'}], uploadTotal: parts.reduce((a, p) => a + p.blob.size, 0)});
+    return {id, abort: () => bg.abort().catch(() => {}), files: items.map((it, k) => { const my = parts.map((p, i) => [p, ids[i]]).filter(x => x[0].k === k).map(x => x[1]); return {driveId: my[0], parts: my, name: it.name, type: it.file.type || '', size: it.file.size, role: it.role}; })};
+  }
+  async function cloudAdd(job) { await load(true); D.cloud = (D.cloud || []).filter(j => j && Date.now() - (j.at || 0) < 14 * 864e5 && !(j.deleted && Date.now() - j.deleted > 864e5)); D.cloud.push(job); await save(); }
   async function cloudReel({files, audio, snap, title, onp}) {
     if (cloudBusy) throw new Error('Ya hay un reel subiéndose a la nube'); cloudBusy = true;
     onp = onp || (() => {});
@@ -503,6 +521,12 @@
       const fid = await cloudFolder(), items = files.map((f, k) => ({file: f, role: 'clip', name: f.name || `clip${k + 1}`}));
       if (audio) items.push({file: audio, role: 'audio', name: audio.name || 'audio'});
       items.push({file: new File([JSON.stringify(snap)], 'ajustes.json', {type: 'application/json'}), role: 'snap', name: 'ajustes.json'});
+      let bg = null; try { bg = await bgUpload(items, fid, title, onp); } catch (e) { console.warn('[Nube] sin segundo plano:', e && e.message); }
+      if (bg) {
+        const job = {id: bg.id, at: Date.now(), title: String(title || 'Reel').slice(0, 60), bg: true, folder: fid, files: bg.files};
+        try { await cloudAdd(job); } catch (e) { bg.abort(); throw e; }
+        onp(1, 'Ya puedes cerrar la app: se sube sola'); return job;
+      }
       const total = items.reduce((a, x) => a + x.file.size, 0) || 1, out = []; let done = 0, note = '';
       for (const [k, it] of items.entries()) {
         const lbl = () => note || (it.role === 'clip' ? `Subiendo ${k + 1} de ${files.length}…` : 'Guardando tus ajustes…');
@@ -510,9 +534,8 @@
         const driveId = await putFile(f, fid, x => { note = ''; onp(Math.min(.99, (done + x * it.file.size) / total), lbl()); });
         done += it.file.size; out.push({driveId, name: it.name, type: it.file.type || '', size: it.file.size, role: it.role});
       }
-      await load(true); D.cloud = (D.cloud || []).filter(j => j && Date.now() - (j.at || 0) < 14 * 864e5 && !(j.deleted && Date.now() - j.deleted > 864e5));
       const job = {id: 'n' + uid(), at: Date.now(), title: String(title || 'Reel').slice(0, 60), files: out};
-      D.cloud.push(job); await save(); onp(1, '¡Subido! El servidor ya lo tiene en fila');
+      await cloudAdd(job); onp(1, '¡Subido! El servidor ya lo tiene en fila');
       fbAuth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {});
       return job;
     } finally { cloudBusy = false; }

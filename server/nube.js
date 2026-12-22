@@ -24,16 +24,33 @@ function finalMp4(src, out) {
 function thumbOf(src, out) { ff(['-ss', String(Math.min(1.5, Math.max(0, dur(src) / 2))), '-i', src, '-vf', 'scale=270:-2', '-frames:v', '1', '-q:v', '4', out]); return out; }
 
 /* jobs: lo que mandó el celular · srv.cloud: lo que va haciendo el servidor */
-async function runCloud({app, srv, save, driveGet, putMedia, push, tmp, log, dry}) {
+/* Un archivo mandado en segundo plano llega en pedazos (cada uno es un archivo de Drive): se vuelven a unir aquí */
+async function getFile(f, out, driveGet) {
+  if (!Array.isArray(f.parts) || f.parts.length < 2) return driveGet(f.parts ? f.parts[0] : f.driveId, out);
+  fs.writeFileSync(out, ''); for (const [i, id] of f.parts.entries()) { const p = await driveGet(id, out + '.p' + i); fs.appendFileSync(out, fs.readFileSync(p)); fs.unlinkSync(p); }
+  if (f.size && fs.statSync(out).size !== f.size) throw new Error('Un clip llegó incompleto'); return out;
+}
+const WAIT = 24 * 3600e3; // lo que se espera a que el celular termine de subir
+async function runCloud({app, srv, save, driveGet, driveList, putMedia, push, tmp, log, dry}) {
   srv.cloud = srv.cloud || {};
   const jobs = (app.cloud || []).filter(j => j && j.id && !j.deleted && Array.isArray(j.files));
   for (const k of Object.keys(srv.cloud)) if (!jobs.some(j => j.id === k)) delete srv.cloud[k];
-  const todo = jobs.filter(j => { const st = srv.cloud[j.id]; if (!st) return true; if (j.retry && j.retry !== st.retryDone) return true; if (st.status === 'editando' && Date.now() - (st.startAt || 0) > 90 * 6e4) return true; return st.status === 'nuevo'; }).sort((a, b) => a.at - b.at);
+  const todo = jobs.filter(j => { const st = srv.cloud[j.id]; if (!st || st.status === 'subiendo') return true; if (j.retry && j.retry !== st.retryDone) return true; if (st.status === 'editando' && Date.now() - (st.startAt || 0) > 90 * 6e4) return true; return st.status === 'nuevo'; }).sort((a, b) => a.at - b.at);
   if (!todo.length) return 0;
   log(`☁️ Reels en la nube: ${todo.length} en fila`);
   const {renderCloud} = require('./inkbot-render');
   let n = 0;
   for (const j of todo) {
+    if (j.bg && j.folder) { // se está subiendo con la app cerrada: se arma cuando ya llegaron todos los pedazos
+      let have; try { have = new Set(await driveList(j.folder)); } catch (e) { log('  ☁️ no pude revisar la subida: ' + clip(e.message, 80)); continue; }
+      const ids = j.files.flatMap(f => f.parts || [f.driveId]), got = ids.filter(id => have.has(id)).length, s0 = srv.cloud[j.id] || {};
+      if (got < ids.length) {
+        const late = Date.now() - j.at > WAIT; log(`  ☁️ «${clip(j.title, 40)}»: ${got}/${ids.length} pedazos subidos`);
+        if (late) { srv.cloud[j.id] = Object.assign(s0, {status: 'error', err: 'Tus clips no terminaron de subir. Vuelve a mandarlo desde Crear reel.', errAt: Date.now()}, j.retry ? {retryDone: j.retry} : {}); await save(); }
+        else if (s0.status !== 'subiendo' || s0.got !== got) { srv.cloud[j.id] = Object.assign(s0, {status: 'subiendo', got, of: ids.length}); await save(); }
+        continue;
+      }
+    }
     const st = srv.cloud[j.id] = Object.assign(srv.cloud[j.id] || {}, {status: 'editando', startAt: Date.now(), err: ''});
     if (j.retry) st.retryDone = j.retry;
     await save();
@@ -41,10 +58,10 @@ async function runCloud({app, srv, save, driveGet, putMedia, push, tmp, log, dry
     try {
       const dir = fs.mkdtempSync(path.join(tmp, 'nube-' + j.id.slice(-8) + '-'));
       const snapF = j.files.find(f => f.role === 'snap'); if (!snapF) throw new Error('Faltan los ajustes del reel');
-      const snap = JSON.parse(fs.readFileSync(await driveGet(snapF.driveId, path.join(dir, 'ajustes.json')), 'utf8'));
+      const snap = JSON.parse(fs.readFileSync(await getFile(snapF, path.join(dir, 'ajustes.json'), driveGet), 'utf8'));
       const clips = [];
       for (const [k, f] of j.files.filter(f => f.role === 'clip').entries()) {
-        const ext = (String(f.name || '').match(/\.[a-z0-9]+$/i) || [/^image/.test(f.type) ? '.jpg' : '.mp4'])[0], raw = await driveGet(f.driveId, path.join(dir, 'src' + k + ext));
+        const ext = (String(f.name || '').match(/\.[a-z0-9]+$/i) || [/^image/.test(f.type) ? '.jpg' : '.mp4'])[0], raw = await getFile(f, path.join(dir, 'src' + k + ext), driveGet);
         try {
           if (/^video/.test(f.type) || /\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(ext)) clips.push({file: normClipSafe(raw, path.join(dir, `clip${k + 1}.mp4`))});
           else clips.push({file: /\.(jpe?g|png|webp)$/i.test(ext) ? raw : (ff(['-i', raw, '-frames:v', '1', '-q:v', '2', path.join(dir, `foto${k + 1}.jpg`)]), path.join(dir, `foto${k + 1}.jpg`))});
@@ -52,7 +69,7 @@ async function runCloud({app, srv, save, driveGet, putMedia, push, tmp, log, dry
       }
       if (!clips.length) throw new Error('No pude abrir ninguno de tus archivos');
       const af = j.files.find(f => f.role === 'audio'); let audio = null;
-      if (af) { try { audio = await driveGet(af.driveId, path.join(dir, 'audio' + ((String(af.name).match(/\.[a-z0-9]+$/i) || [''])[0] || '.bin'))); } catch (e) { log('  ☁️ sin tu audio: ' + clip(e.message, 80)); } }
+      if (af) { try { audio = await getFile(af, path.join(dir, 'audio' + ((String(af.name).match(/\.[a-z0-9]+$/i) || [''])[0] || '.bin')), driveGet); } catch (e) { log('  ☁️ sin tu audio: ' + clip(e.message, 80)); } }
       log(`  ☁️ «${clip(j.title, 40)}»: ${clips.length} clip(s)${audio ? ' + audio' : ''} · plantilla ${(snap.S || {}).tpl || 'auto'} · ${(snap.S || {}).versions || 1} versión(es)`);
       const r = await renderCloud({clips, audio, snap, outDir: dir, log});
       const media = [];
@@ -74,4 +91,4 @@ async function runCloud({app, srv, save, driveGet, putMedia, push, tmp, log, dry
   return n;
 }
 
-module.exports = {runCloud, normClip, finalMp4};
+module.exports = {runCloud, getFile, normClip, finalMp4};

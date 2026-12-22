@@ -549,6 +549,13 @@ async function srv(req, env, path) {
       return J({ok: true, learned: l && l.text ? {text: String(l.text).slice(0, 4000), at: l.at || 0} : null});
     } catch (e) { return J({ok: false, err: String(e.message).slice(0, 200)}); }
   }
+  if (path.startsWith('/srv/drive-list/')) { // qué archivos ya terminaron de subir a una carpeta (los que van a medias todavía no existen en Drive)
+    const id = path.split('/')[3]; if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) return new Response('id', {status: 400});
+    const ids = []; let page = ''; for (let i = 0; i < 5; i++) {
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(`'${id}' in parents and trashed=false`)}&fields=nextPageToken,files(id)&pageSize=1000&orderBy=createdTime desc${page ? '&pageToken=' + encodeURIComponent(page) : ''}`, {headers: {authorization: 'Bearer ' + await gToken(sa, 'https://www.googleapis.com/auth/drive.readonly')}});
+      if (!r.ok) return new Response('Drive ' + r.status, {status: 502}); const j = await r.json(); ids.push(...(j.files || []).map(f => f.id)); page = j.nextPageToken; if (!page) break; }
+    return J({ok: true, ids});
+  }
   if (path.startsWith('/srv/drive/')) { // baja tu material de Google Drive (la carpeta que la Sala compartió con el servidor), sin guardarlo
     const id = path.split('/')[3]; if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) return new Response('id', {status: 400});
     const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {headers: {authorization: 'Bearer ' + await gToken(sa, 'https://www.googleapis.com/auth/drive.readonly')}});
@@ -597,6 +604,29 @@ export async function vigia(env, now = Date.now()) {
   return {ok: true, asleep: true, published: due.length};
 }
 
+/* ───────── Subida en segundo plano (☁️ Reels en la nube) ─────────
+   Chrome solo termina una subida con la app cerrada si es un POST sencillo, y Google Drive pide PUT. Por eso el celular manda aquí
+   cada pedazo y este servidor lo pasa al vuelo a la subida de Drive que el celular ya abrió con su permiso. No se guarda ningún video.
+   /up/open  {t, files: [{loc, size}]} → una dirección de un solo propósito por pedazo (dura 3 días; solo tu cuenta) */
+const UP_MAX = 64 * 1048576, LOC_OK = /^https:\/\/www\.googleapis\.com\/upload\/drive\/v3\/files\?[^#\s]*upload_id=/;
+export async function upOpen(req, env, check = verifyIdToken, conf = config) {
+  const J = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: Object.assign({'content-type': 'application/json'}, cors(req))});
+  const b = await req.json().catch(() => ({})), who = await check(b.t || ''), sa = saOf(env), cfg = sa ? await conf(sa) : {};
+  if (!who || !cfg.uid || cfg.uid !== who.uid) return J({ok: false}, 401);
+  const fs = Array.isArray(b.files) ? b.files : []; if (!fs.length || fs.length > 200 || fs.some(f => !f || !LOC_OK.test(f.loc || '') || !(f.size > 0 && f.size <= UP_MAX))) return J({ok: false, err: 'Pedazos no válidos'}, 400);
+  const keys = fs.map(() => crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''));
+  await env.KV.put('up:' + keys[0], JSON.stringify(fs.map(f => ({loc: f.loc, size: f.size}))), {expirationTtl: 3 * 86400}); // una sola escritura por reel
+  return J({ok: true, urls: fs.map((_, i) => `/up/${keys[0]}/${i}`)});
+}
+export async function upPart(req, env, rest, ctx) {
+  const m = /^([a-f0-9]{64})\/(\d{1,3})$/.exec(rest), list = m && await env.KV.get('up:' + m[1], 'json'), f = list && list[+m[2]], h = cors(req);
+  if (!f) return new Response('Esta subida ya venció', {status: 410, headers: h});
+  const n = req.headers.get('content-length'); if ((n != null && +n !== f.size) || !req.body) return new Response('Tamaño distinto', {status: 400, headers: h});
+  const pipe = new FixedLengthStream(f.size); ctx.waitUntil(req.body.pipeTo(pipe.writable).catch(() => {}));
+  const r = await fetch(f.loc, {method: 'PUT', body: pipe.readable});
+  return new Response(r.ok ? 'ok' : 'Drive ' + r.status, {status: r.ok ? 200 : 502, headers: h});
+}
+
 /* ───────── rutas ───────── */
 function cors(req) { const o = req.headers.get('origin') || ''; return {'access-control-allow-origin': o === 'https://soobroon-beep.github.io' ? o : 'https://soobroon-beep.github.io', 'access-control-allow-headers': 'content-type,authorization', 'access-control-allow-methods': 'GET,POST,OPTIONS', vary: 'origin'}; }
 export default {
@@ -617,6 +647,8 @@ export default {
         return new Response(JSON.stringify({ok: true, sa: sa ? sa.client_email : '', ig: {connected: !!cfg.igToken, username: cfg.igUsername || '', exp: cfg.igExp || 0}, secret: !!env.IG_APP_SECRET, ai: !!env.GROQ_KEY, owner: !!cfg.uid, calendar: !!cfg.calendarId, push: subs.length}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
       if (path.startsWith('/srv/')) return srv(req, env, path);
+      if (path === '/up/open' && req.method === 'POST') return upOpen(req, env);
+      if (path.startsWith('/up/') && req.method === 'POST') return upPart(req, env, path.slice(4), ctx);
       if (path === '/hello' && req.method === 'POST') { // la Sala avisa quién es el dueño (la primera vez que abres Agentes del Éxito)
         const b = await req.json().catch(() => ({})), who = await verifyIdToken(b.t || ''), sa = saOf(env), cfg = sa ? await config(sa) : {};
         if (!who || (cfg.uid && cfg.uid !== who.uid)) return new Response(JSON.stringify({ok: false}), {status: 401, headers: cors(req)});
