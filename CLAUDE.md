@@ -1,0 +1,43 @@
+# Nova Agents (antes Sala de agentes) · reglas para Claude
+
+Lee este archivo antes de tocar nada. Si lo que él pide choca con una regla, dilo en una línea y espera su confirmación; si confirma, actualiza la regla aquí.
+
+Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública ni se vende.
+
+## Cómo trabajar (ahorro de límite)
+- Responde siempre en español, corto y claro. No repitas estas reglas ni expliques cada paso.
+- Lee solo lo que toca el cambio: usa el mapa de abajo y busca con grep antes de abrir archivos. Los archivos grandes se leen por tramos, nunca completos.
+- No abras `vendor/`, imágenes, modelos, `node_modules/` ni JSON de datos.
+- Haz solo lo que se pidió. No muevas, rediseñes ni «mejores» otra cosa; si ves una falla aparte, avísala en una línea.
+- Arregla la causa, prueba lo que cambiaste y di con franqueza lo que no pudiste probar. No digas que algo funciona sin comprobarlo.
+- Un cambio que se ve se revisa en celular y en PC.
+
+## Reglas para todos los proyectos
+- Nunca se pierden datos del usuario: nada de borrar, renombrar o migrar claves, colecciones o historial sin respaldo y sin que él lo apruebe.
+- Este repositorio es PÚBLICO: ni llaves, ni correos, ni datos de personas en el código, en los registros o en los commits.
+- La IA por defecto es gratis, sin cuentas ni ventanas; la IA propia del usuario solo se usa si él la configura, y si falla se regresa a la gratis.
+- No inventar datos, resultados ni cifras. Lo simulado se marca como simulado.
+- Rediseñar = identidad visual nueva y completa, sin tocar funciones. Si no pide rediseño, se respeta el aspecto actual.
+
+## Reglas del proyecto
+- Los cambios van a `main` (se publica solo si pasan las pruebas): `node --test tests/*.test.js`. Al cambiar archivos, sube `CACHE` en `sw.js` y el `?v=` en `index.html`.
+- Todo lo de aquí vive en este repo con sus propios secretos. No meter mano al repo de VORTEX por algo de la Sala.
+- Aspecto actual: negro con verde lima. Todo muy fácil de entender: poco texto, resultados claros.
+- Los agentes hacen trabajo real; no agregar salas de adorno. La revisión de apps nunca ataca ni cambia nada: solo reporta.
+- Ojos de Dios: BTC, cripto, S&P y Nasdaq en 4 h, solo fuentes gratis y pocas alertas, solo cuando hay confluencia fuerte.
+
+## Agentes del Éxito (contenido)
+- Nada se publica sin su Sí. Publicar a la hora programada, con portada llamativa. En TikTok solo se deja en borradores.
+- 4–5 publicaciones por semana. Se edita con el motor de Reels de InkBot (`server/inkbot-render.js`), no con otro.
+
+## Sofi (mensajes de Instagram)
+- Tono relajado, serio y amable, sin emojis ni exclamaciones ni frases emocionadas. A un saludo: «Hola, ¿qué tal?».
+- Primero entender qué quiere: idea, zona, tamaño en cm y referencias. Contestar lo que preguntan, juntando varios mensajes seguidos.
+- Nunca da precios, fechas, horarios ni ubicación, y no menciona estilos en los que se especializa.
+- El texto de depósito y la cuenta solo salen cuando el cliente quiere agendar o pregunta cómo funciona. No insistir. Si lo va a pensar: «Claro, cuando gustes».
+- No contesta temas ajenos al tatuaje ni respuestas o reacciones a historias.
+
+## Mapa
+- `js/app.js` (interfaz) · `js/engine.js`, `js/rooms.js`, `js/tools.js` (salas) · `js/exito.js` (Taller de Éxito) · `js/arqui.js` (arma salas) · `css/`
+- Servidor en GitHub Actions: `server/` (`exito.js`, `crew.js`, `radar.js`, `revision.js`, `taller.js`, `tts.js`) · Cloudflare: `worker/exito.mjs`
+- `vortex/` es copia del motor de VORTEX: no editar aquí. `tests/sim/` simula clientes para probar a Sofi.
