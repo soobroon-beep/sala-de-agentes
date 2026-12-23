@@ -116,3 +116,11 @@ body.en-inicio #arqui .aq-bot,body.en-inicio #arqui .aq-tip{display:none!importa
 .aq-panel{border-radius:26px!important}
 @media (max-width:900px){#arqui{bottom:calc(66px + env(safe-area-inset-bottom))!important;right:8px!important;z-index:44}#arqui .aq-bot{width:68px!important;height:68px!important}#arqui .aq-bot nova-bot{--s:66px!important}#arqui .aq-tip,body.in-room #arqui .aq-bot{display:none!important}.edit{padding-bottom:70px}}
 @media (prefers-reduced-motion:reduce){.sc .ln,.pod-fig,.crew-c,.cr-f{animation:none!important;transition:none!important}}
+
+/* ── Zelda, su agente personal en 3D (antes Arqui): inicio, flotante y chat ── */
+.hi{--hs:270px}.hi-f>i{background:radial-gradient(closest-side,rgba(150,100,255,.42),transparent)}
+#arqui .aq-bot{width:124px!important;height:124px!important}#arqui .aq-bot zelda-bot,#arqui .aq-mini zelda-bot{width:100%;height:100%}
+#arqui .aq-tip{right:120px;bottom:50px}
+@media (min-width:901px){body:not(.en-inicio) #arqui .aq-panel{bottom:128px;height:min(560px,calc(100vh - 160px))}}
+@media (max-width:900px){#arqui .aq-bot{width:92px!important;height:92px!important}#arqui .aq-panel{bottom:calc(166px + env(safe-area-inset-bottom));height:min(calc(100dvh - 240px),560px)}}
+@media (max-width:640px){.hi{--hs:226px}}

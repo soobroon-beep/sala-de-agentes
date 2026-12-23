@@ -8,7 +8,7 @@ Publicada en https://soobroon-beep.github.io/sala-de-agentes/ (se instala en el 
   Vega corre el **mismo motor de Nova Bot Lab** con velas reales; Atlas y Sirius aplican tus límites (riesgo por operación, apalancamiento, caída máxima).
   Si alguno pide cambios, el trabajo regresa a Orion (máx. 3 rondas). Si todos aprueban, el bot llega como **propuesta a Nova Bot Lab** (Agregar / Descartar).
 - **Mesa de análisis** — Lyra (técnica) → Draco (abogado del diablo) → Polaris (jefe) → informe con escenarios.
-- **Arqui** — el robotcito de abajo a la derecha: le dices qué sala quieres y llena todo el formulario, creando a los agentes uno por uno. IA propia y gratis (modelo abierto anónimo de Pollinations, aparte de la IA de VORTEX); opcional «Tu IA»; sin IA la arma con las plantillas.
+- **Zelda** — tu agente personal, de abajo a la derecha: le dices qué sala quieres y llena todo el formulario, creando a los agentes uno por uno. IA propia y gratis (modelo abierto anónimo de Pollinations, aparte de la IA de VORTEX); opcional «Tu IA»; sin IA la arma con las plantillas.
 - **Salas propias** — botón «Crear sala»: nombre, agentes, instrucciones, herramienta (mercado / tus bots) y quién revisa a quién. Se guardan en tu cuenta.
 
 ## Funciona sola, 24/7 (aunque no abras la app)

@@ -1,4 +1,4 @@
-/* SALA DE AGENTES · ARQUI: el robotcito que arma salas por ti.
+/* SALA DE AGENTES · ZELDA (antes Arqui): el agente que arma salas por ti.
    Le dices qué sala quieres (para qué sirve, qué agentes, cada cuánto) y él llena TODO el formulario: nombre, pregunta, icono y color,
    y crea los agentes uno por uno con sus instrucciones, quién revisa a quién y si funciona sola. Tú solo revisas y guardas.
    IA propia y 100 % gratis: el modelo abierto anónimo de Pollinations (sin clave, sin créditos, aparte de la IA de VORTEX).
@@ -12,7 +12,7 @@
   const keep = () => { try { localStorage.setItem(LS, JSON.stringify({own: st.own, msgs: st.msgs.slice(-14)})); } catch {} };
   let open = false, busy = false, root = null;
 
-  /* ───────── IA de Arqui ───────── */
+  /* ───────── IA de Zelda ───────── */
   let lastCall = 0;
   async function free(messages, json) { // el modelo anónimo aguanta poco seguido: espaciamos las consultas
     let last = null;
@@ -39,7 +39,7 @@
   }
   const parseJson = t => { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; } };
 
-  const SYS = `Eres Arqui, el arquitecto de la app «Nova Agents» de Payi (tatuador neo-japonés y trader de cripto en Veracruz; también crea apps).
+  const SYS = `Eres Zelda, el agente personal de IA del usuario (la misma en Nova Hub, Mi IA y Neural Brain); aquí armas las salas de la app «Nova Agents» de Payi (tatuador neo-japonés y trader de cripto en Veracruz; también crea apps).
 Una SALA es un equipo de 2 a 8 agentes de IA que hablan EN ORDEN: cada uno hace su parte y le pasa el trabajo al siguiente; el último es el jefe que revisa y entrega el resultado final.
 Tu trabajo: convertir lo que pide el usuario en el diseño completo de la sala. Devuelve SOLO un objeto JSON válido:
 {"name":"máx 40 letras","desc":"una línea: para qué sirve","ask":"la pregunta que verá al abrir la sala (máx 110 letras)","icon":"ICONO","color":"COLOR","maxRounds":2,
@@ -50,7 +50,7 @@ tool (herramienta real que usa ANTES de hablar): "" (solo piensa), "market" (vel
 reviews: nombre de UN agente ANTERIOR cuyo trabajo puede regresar para que lo mejore, o "" si no revisa. El último agente SIEMPRE revisa (normalmente al primero o al que hace el trabajo principal).
 auto: si pide que funcione sola o con una frecuencia (diario, cada mañana, cada X horas) → {"on":true,"goal":"la tarea fija que hará cada vez","everyHours":3|6|12|24}.
 Diseña papeles complementarios (alguien investiga o crea, alguien critica, alguien entrega). Todo en español.`;
-  const AGENT_SYS = `Eres Arqui. Escribe las INSTRUCCIONES de un agente de una sala de agentes de IA: en segunda persona («Eres …»), 3 a 5 frases concretas: qué hace exactamente, con qué criterio, qué formato entrega y a quién le pasa el trabajo. Escribe SOLO las de ese agente (nunca las de sus compañeros). Sin saludos, sin emojis, sin comillas. Solo el texto de las instrucciones.`;
+  const AGENT_SYS = `Eres Zelda. Escribe las INSTRUCCIONES de un agente de una sala de agentes de IA: en segunda persona («Eres …»), 3 a 5 frases concretas: qué hace exactamente, con qué criterio, qué formato entrega y a quién le pasa el trabajo. Escribe SOLO las de ese agente (nunca las de sus compañeros). Sin saludos, sin emojis, sin comillas. Solo el texto de las instrucciones.`;
 
   /* ───────── convertir la respuesta en una sala válida para el editor ───────── */
   function toDraft(o, prev) {
@@ -105,22 +105,22 @@ Diseña papeles complementarios (alguien investiga o crea, alguien critica, algu
     if (app && app.loadDraft) app.loadDraft(d);
   }
 
-  /* ───────── interfaz: el robotcito flotante y su chat ───────── */
+  /* ───────── interfaz: Zelda flotante y su chat ───────── */
   const avatar = a => `<span class="av" style="--c:${a.color};width:26px;height:26px">${window.NovaBots.html(a.icon, 26)}</span>`;
   const chk = () => '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="ok"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   function say(who, html, tmp, cls) { if (!tmp) { st.msgs.push({who, html}); keep(); } const box = $('#arqMsgs'); if (!box) return null; const el = document.createElement('div'); el.className = 'aq-m ' + who + (cls ? ' ' + cls : ''); el.innerHTML = who === 'user' ? esc(html) : html; box.appendChild(el); box.scrollTop = box.scrollHeight; return el; }
   function update(el, html) { if (el) el.innerHTML = html; const box = $('#arqMsgs'); if (box) box.scrollTop = box.scrollHeight; }
-  function face(s) { if (!root) return; root.dataset.face = s; root.querySelectorAll('nova-bot[k^="arqui"]').forEach(b => { b.mood = s || 'idle'; }); }
+  function face(s) { if (!root) return; root.dataset.face = s; root.querySelectorAll('zelda-bot').forEach(b => b.setAttribute('mood', s === 'happy' ? 'celebrate' : s || 'idle')); }
   const EX = ['Una sala que cada mañana me dé 3 ideas de contenido de tatuajes para Instagram', 'Una sala que analice las noticias cripto y me diga si hoy conviene operar', 'Una sala que revise mis ideas de apps y me diga cuál hacer primero'];
   function paint() {
     if (!root) return; const cur = window.SalaApp && window.SalaApp.draft && window.SalaApp.draft();
-    root.innerHTML = `<button type="button" class="aq-bot" aria-label="Arqui: crea una sala por ti" aria-expanded="${open}">${window.NovaBots.html('orbita', 76, {k: 'arqui', mood: busy ? 'think' : 'idle'})}<i class="aq-ping"></i></button>
+    root.innerHTML = `<button type="button" class="aq-bot" aria-label="Zelda: crea una sala por ti" aria-expanded="${open}"><zelda-bot view="full" k="flota" mood="${busy ? 'think' : 'idle'}"></zelda-bot></button>
       ${!open && !st.msgs.length ? '<span class="aq-tip">¿Te armo una sala?</span>' : ''}
-      ${open ? `<div class="aq-panel glass" role="dialog" aria-label="Arqui"><header><span class="aq-mini">${window.NovaBots.html('orbita', 58, {k: 'arqui-h', mood: busy ? 'think' : 'idle'})}</span><div><b>Arqui</b><small>${st.own ? 'Con Tu IA' : 'IA gratis propia'}</small></div><div class="sp"></div>
-          <button type="button" class="aq-x" data-aq="own" title="Cambiar la IA de Arqui">${st.own ? 'Tu IA' : 'Gratis'}</button><button type="button" class="aq-x" data-aq="clear" title="Borrar la conversación">Limpiar</button><button type="button" class="aq-x" data-aq="close" aria-label="Cerrar">✕</button></header>
-        <div class="aq-msgs" id="arqMsgs"><div class="aq-m arqui">Hola, soy <b>Arqui</b>. Dime qué sala quieres: para qué sirve, qué tipo de agentes y si debe trabajar sola. Yo lleno todo el formulario y creo a los agentes uno por uno.</div>${st.msgs.map(m => `<div class="aq-m ${m.who}">${m.who === 'user' ? esc(m.html) : m.html}</div>`).join('')}</div>
+      ${open ? `<div class="aq-panel glass" role="dialog" aria-label="Zelda"><header><span class="aq-mini"><zelda-bot view="head" k="panel" mood="${busy ? 'think' : 'idle'}"></zelda-bot></span><div><b>Zelda</b><small>${st.own ? 'Con Tu IA' : 'IA gratis propia'}</small></div><div class="sp"></div>
+          <button type="button" class="aq-x" data-aq="own" title="Cambiar la IA de Zelda">${st.own ? 'Tu IA' : 'Gratis'}</button><button type="button" class="aq-x" data-aq="clear" title="Borrar la conversación">Limpiar</button><button type="button" class="aq-x" data-aq="close" aria-label="Cerrar">✕</button></header>
+        <div class="aq-msgs" id="arqMsgs"><div class="aq-m arqui">Hola, soy <b>Zelda</b>, tu agente personal. Dime qué sala quieres: para qué sirve, qué tipo de agentes y si debe trabajar sola. Yo lleno todo el formulario y creo a los agentes uno por uno.</div>${st.msgs.map(m => `<div class="aq-m ${m.who}">${m.who === 'user' ? esc(m.html) : m.html}</div>`).join('')}</div>
         ${busy ? '' : `<div class="aq-ex">${(cur && cur.agents && cur.agents.length ? ['Agrega un agente que critique todo', 'Hazla funcionar sola cada mañana', 'Hazla más corta: 3 agentes'] : EX).map(x => `<button type="button" data-aq="ex">${esc(x)}</button>`).join('')}</div>`}
-        <form class="aq-in" data-aq-form>${SR ? `<button type="button" class="aq-mic${mic.on ? ' on' : ''}" data-aq="mic" aria-label="${mic.on ? 'Terminar y enviar lo que dictaste' : 'Dictarle a Arqui'}" title="${mic.on ? 'Toca para terminar y enviar' : 'Háblale'}" ${busy ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>` : ''}<textarea rows="2" placeholder="${cur && cur.agents ? 'Dime qué cambiar de la sala que estás editando…' : 'Ej.: Quiero una sala que me ayude a…'}" ${busy ? 'disabled' : ''}></textarea><button class="btn pri sm" ${busy ? 'disabled' : ''}>${busy ? 'Creando…' : 'Crear'}</button></form></div>` : ''}`;
+        <form class="aq-in" data-aq-form>${SR ? `<button type="button" class="aq-mic${mic.on ? ' on' : ''}" data-aq="mic" aria-label="${mic.on ? 'Terminar y enviar lo que dictaste' : 'Dictarle a Zelda'}" title="${mic.on ? 'Toca para terminar y enviar' : 'Háblale'}" ${busy ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>` : ''}<textarea rows="2" placeholder="${cur && cur.agents ? 'Dime qué cambiar de la sala que estás editando…' : 'Ej.: Quiero una sala que me ayude a…'}" ${busy ? 'disabled' : ''}></textarea><button class="btn pri sm" ${busy ? 'disabled' : ''}>${busy ? 'Creando…' : 'Crear'}</button></form></div>` : ''}`;
     const box = $('#arqMsgs'); if (box) box.scrollTop = box.scrollHeight;
   }
   function mount() {

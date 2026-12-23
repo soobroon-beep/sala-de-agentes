@@ -25,6 +25,7 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 - Aspecto actual: noche azul con las 20 criaturas espaciales en 3D como protagonistas; verde lima solo para lo que se toca o está encendido. Todo muy fácil de entender: poco texto, resultados claros.
 - Los agentes hacen trabajo real; no agregar salas de adorno. La revisión de apps nunca ataca ni cambia nada: solo reporta.
 - Ojos de Dios: BTC, cripto, S&P y Nasdaq en 4 h, solo fuentes gratis y pocas alertas, solo cuando hay confluencia fuerte.
+- Su agente personal se llama Zelda (antes Arqui), el mismo personaje 3D de Nova Hub, Mi IA y Neural Brain. No cambiar personaje ni nombre.
 
 ## Agentes del Éxito (contenido)
 - Nada se publica sin su Sí. Publicar a la hora programada, con portada llamativa. En TikTok solo se deja en borradores.
@@ -38,7 +39,7 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 - No contesta temas ajenos al tatuaje ni respuestas o reacciones a historias.
 
 ## Mapa
-- `js/app.js` (interfaz) · `js/engine.js`, `js/rooms.js`, `js/tools.js` (salas) · `js/exito.js` (Taller de Éxito) · `js/arqui.js` (arma salas) · `css/`
+- `js/app.js` (interfaz) · `js/engine.js`, `js/rooms.js`, `js/tools.js` (salas) · `js/exito.js` (Taller de Éxito) · `js/arqui.js` (Zelda, arma salas) · `zelda/` (personaje 3D, igual en las cuatro apps: si se cambia aquí, copiarlo a las demás) · `css/`
 - Criaturas 3D: `js/criaturas.js` (`<nova-bot>`, a mano) · `js/criaturas-3d.js` (generado: no editar; se cambia en `src/criaturas/` y se arma con `build.mjs`) · retratos en `icons/nova/` · escenario en `js/scene.js` y `css/espacio.css`. `icons/bots/` son los iconos que entiende Nova Bot Lab de VORTEX: no tocarlos.
 - Servidor en GitHub Actions: `server/` (`exito.js`, `crew.js`, `radar.js`, `revision.js`, `taller.js`, `tts.js`) · Cloudflare: `worker/exito.mjs`
 - `vortex/` es copia del motor de VORTEX: no editar aquí. `tests/sim/` simula clientes para probar a Sofi.
