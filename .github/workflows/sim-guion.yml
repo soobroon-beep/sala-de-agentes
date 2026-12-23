@@ -1,0 +1,23 @@
+name: Probar guiones de Reels (modo Historia)
+# Solo a mano: escribe guiones de un tatuaje inventado con la IA gratis, sin editar video ni guardar nada.
+on:
+  workflow_dispatch:
+    inputs:
+      ref: {description: 'Rama de InkBot', required: false, default: 'main'}
+      modelos: {description: 'Modelos separados por coma', required: false, default: 'openai/gpt-oss-120b,qwen'}
+permissions: {contents: read}
+jobs:
+  guion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: soobroon-beep/InkBot, ref: '${{ inputs.ref }}', path: inkbot-src}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-audit --no-fund playwright-core@1 >/dev/null 2>&1
+      - run: node tests/sim/guion.mjs inkbot-src "$MODELOS"
+        env:
+          GROQ_KEY: ${{ secrets.GROQ_KEY }}
+          MODELOS: ${{ inputs.modelos }}

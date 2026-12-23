@@ -1,0 +1,177 @@
+{
+"nota": "EJEMPLO INVENTADO para probar guiones",
+"desc": "Cover up de tribal con un tigre",
+"about": "Se hizo un tribal a los 18 y ya no le gustaba verse el hombro. Pensaba quitárselo con láser y mejor decidió taparlo con un tigre.",
+"clips": [
+{
+"name": "c0",
+"kind": "image",
+"dur": 0
+},
+{
+"name": "c1",
+"kind": "video",
+"dur": 12
+},
+{
+"name": "c2",
+"kind": "video",
+"dur": 18
+},
+{
+"name": "c3",
+"kind": "video",
+"dur": 20
+},
+{
+"name": "c4",
+"kind": "video",
+"dur": 22
+}
+],
+"vision": {
+"v": 3,
+"engine": "ejemplo",
+"desc": "Tigre japonés en hombro, cover up",
+"zona": "hombro",
+"colores": "naranja y negro",
+"avisos": [],
+"cells": [
+{
+"n": 1,
+"ci": 0,
+"t": 0.0,
+"tag": "antes",
+"que": "Hombro con un tribal viejo y deslavado",
+"q": 7,
+"wow": 4
+},
+{
+"n": 2,
+"ci": 1,
+"t": 2.0,
+"tag": "diseno",
+"que": "Boceto de un tigre en la tablet",
+"q": 7,
+"wow": 7
+},
+{
+"n": 3,
+"ci": 1,
+"t": 6.0,
+"tag": "diseno",
+"que": "Detalle de la cara del tigre",
+"q": 7,
+"wow": 8
+},
+{
+"n": 4,
+"ci": 1,
+"t": 10.0,
+"tag": "estudio",
+"que": "Mesa de trabajo con tintas",
+"q": 7,
+"wow": 5
+},
+{
+"n": 5,
+"ci": 2,
+"t": 2.25,
+"tag": "plantilla",
+"que": "Pegando el stencil en el hombro",
+"q": 7,
+"wow": 6
+},
+{
+"n": 6,
+"ci": 2,
+"t": 6.75,
+"tag": "plantilla",
+"que": "Quitando el papel del stencil",
+"q": 7,
+"wow": 7
+},
+{
+"n": 7,
+"ci": 2,
+"t": 11.25,
+"tag": "plantilla",
+"que": "Stencil del tigre completo en la piel",
+"q": 7,
+"wow": 7
+},
+{
+"n": 8,
+"ci": 2,
+"t": 15.75,
+"tag": "plantilla",
+"que": "Trazo morado sobre el tribal",
+"q": 7,
+"wow": 7
+},
+{
+"n": 9,
+"ci": 3,
+"t": 3.33,
+"tag": "linea",
+"que": "Aguja marcando la línea de la oreja",
+"q": 7,
+"wow": 7
+},
+{
+"n": 10,
+"ci": 3,
+"t": 10.0,
+"tag": "sombra",
+"que": "Sombreando las rayas sobre el tribal",
+"q": 7,
+"wow": 8
+},
+{
+"n": 11,
+"ci": 3,
+"t": 16.67,
+"tag": "color",
+"que": "Metiendo naranja en la cara",
+"q": 7,
+"wow": 8
+},
+{
+"n": 12,
+"ci": 4,
+"t": 2.75,
+"tag": "resultado",
+"que": "Hombro con el tigre terminado",
+"q": 7,
+"wow": 9
+},
+{
+"n": 13,
+"ci": 4,
+"t": 8.25,
+"tag": "resultado",
+"que": "Acercamiento a los ojos del tigre",
+"q": 7,
+"wow": 9
+},
+{
+"n": 14,
+"ci": 4,
+"t": 13.75,
+"tag": "resultado",
+"que": "Rayas negras donde estaba el tribal",
+"q": 7,
+"wow": 9
+},
+{
+"n": 15,
+"ci": 4,
+"t": 19.25,
+"tag": "resultado",
+"que": "Tigre completo desde el frente",
+"q": 7,
+"wow": 9
+}
+]
+}
+}
