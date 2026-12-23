@@ -1,0 +1,110 @@
+/* «Mi día con Zelda»: reglas de cada agente y una vuelta completa del servidor con todo simulado (sin red, datos inventados) */
+const test = require('node:test'), assert = require('node:assert'), crypto = require('node:crypto');
+const load = () => import('../worker/zelda.mjs');
+const H = 36e5, DAY = 864e5, NOW = Date.parse('2027-01-13T21:05:00Z'); // miércoles 13 de enero, 3:05 p. m. en México
+
+test('hora de México, ida y vuelta', async () => {
+  const Z = await load(); assert.deepEqual(Z.local(NOW), {day: '2027-01-13', h: 15, m: 5, min: 905}); assert.equal(Z.localMs('2027-01-13', '15:05'), NOW); assert.equal(Z.addDays('2026-12-31', 1), '2027-01-01');
+});
+test('los códigos de verificación nunca pasan, los mensajes normales sí', async () => {
+  const Z = await load(); for (const t of ['Tu código es 482913', 'Your verification code: 123-456', 'Token 8841 para tu compra', 'NIP 4455']) assert.ok(Z.isOTP(t), t);
+  for (const t of ['Quiero pintar algo de 1500', 'Hola, ¿cuánto por 15 cm?', 'Opino que 2027 pinta bien', 'nos vemos a las 4', 'código postal 94300']) assert.ok(!Z.isOTP(t), t);
+  assert.ok(!/\d{4}/.test(Z.mask('CLABE 0121 8000 1234 5678 90 y tel 272 123 4567')));
+});
+test('Dora entiende cargos, depósitos y rechazos, y no confunde publicidad', async () => {
+  const Z = await load();
+  assert.deepEqual(Z.parseMoney('Compra por $1,250.50 en OXXO Centro con tu tarjeta'), {kind: 'cargo', amt: 1250.5, who: 'OXXO Centro'});
+  assert.equal(Z.parseMoney('Recibiste una transferencia de $300.00').kind, 'abono'); assert.equal(Z.parseMoney('Tu compra de $899.00 fue rechazada').kind, 'rechazo');
+  for (const t of ['Gana hasta $5,000 con tu préstamo', 'Aprovecha: $500 de descuento en tu pago', 'Hola, ¿cómo estás?']) assert.equal(Z.parseMoney(t), null, t);
+});
+test('el mismo movimiento por correo y por notificación cuenta una vez; dos compras iguales cuentan dos', async () => {
+  const Z = await load(), m = (at, src) => ({kind: 'cargo', amt: 700, at, src, who: '', bank: 'Banco'});
+  assert.equal(Z.mergeMoney([m(NOW, 'gmail'), m(NOW + 60e3, 'phone')]).length, 1); assert.equal(Z.mergeMoney([m(NOW, 'phone'), m(NOW + 60e3, 'phone')]).length, 2);
+});
+test('pagos: avisa antes, el día y después, también a fin de mes corto y al cambiar de año', async () => {
+  const Z = await load(), f = (day, now, at = 0) => Z.dora({money: [], pays: [{id: 'p1', name: 'Renta', day, amt: 100, at}], dm: {}}, Z.DEFAULTS, now);
+  assert.match(f(13, NOW)[0].n, /Vence hoy/); assert.ok(f(13, NOW)[0].now); assert.match(f(15, NOW)[0].n, /2 días/); assert.match(f(10, NOW)[0].n, /Venció hace 3 días/); assert.equal(f(20, NOW).length, 0);
+  assert.match(f(31, Date.parse('2027-02-28T18:00:00Z'))[0].n, /Vence hoy/); assert.equal(f(1, Date.parse('2026-12-31T18:00:00Z'))[0].id, 'pay_p1_2027_01'.replace('2027_01', '202701'));
+  assert.equal(f(10, NOW, NOW).length, 0, 'un pago recién agregado no nace atrasado');
+});
+test('Cleo: diseño un día antes, cita en 2 h, choques y horas raras', async () => {
+  const Z = await load(), e = (id, title, start, h = 2, x = {}) => Object.assign({id, title, start, end: start + h * H, tattoo: true, cal: 'Tatuajes'}, x), man = Z.localMs('2027-01-14', '16:00');
+  const r = Z.cleo([e('a', 'Cita con Ana', NOW + H), e('b', 'Cita con Beto', man), e('c', 'Cita con Caro', man + H), e('d', 'Cita con Dan', Z.localMs('2027-01-16', '23:30'))], NOW), t = r.map(x => x.t).join('|');
+  assert.match(t, /Mandar diseño y ubicación: Cita con Beto/); assert.match(t, /Se enciman: Cita con Beto y Cita con Caro/); assert.match(t, /Revisa la hora de Cita con Dan/); assert.ok(r.find(x => /Ana/.test(x.t)).now);
+  assert.equal(Z.mergeEvents([e('x@google.com', 'Uno', NOW)], [e('x', 'Uno (copia)', NOW)]).length, 1);
+});
+test('Nilo: quién espera, un pendiente por plática, y si ya contestaste desaparece', async () => {
+  const Z = await load(), dm = {c_1: {id: '1', user: 'ana', stage: 'por_cotizar', data: {idea: 'koi'}, msgs: [{f: 'c', t: 'hola', at: NOW - H}], unread: true}, c_2: {id: '2', user: 'beto', stage: 'cotizado', msgs: [{f: 'p', t: 'va', at: NOW - H}], unread: false}, c_3: {id: '3', user: 'spam', stage: 'no_cliente', msgs: [{f: 'c', t: 'x', at: NOW}], unread: true}};
+  const notis = [1, 2, 3].map(i => ({cat: 'msg', app: 'WhatsApp', who: 'Mamá', text: 'msg ' + i, at: NOW - i * 60e3})), r = Z.nilo({dm, mails: [], tri: {}, notis}, NOW);
+  assert.deepEqual(r.map(x => x.t).sort(), ['Cotizar a @ana', 'Mamá te escribió por WhatsApp']); assert.equal(r.find(x => x.k === 'wa').n, 'msg 1');
+});
+test('Lupe quita repetidos y vencidos, y confiesa lo que no se pudo leer', async () => {
+  const Z = await load(), i = (id, t, p, x = {}) => Object.assign({id, t, p, a: 'cleo', at: NOW}, x);
+  const r = Z.lupe([i('a', 'Pagar luz', 50), i('b', 'pagar  LUZ', 60), i('c', 'Ya pasó', 90, {exp: NOW - 1}), {id: 'd'}], {gmail: {on: true, at: NOW - 5 * H}, ig: {on: true, at: NOW}, phone: {on: false}, cal: {on: true, at: NOW, err: true}}, {}, NOW);
+  assert.deepEqual(r.items.map(x => x.id), ['b']); assert.deepEqual(r.falla.sort(), ['cal', 'gmail']); assert.equal(r.checks[0].ok, false);
+  assert.match(Z.plantilla([], 0, r.falla, NOW), /En lo que sí pude revisar.*no pude leer/s);
+});
+test('Zelda: la IA no puede inventar cifras y el dinero no se le manda', async () => {
+  const Z = await load(), top = [{t: 'Pago de $987', n: '', money: true, k: 'mov'}, {t: 'Cotizar a @ana', n: ''}]; let seen = '';
+  const good = await Z.escribe({GROQ_KEY: 'x'}, top, 2, [], NOW, async (k, s, u) => { seen = u; return {texto: 'Empieza por el movimiento de dinero y luego cotízale a Ana, que lleva rato esperando.'}; }); assert.match(good, /cotízale/); assert.ok(!/987/.test(seen));
+  assert.match(await Z.escribe({GROQ_KEY: 'x'}, top, 2, [], NOW, async () => ({texto: 'Tienes 14 pagos vencidos por 5000 pesos, corre a pagarlos.'})), /Tienes 2 pendientes/);
+  assert.match(await Z.escribe({GROQ_KEY: 'x'}, top, 2, ['gmail'], NOW, async () => { throw new Error('caída'); }), /no pude leer/);
+});
+test('horario de avisos: a su hora, con margen, sin repetir', async () => {
+  const Z = await load(), c = Z.cleanCfg({}); assert.equal(Z.dueSlot(c, {}, NOW), '2027-01-13 15:00'); assert.equal(Z.dueSlot(c, {'2027-01-13 15:00': 1}, NOW), null); assert.equal(Z.dueSlot(c, {}, Date.parse('2027-01-13T12:00:00Z')), null);
+});
+
+/* ───────── servidor completo simulado ───────── */
+async function mundo({groq = true, push = true} = {}) {
+  const Z = await load(), {encode, decode} = await import('../worker/fbauth.mjs'), store = new Map(), kv = new Map(), pushes = [], ia = [], U = 'users/u1/data/';
+  const {privateKey} = crypto.generateKeyPairSync('rsa', {modulusLength: 2048, privateKeyEncoding: {type: 'pkcs8', format: 'pem'}, publicKeyEncoding: {type: 'spki', format: 'pem'}});
+  const ua = crypto.createECDH('prime256v1'); ua.generateKeys(); const auth = crypto.randomBytes(16), sub = {endpoint: 'https://fcm.googleapis.com/fcm/send/prueba', keys: {p256dh: ua.getPublicKey('base64url'), auth: auth.toString('base64url')}};
+  if (push) kv.set('push:subs', JSON.stringify([sub]));
+  const env = {FB_SA: JSON.stringify({private_key: privateKey, client_email: 'prueba@x', project_id: 'p'}), GROQ_KEY: groq ? 'g' : '', KV: {get: async (k, t) => { const v = kv.get(k); return v == null ? null : t === 'json' ? JSON.parse(v) : v; }, put: async (k, v) => void kv.set(k, v), delete: async k => void kv.delete(k)},
+    NOVA: {fetch: async () => new Response(JSON.stringify({read: true, hoy: '2027-01-13', rec: [{t: 'Comprar tinta', f: '2027-01-13T18:00'}], proy: [], hab: [], habFaltan: 0, bandeja: 1}))}};
+  const open = buf => { const salt = buf.subarray(0, 16), n = buf[20], pub = buf.subarray(21, 21 + n), ct = buf.subarray(21 + n), hk = (s, k, i, l) => Buffer.from(crypto.hkdfSync('sha256', k, s, i, l)), ikm = hk(auth, ua.computeSecret(pub), Buffer.concat([Buffer.from('WebPush: info\0'), ua.getPublicKey(), pub]), 32), d = crypto.createDecipheriv('aes-128-gcm', hk(salt, ikm, 'Content-Encoding: aes128gcm\0', 16), hk(salt, ikm, 'Content-Encoding: nonce\0', 12)); d.setAuthTag(ct.subarray(-16)); const p = Buffer.concat([d.update(ct.subarray(0, -16)), d.final()]); return JSON.parse(p.subarray(0, p.lastIndexOf(2)).toString()); };
+  let calOk = true; const real = globalThis.fetch;
+  globalThis.fetch = async (u, o = {}) => { u = String(u);
+    if (u.includes('oauth2.googleapis.com')) return new Response(JSON.stringify({access_token: 't', expires_in: 3600}));
+    if (u.includes('firestore.googleapis.com')) { const x = new URL(u), p = decodeURIComponent(x.pathname.split('/documents/')[1]); if (o.method !== 'PATCH') return store.has(p) ? new Response(JSON.stringify({fields: Object.fromEntries(Object.entries(store.get(p)).map(([k, v]) => [k, encode(v)]))})) : new Response('{}', {status: 404});
+      const f = JSON.parse(o.body).fields, d = Object.assign({}, store.get(p)); for (const k of x.searchParams.getAll('updateMask.fieldPaths')) { assert.match(k, /^[A-Za-z_]\w*$/, 'nombre de campo'); if (k in f) d[k] = decode(f[k]); else delete d[k]; } store.set(p, d); return new Response('{}'); }
+    if (u.includes('/calendar/v3/')) return calOk ? new Response(JSON.stringify({items: [{id: 'e1', summary: 'Cita con Ana', start: {dateTime: '2027-01-13T16:00:00-06:00'}, end: {dateTime: '2027-01-13T19:00:00-06:00'}, htmlLink: 'https://www.google.com/calendar/event?eid=1'}]})) : new Response('{}', {status: 500});
+    if (u.includes('groq.com')) { if (u.endsWith('/models')) return new Response(JSON.stringify({data: [{id: 'llama-3.3-70b-versatile'}]})); ia.push(o.body); return new Response(JSON.stringify({choices: [{message: {content: JSON.stringify({texto: 'Empieza por la cita con Ana, que ya casi llega.', items: [{n: 1, tipo: 'contestar', que: 'Quiere saber del mural'}]})}}]})); }
+    if (u.includes('fcm.googleapis.com')) { pushes.push(open(Buffer.from(o.body))); return new Response('', {status: 201}); }
+    throw new Error('red no simulada: ' + u); };
+  store.set('exito/config', {uid: 'u1', igToken: 'x', calendarId: 'c1'});
+  const deps = {config: async () => store.get('exito/config'), cors: () => ({}), gToken: async () => 't', verify: async t => t === 'yo' ? {uid: 'u1'} : t === 'otro' ? {uid: 'u2'} : null};
+  const api = async (op, body, tok = 'yo') => { const r = await Z.personalRoute(new Request('https://x/personal/' + op, body === undefined ? {headers: {authorization: 'Bearer ' + tok}} : {method: 'POST', headers: {authorization: 'Bearer ' + tok}, body: JSON.stringify(body)}), env, {}, '/personal/' + op, deps); return {s: r.status, j: await r.json()}; };
+  return {Z, store, kv, pushes, ia, env, deps, api, U, cal: v => { calOk = v; }, fin: () => { globalThis.fetch = real; }};
+}
+const reloj = (t, at) => t.mock.timers.enable({apis: ['Date'], now: at});
+
+test('vuelta completa: avisa lo urgente una vez, manda el resumen una vez y respeta Hecho', async t => {
+  reloj(t, NOW); const m = await mundo(); try {
+    assert.equal(await m.Z.vuelta(m.env, m.deps), null, 'sin abrir la sala no hace nada'); const s = await m.api('start', {}); assert.equal(s.s, 200); assert.equal(m.pushes.length, 0, 'al abrir no avisa');
+    m.store.set(m.U + 'exito_dm', {c_1: {id: '1', user: 'ana', stage: 'por_confirmar', msgs: [{f: 'c', t: 'ya deposité', at: NOW - H}], unread: true, updatedAt: NOW - H}});
+    await m.Z.vuelta(m.env, m.deps); assert.equal(m.pushes.length, 2); assert.match(m.pushes[0].title, /Cita con Ana, 4:00 p/); assert.match(m.pushes[1].title, /Zelda: \d pendientes/); assert.match(m.pushes[1].body, /^1\. Cita con Ana.*\n[\s\S]*depósito de @ana/); assert.match(m.pushes[1].url, /#\/zelda$/);
+    await m.Z.vuelta(m.env, m.deps); assert.equal(m.pushes.length, 2, 'no repite');
+    const id = (await m.api('state')).j.day.items.find(i => i.k === 'ig').id; await m.api('act', {id, s: 'done'}); assert.equal((await m.api('state')).j.day.items.find(i => i.id === id).st, 'done');
+    await m.api('act', {id, s: 'snooze', u: NOW + H}); assert.equal((await m.api('state')).j.day.items.find(i => i.id === id).st, 'snooze');
+  } finally { m.fin(); }
+});
+test('si el celular no recibe el aviso, lo vuelve a intentar y lo dice', async t => {
+  reloj(t, NOW); const m = await mundo({push: false}); try { await m.api('start', {}); const d = await m.Z.vuelta(m.env, m.deps); assert.equal(d.push.ok, false); assert.ok(d.checks.some(c => !c.ok && /avisos/.test(c.t))); assert.ok(!Object.keys(d.sent).length); } finally { m.fin(); }
+});
+test('si una fuente se cae, sigue con las demás y lo confiesa', async t => {
+  reloj(t, NOW); const m = await mundo({groq: false}); try { m.cal(false); await m.api('start', {}); await m.api('hub', {}); const d = await m.Z.vuelta(m.env, m.deps); assert.equal(d.st.cal, 'err'); assert.match(d.digest.text, /no pude leer agenda de tatuajes/); assert.ok(d.items.some(i => i.t === 'Comprar tinta')); } finally { m.fin(); }
+});
+test('correo y celular entran con su llave; códigos y cuentas no se guardan; el dinero no va a la IA', async t => {
+  reloj(t, NOW); const m = await mundo(); try {
+    await m.api('start', {}); const gk = (await m.api('pair', {kind: 'gmail'})).j.key, pk = (await m.api('pair', {kind: 'phone'})).j.key;
+    assert.equal((await m.api('ingest', {}, 'f'.repeat(64))).s, 401); assert.equal((await m.api('state', undefined, gk)).s, 401, 'la llave del correo no puede leer');
+    await m.api('ingest', {mails: [{id: 'abc123abc123', at: NOW - H, from: 'Laura', dom: 'mail.com', subject: 'Mural', snip: '¿Me ayudas?'}, {id: 'abc123abc124', at: NOW, from: 'X', subject: 'Tu código es 991122', snip: ''}], events: [], money: [{kind: 'cargo', amt: 1234, who: 'Tienda', bank: 'Banco', at: NOW - 60e3}]}, gk);
+    await m.api('ingest', {notis: [{cat: 'msg', app: 'WhatsApp', title: 'Primo', text: 'llámame al 272 123 4567', at: NOW - 5000}], money: [{kind: 'cargo', amt: 1234, who: '', bank: 'Banco', at: NOW}]}, pk);
+    const d = await m.Z.vuelta(m.env, m.deps), all = JSON.stringify([...m.store.entries()]); assert.ok(!/991122|272 123/.test(all)); assert.equal(d.money.length, 1);
+    assert.ok(d.items.some(i => /1,234/.test(i.t) && i.now)); assert.ok(d.items.some(i => i.t === 'Contestar el correo de Laura')); assert.ok(d.items.some(i => /Primo/.test(i.t))); assert.ok(!m.ia.some(x => /1,?234|Primo/.test(x)), 'ni dinero ni WhatsApp a la IA');
+    const mail = d.items.find(i => i.k === 'mail'); await m.api('gmail-draft', {id: mail.id, text: 'Claro'}); const c = (await m.api('ingest', {}, gk)).j.cmds; assert.equal(c[0].thread, 'abc123abc123'); assert.equal((await m.api('ingest', {done: [c[0].id]}, gk)).j.cmds.length, 0);
+    await m.api('pair', {kind: 'gmail', off: true}); assert.equal((await m.api('ingest', {}, gk)).s, 401, 'desconectar apaga la llave');
+  } finally { m.fin(); }
+});
+test('otra cuenta no entra', async t => { reloj(t, NOW); const m = await mundo(); try { for (const tok of ['otro', 'nada']) for (const op of ['run', 'cfg', 'act', 'draft', 'pair', 'add', 'hub', 'test']) assert.equal((await m.api(op, {}, tok)).s, 401); } finally { m.fin(); } });

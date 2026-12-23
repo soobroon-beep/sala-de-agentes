@@ -60,3 +60,9 @@ Sala propia (`#/exito`, `js/exito.js`) para tus redes de tatuador. Tú subes fot
 - **Recepcionista (24/7, Worker `sala-exito`, `worker/exito.mjs`)**: Sofi contesta los mensajes de Instagram, junta idea, zona, tamaño y referencias y dice «en un momento te cotizo». Nunca da precios, fechas, horarios ni ubicación («soy de Orizaba, la ubicación te la paso al confirmar tu cita»). Da tus datos de depósito solo si el cliente ya tiene tu cotización y los pide; cuando tú confirmas el depósito y la fecha y el cliente acepta, guarda la cita en «🔥Tatuajes🔥» con el depósito y lo que resta.
 - Los flujos viven en el repo Vortex-By-Nova-Nexus solo porque ahí están las llaves guardadas (`sala-exito.yml`, `sala-exito-worker.yml`); no tocan la app de VORTEX.
 - Pruebas: `node --test tests/exito.test.js`.
+
+## Mi día con Zelda (agente personal)
+Sala `#/zelda`. Cada 10 min, dentro del Worker `sala-exito` (`worker/zelda.mjs`): Nilo (mensajes), Cleo (agenda), Tiago (proyectos), Dora (dinero) y Bruno (apps) buscan pendientes; Lupe quita repetidos y vencidos y dice qué fuente no contestó; Zelda escribe a las horas elegidas y avisa al momento de lo urgente.
+- Todo pasa por `/personal/*` con tu sesión. El correo y el celular usan una llave propia que solo sirve para mandar datos.
+- Correo y calendarios: `conectores/zelda-correo.gs` (Google Apps Script, en tu cuenta). Celular: `android/` (app «Zelda Oídos», se compila en `zelda-oidos.yml`).
+- Documentos: `personal_cfg`, `personal_in`, `personal_act`, `personal_srv`.

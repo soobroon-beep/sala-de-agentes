@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><style name="Zelda" parent="android:Theme.Material.NoActionBar"><item name="android:windowBackground">#070A14</item><item name="android:colorAccent">#C6F432</item></style></resources>

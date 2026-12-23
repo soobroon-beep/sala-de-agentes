@@ -91,9 +91,9 @@
   const whatOf = a => { if (a.what) return a.what; const r = R.ROLES.find(x => x.name === a.role); if (r && (!a.prompt || a.prompt === r.prompt)) return r.desc; const t = String(a.prompt || '').replace(/^Eres [^.,:]*(?:, [^.]*?)?[.:]\s*/i, '').split(/(?<=[.!?])\s/)[0] || a.role || ''; return clipS(t.charAt(0).toUpperCase() + t.slice(1), 92); };
   /* Foto del equipo: el jefe al centro y los demás a los lados */
   function crewHTML(r) {
-    const ag = r.flow.map(id => r.agents.find(a => a.id === id)).filter(Boolean), boss = ag[ag.length - 1], rest = ag.slice(0, -1), side = rest.slice(0, 4), left = side.filter((_, i) => i % 2 === 0).reverse(), right = side.filter((_, i) => i % 2), more = ag.length - side.length - 1;
+    const ag = r.flow.map(id => r.agents.find(a => a.id === id)).filter(Boolean), boss = r.zelda ? null : ag[ag.length - 1], rest = r.zelda ? ag : ag.slice(0, -1), side = rest.slice(0, 4), left = side.filter((_, i) => i % 2 === 0).reverse(), right = side.filter((_, i) => i % 2), more = rest.length - side.length;
     const f = (a, k) => `<span class="cr-f cr-${k}">${NB.html(a.icon, 'var(--fs)', {k: r.id + '-' + a.id})}</span>`;
-    return `<div class="crew" aria-hidden="true">${left.map((a, i) => f(a, left.length - i)).join('')}${boss ? f(boss, 0) : ''}${right.map((a, i) => f(a, i + 1)).join('')}${more > 0 ? `<span class="cr-m">+${more}</span>` : ''}</div>`;
+    return `<div class="crew" aria-hidden="true">${left.map((a, i) => f(a, left.length - i)).join('')}${boss ? f(boss, 0) : r.zelda ? '<span class="cr-f cr-0"><zelda-bot view="full" k="sala-zelda"></zelda-bot></span>' : ''}${right.map((a, i) => f(a, i + 1)).join('')}${more > 0 ? `<span class="cr-m">+${more}</span>` : ''}</div>`;
   }
   /* Todas las salas en un solo lugar: las tuyas, la Revisión, Agentes del Éxito y Ojos de Dios */
   function spaces() {
@@ -102,6 +102,7 @@
     const rv = R.REVISION; out.push({r: rv, href: '#/revision', badge: ['cada 2 h', true], lr: lastRunOf(rv.id), sub: 'Abren todas tus apps y te dicen qué hay que arreglar'});
     const EX = window.SalaExito && window.SalaExito.team; if (EX) { const t = EX.filter(a => a.g === 'v'); out.push({r: {id: 'exito', name: 'Agentes del Éxito', icon: 'cohete', color: '#E8B64A', agents: t, flow: t.map(a => a.id)}, href: '#/exito', badge: ['24/7', true], sub: 'Editan tus videos, los publican y contestan a tus clientes'}); }
     const RA = window.SalaRadar && window.SalaRadar.agents; if (RA) out.push({r: {id: 'radar', name: 'Ojos de Dios', icon: RA[0].icon, color: '#e879f9', agents: RA, flow: RA.map(a => a.id)}, href: '#/radar', badge: ['cada 30 min', true], sub: 'Vigilan cripto y bolsa, y te avisan si se junta algo fuerte'});
+    const DI = window.SalaDia && window.SalaDia.team; if (DI) out.unshift({r: {id: 'zelda', name: 'Mi día con Zelda', icon: DI[0].icon, color: '#a78bfa', zelda: true, agents: DI, flow: DI.map(a => a.id)}, href: '#/zelda', badge: ['24/7', true], sub: window.SalaDia.resumen() || 'Revisan tus mensajes, citas, proyectos, pagos y apps, y te dicen qué hacer primero'});
     return out;
   }
   function home() {
@@ -718,6 +719,7 @@
     else if (h[0] === 'revision') { if (h[1]) curRoom = h[1]; paintNav(); revision(h[1] || null); pullServer(); }
     else if (h[0] === 'memoria') { if (h[1]) curRoom = h[1]; paintNav(); if (h[1]) roomMemory(h[1]); else memHome(); }
     else if (h[0] === 'radar' && window.SalaRadar) { curRoom = null; paintNav(); window.SalaRadar.render(view); }
+    else if (h[0] === 'zelda' && window.SalaDia) { curRoom = null; paintNav(); window.SalaDia.render(view, h.slice(1)); }
     else if (h[0] === 'exito' && window.SalaExito) { curRoom = null; paintNav(); window.SalaExito.render(view, h.slice(1)); }
     else if (h[0] === 'editor') { if (h[1] === 'nueva' && draft && draft._for === 'nueva' && !$('.edit')) { draft = null; } editor(h[1] || 'nueva'); }
     else { home(); pullServer(); }

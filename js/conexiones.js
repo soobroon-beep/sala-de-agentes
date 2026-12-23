@@ -13,7 +13,7 @@
   const day = d => { const x = new Date(d); return isNaN(x) ? '' : x.toISOString().slice(0, 10); };
   function snapshot(u) {
     const now = Date.now(), today = day(now), in14 = day(now + 14 * 864e5), live = x => x && !x.deleted && !x.trashed;
-    const projects = (u.projects || []).filter(live).map(p => { const t = (p.tasks || []).filter(k => k && !k.done); return {name: String(p.name || 'Proyecto').slice(0, 80), desc: String(p.desc || '').slice(0, 200), status: p.status || '', pending: t.length, pendingList: t.slice(0, 8).map(k => String(k.title || '').slice(0, 100))}; })
+    const projects = (u.projects || []).filter(live).map(p => { const t = (p.tasks || []).filter(k => k && !k.done); return {name: String(p.name || 'Proyecto').slice(0, 80), desc: String(p.desc || '').slice(0, 200), status: p.status || '', up: Date.parse(p.updatedAt || p.createdAt) || 0, pending: t.length, pendingList: t.slice(0, 8).map(k => String(k.title || '').slice(0, 100))}; })
       .sort((a, b) => b.pending - a.pending).slice(0, 30);
     const notes = (u.notes || []).filter(live).sort((a, b) => (Date.parse(b.updatedAt || b.createdAt) || +b.id || 0) - (Date.parse(a.updatedAt || a.createdAt) || +a.id || 0))
       .slice(0, 40).map(n => ({title: String(n.title || 'Nota').slice(0, 100), body: String(n.body || '').slice(0, 300), tags: (n.tags || []).slice(0, 5)}));
@@ -39,7 +39,13 @@
     if (busy || !C().user()) return last; try { const cur = await state(); if (!force && cur && Date.now() - cur.at < 20 * 6e4) return cur;
       const a = await nh(); await new Promise(ok => { const off = a.auth().onAuthStateChanged(() => { off(); ok(); }); }); if (!a.auth().currentUser) return cur; return await pull(a); } catch (e) { console.warn('Nova Hub:', e.message); return last; }
   }
+  /* «Mi día con Zelda»: deja que el servidor lea tus pendientes de Nova Hub en vivo (solo lectura y agregar a la Bandeja) */
+  async function link(id) {
+    const a = await nh(); if (!a.auth().currentUser) await connect(); const t = await a.auth().currentUser.getIdToken();
+    const r = await fetch('https://nova-hub-push.soobroon.workers.dev/widget/link', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + t}, body: JSON.stringify({id, read: true})});
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Nova Hub no respondió');
+  }
   async function state() { if (last) return last; try { const d = await C().get('sala_ctx'); last = d && d.novahub || null; } catch {} return last; }
   async function disconnect() { try { const a = await nh(); await a.auth().signOut(); } catch {} await C().set('sala_ctx', {novahub: null, at: Date.now()}); last = null; }
-  window.SalaConn = {connect, refresh, state, disconnect, cached: () => last};
+  window.SalaConn = {connect, link, refresh, state, disconnect, cached: () => last};
 })();

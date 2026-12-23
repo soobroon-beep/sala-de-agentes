@@ -13,6 +13,7 @@ import {verifyIdToken, saOf, fsGet, fsMerge, b64u, accessToken, encode, decode} 
 import {pushAll, addSub, vapidKeys} from './webpush.mjs';
 import {verifyGitHub} from './ghoidc.mjs';
 import {groqJSON} from './groq.mjs';
+import {personalRoute, vuelta} from './zelda.mjs';
 
 export const SALA = 'https://soobroon-beep.github.io/sala-de-agentes/';
 const GRAPH = 'https://graph.instagram.com/v25.0';
@@ -670,6 +671,7 @@ export default {
         const subs = (await env.KV.get('push:subs', 'json').catch(() => null)) || [];
         return new Response(JSON.stringify({ok: true, sa: sa ? sa.client_email : '', ig: {connected: !!cfg.igToken, username: cfg.igUsername || '', exp: cfg.igExp || 0}, secret: !!env.IG_APP_SECRET, ai: !!env.GROQ_KEY, owner: !!cfg.uid, calendar: !!cfg.calendarId, push: subs.length}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
+      if (path.startsWith('/personal/')) return personalRoute(req, env, ctx, path, {config, cors, gToken}); // «Mi día con Zelda»
       if (path === '/widget/clientes') return widgetClientes(req, env);
       if (path.startsWith('/srv/')) return srv(req, env, path);
       if (path === '/up/open' && req.method === 'POST') return upOpen(req, env);
@@ -699,7 +701,7 @@ export default {
   },
   async scheduled(ev, env, ctx) {
     if (ev.cron === '17 9 * * *') ctx.waitUntil(refreshToken(env).catch(e => console.warn('token', e.message)));
-    else ctx.waitUntil(vigia(env).catch(e => console.warn('vigía', e.message)));
+    else ctx.waitUntil(vuelta(env, {config, gToken}).catch(e => console.warn('zelda', clip(e.message, 80))).then(() => vigia(env)).catch(e => console.warn('vigía', e.message)));
   }
 };
 
