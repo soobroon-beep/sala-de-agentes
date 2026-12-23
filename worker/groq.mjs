@@ -49,14 +49,14 @@ export function parseJSON(t) {
   const m = t.match(/\{[\s\S]*\}/); if (m) { try { return JSON.parse(m[0]); } catch {} }
   throw new Error('la respuesta no traía JSON');
 }
-export async function groqJSON(key, system, user, {temperature = .5, max = 2500, fetchFn = fetch, maxWaitMs = 60e3} = {}) {
+export async function groqJSON(key, system, user, {temperature = .5, max = 2500, fetchFn = fetch, maxWaitMs = 60e3, effort = 'low'} = {}) {
   if (!key) throw new Error('Falta la llave de la IA (GROQ_KEY)');
   const list = await groqModels(key, fetchFn), t0 = Date.now(); let last = '';
   for (const model of list) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const body = {model, temperature, max_tokens: max, messages: [{role: 'system', content: system + (attempt === 2 ? '\nResponde ÚNICAMENTE con el objeto JSON, sin texto antes ni después.' : '')}, {role: 'user', content: user}]};
       if (attempt < 2) body.response_format = {type: 'json_object'};
-      if (/gpt-oss/.test(model)) body.reasoning_effort = 'low';
+      if (/gpt-oss/.test(model)) body.reasoning_effort = effort;
       try {
         const r = await fetchFn('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key}, body: JSON.stringify(body)});
         if (r.status === 429) { const ra = Math.min(30, +(r.headers.get('retry-after') || 0) || 4 * (attempt + 1)); if (Date.now() - t0 + ra * 1000 > maxWaitMs) { last = model + ': límite gratuito por minuto'; break; } await sleep(ra * 1000 + 300); continue; }
