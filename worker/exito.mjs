@@ -518,6 +518,30 @@ async function nbUser(sa, cfg) {
   const d = (j || []).find(x => x.document); if (!d) throw new Error('No encontré tu cuenta de Neural Brain con ese correo (entra una vez a Neural Brain)');
   const uid = d.document.name.split('/').pop(); await fsMerge(sa, 'exito/config', {nbUid: uid}); return uid;
 }
+/* ───────── widget «Mis pendientes» (pantalla de inicio): quién espera respuesta tuya en Instagram ─────────
+   Solo lectura. La llave del widget la comprueba el servidor de Nova Hub (enlace NOVA) y su correo tiene que ser el del dueño de la Sala. */
+const TE_TOCA = {por_cotizar: 'Cotizar', por_confirmar: 'Confirmar depósito', agendando: 'Dar fecha'};
+export function clientesPendientes(dm, now = Date.now()) {
+  const out = [];
+  for (const [k, c] of Object.entries(dm || {})) {
+    if (!/^c_/.test(k) || !c || typeof c !== 'object' || c.stage === 'no_cliente' || c.stage === 'agendado' && !c.unread) continue;
+    const m = (Array.isArray(c.msgs) ? c.msgs : []).slice(-1)[0], at = +(m && m.at) || +c.updatedAt || 0; if (!at || now - at > 14 * 864e5) continue;
+    const espera = !!m && m.f === 'c' && c.unread === true; // lo último lo escribió el cliente y nadie le ha contestado
+    const q = c.stage === 'agendando' && !espera ? '' : TE_TOCA[c.stage] || (espera ? 'Sin contestar' : ''); if (!q) continue;
+    out.push({u: c.user ? '@' + clip(c.user, 40) : clip(c.name || 'Cliente', 40), q, at});
+  }
+  out.sort((a, b) => b.at - a.at); return {n: out.length, items: out.slice(0, 12)};
+}
+async function widgetClientes(req, env) {
+  const J = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: {'content-type': 'application/json', 'cache-control': 'no-store'}});
+  const a = req.headers.get('authorization') || ''; if (req.method !== 'GET' || !/^Bearer [0-9a-f]{64}$/.test(a)) return J({error: 'No autorizado'}, 401);
+  const sa = saOf(env); if (!sa || !env.NOVA) return J({error: 'Servidor sin configurar'}, 503);
+  const r = await env.NOVA.fetch('https://nova-hub-push/widget/quien', {headers: {authorization: a}}), who = await r.json().catch(() => ({}));
+  if (!r.ok) return J({error: 'Nova Hub no respondió'}, 502);
+  const cfg = await config(sa), mine = cfg.email ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(String(cfg.email).toLowerCase())))].map(b => b.toString(16).padStart(2, '0')).join('') : '';
+  if (!who.read || !who.mail || !mine || !cfg.uid || !sameStr(who.mail, mine)) return J({read: false});
+  return J({read: true, ...clientesPendientes(await fsGet(sa, `users/${cfg.uid}/data/exito_dm`))});
+}
 async function srv(req, env, path) {
   if (!await trusted(req, env)) return new Response('No autorizado', {status: 401});
   const sa = saOf(env); if (!sa) return new Response('Falta FB_SA', {status: 500});
@@ -646,6 +670,7 @@ export default {
         const subs = (await env.KV.get('push:subs', 'json').catch(() => null)) || [];
         return new Response(JSON.stringify({ok: true, sa: sa ? sa.client_email : '', ig: {connected: !!cfg.igToken, username: cfg.igUsername || '', exp: cfg.igExp || 0}, secret: !!env.IG_APP_SECRET, ai: !!env.GROQ_KEY, owner: !!cfg.uid, calendar: !!cfg.calendarId, push: subs.length}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
+      if (path === '/widget/clientes') return widgetClientes(req, env);
       if (path.startsWith('/srv/')) return srv(req, env, path);
       if (path === '/up/open' && req.method === 'POST') return upOpen(req, env);
       if (path.startsWith('/up/') && req.method === 'POST') return upPart(req, env, path.slice(4), ctx);
