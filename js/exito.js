@@ -59,9 +59,9 @@
 
   async function load(force) {
     if (!C || !C.user()) return;
-    if (!force && Date.now() - loaded < 20e3) return; loaded = Date.now();
+    if (!force && Date.now() - loaded < 20e3) return; loaded = Date.now(); const at0 = D.at;
     const [a, s, d] = await Promise.all([C.get('exito'), C.get('exito_srv'), C.get('exito_dm')]).catch(() => [null, null, null]);
-    try { if (a && a.s) D = Object.assign({items: [], cfg: {}, projects: [], dec: {}}, JSON.parse(a.s)); } catch {} D.projects = D.projects || []; D.dec = D.dec || {};
+    try { if (a && a.s && D.at === at0) D = Object.assign({items: [], cfg: {}, projects: [], dec: {}}, JSON.parse(a.s)); } catch {} /* si guardaste algo mientras cargaba, lo tuyo es lo más nuevo */ D.projects = D.projects || []; D.dec = D.dec || {};
     try { if (s && s.s) SRV = Object.assign({items: {}}, JSON.parse(s.s)); } catch {}
     DM = d || {};
     if (!hello) { hello = 1; fbAuth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {}); }
@@ -236,7 +236,7 @@
     return `<div class="ex-card glass"><div class="ex-ph"><button class="ex-pe big" data-a="exPEmoji" data-id="${id}" title="Cambiar ícono">${p.emoji || '📁'}</button><div><h3>${esc(p.name)}</h3><small class="muted">${files.length} archivo(s) en tu Drive · ${pc.length} pieza(s)</small></div></div>
       <textarea class="in" rows="2" data-pa="${id}" placeholder="¿De qué trata este proyecto? (ayuda mucho al equipo)">${esc(p.about || '')}</textarea></div>
       <div class="ex-card glass"><h3>⬆️ Subir material a «${esc(p.name)}»</h3><p class="muted small">Videos del proceso y fotos del resultado, en orden: el primero abre el video y el último es el resultado. Puedes subir más cuando quieras.</p><p class="muted small">🔥 Truco: si viste un Reel viral que te gustó, guárdalo (o haz grabación de pantalla) y súbelo aquí marcándolo como «viral de otra cuenta»: Rex copia su ritmo de cortes con tus clips.</p>
-      <label class="btn wide ex-pick"><input type="file" accept="video/*,image/*" multiple data-a="exPick" data-pid="${id}" hidden>📁 Elegir fotos y videos</label>
+      <button class="btn wide ex-pick" data-a="exPick" data-pid="${id}">📁 Elegir fotos y videos</button>
       ${u.files.length ? `<div class="ex-upst ex-alert glass" style="margin-top:10px">${upStatus(u)}</div>
         ${!u.busy && u.files.some(f => !f.done) ? `<button class="btn pri wide" data-a="exSend" data-pid="${id}">${hasDrive() ? '🚀 Subir ' : '🔑 Dar permiso de Drive y subir '}${u.files.filter(f => !f.done).length} archivo(s)</button>` : ''}` : ''}
       <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file glass"><div class="ex-th">${/^video/.test(f.file.type) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span>${f.done ? '✅' : i + 1}</span></div>
@@ -384,6 +384,7 @@
         URL.revokeObjectURL(f.url); upl.files.splice(i, 1); if (!upl.files.length && !upl.busy) upl = null; paint();
       }
       else if (a === 'exClr') { if (upl && !upl.busy) { upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; } paint(); }
+      else if (a === 'exPick') pick(b.dataset.pid);
       else if (a === 'exSend') await send(b.dataset.pid);
       else if (a === 'exPNew') {
         const n = ($('[data-a="exPName"]').value || '').trim(); if (!n) return toast('Ponle nombre al proyecto');
@@ -430,20 +431,33 @@
       const r = f.done && savedRec(f); if (r) { r.note = f.note || ''; r.ref = !!f.ref; await save().then(() => toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
       return;
     }
-    if (t.dataset.a === 'exPick') {
-      const pid = t.dataset.pid, picked = [...t.files]; t.value = ''; if (!picked.length) return;
-      if (upl && upl.busy && upl.pid !== pid) return toast('Espera a que termine la subida del otro proyecto');
-      if (!upl || upl.pid !== pid) upl = {files: [], pid};
-      picked.forEach(f => upl.files.push({file: f, note: '', url: URL.createObjectURL(f)})); upl.err = '';
-      paint();
-      // arranca sola: si ya hay permiso de Drive sube de una vez; si no, el botón de permiso queda a la vista
-      if (upl.busy) return; if (hasDrive()) send(pid); else { const b = $('[data-a="exSend"]'); if (b) b.scrollIntoView({behavior: 'smooth', block: 'center'}); }
-    }
-    else if (t.dataset.a === 'exWhen' && t.value) { setDec(t.dataset.id, {when: Date.parse(t.value + ':00-06:00')}); await save(); toast('📅 Fecha cambiada'); }
+    if (t.dataset.a === 'exWhen' && t.value) { setDec(t.dataset.id, {when: Date.parse(t.value + ':00-06:00')}); await save(); toast('📅 Fecha cambiada'); }
     else if (t.dataset.pa) { projById(t.dataset.pa).about = t.value.trim().slice(0, 800); await save(); toast('Guardado'); }
     else if (t.dataset.c) { const k = t.dataset.c; D.cfg[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? +t.value : t.value.trim(); await save().then(() => toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
   });
   document.addEventListener('input', e => { const t = e.target; if (!t.closest || !t.closest('.ex') || !upl) return; if (t.dataset.a === 'exNote') upl.files[+t.dataset.i].note = t.value; });
+
+  /* El selector de archivos vive FUERA de la pantalla que se redibuja: si paint() lo reemplaza mientras eliges
+     (proyecto recién creado, recarga de cada minuto), el navegador entrega los archivos a un input que ya no existe y se pierden. */
+  let picker = null, pickPid = '';
+  function pick(pid) {
+    pickPid = pid;
+    if (!picker) {
+      picker = document.createElement('input'); picker.type = 'file'; picker.accept = 'video/*,image/*'; picker.multiple = true; picker.hidden = true; picker.id = 'ex-picker';
+      picker.addEventListener('change', () => { const fs = [...picker.files]; picker.value = ''; picked(pickPid, fs); });
+      document.body.appendChild(picker);
+    }
+    picker.click();
+  }
+  function picked(pid, list) {
+    if (!list.length) return;
+    if (upl && upl.busy && upl.pid !== pid) return toast('Espera a que termine la subida del otro proyecto');
+    if (!upl || upl.pid !== pid) upl = {files: [], pid};
+    list.forEach(f => upl.files.push({file: f, note: '', url: URL.createObjectURL(f)})); upl.err = '';
+    paint();
+    // arranca sola: si ya hay permiso de Drive sube de una vez; si no, el botón de permiso queda a la vista
+    if (upl.busy) return; if (hasDrive()) send(pid); else { const b = $('[data-a="exSend"]'); if (b) b.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+  }
 
   /* carpeta del proyecto dentro de «Agentes del Éxito (Sala)» (hereda el permiso del servidor) */
   async function projFolder(p) {
