@@ -1,7 +1,7 @@
 # Agentes del Éxito (Sala de agentes) · recepcionista de Instagram, conexión de Instagram y bodega de videos editados.
 # Lo publica .github/workflows/exito-worker.yml de este repo (sala-de-agentes), con sus propios secretos.
 name = "sala-exito"
-main = "exito.mjs"
+main = "entrada.mjs"
 compatibility_date = "2026-10-01"
 workers_dev = true
 
