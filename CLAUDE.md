@@ -22,7 +22,7 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 ## Reglas del proyecto
 - Los cambios van a `main` (se publica solo si pasan las pruebas): `node --test tests/*.test.js`. Al cambiar archivos, sube `CACHE` en `sw.js` y el `?v=` en `index.html`.
 - Todo lo de aquí vive en este repo con sus propios secretos. No meter mano al repo de VORTEX por algo de la Sala.
-- Aspecto actual: negro con verde lima. Todo muy fácil de entender: poco texto, resultados claros.
+- Aspecto actual: noche azul con las 20 criaturas espaciales en 3D como protagonistas; verde lima solo para lo que se toca o está encendido. Todo muy fácil de entender: poco texto, resultados claros.
 - Los agentes hacen trabajo real; no agregar salas de adorno. La revisión de apps nunca ataca ni cambia nada: solo reporta.
 - Ojos de Dios: BTC, cripto, S&P y Nasdaq en 4 h, solo fuentes gratis y pocas alertas, solo cuando hay confluencia fuerte.
 
@@ -39,5 +39,6 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 
 ## Mapa
 - `js/app.js` (interfaz) · `js/engine.js`, `js/rooms.js`, `js/tools.js` (salas) · `js/exito.js` (Taller de Éxito) · `js/arqui.js` (arma salas) · `css/`
+- Criaturas 3D: `js/criaturas.js` (`<nova-bot>`, a mano) · `js/criaturas-3d.js` (generado: no editar; se cambia en `src/criaturas/` y se arma con `build.mjs`) · retratos en `icons/nova/` · escenario en `js/scene.js` y `css/espacio.css`. `icons/bots/` son los iconos que entiende Nova Bot Lab de VORTEX: no tocarlos.
 - Servidor en GitHub Actions: `server/` (`exito.js`, `crew.js`, `radar.js`, `revision.js`, `taller.js`, `tts.js`) · Cloudflare: `worker/exito.mjs`
 - `vortex/` es copia del motor de VORTEX: no editar aquí. `tests/sim/` simula clientes para probar a Sofi.

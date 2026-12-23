@@ -1,0 +1,4 @@
+import {start, crear, motor, estado} from './motor.js'; import {studio, T} from './kit.js'; import {IDS} from './modelos.js';
+/* retrato fijo de cada criatura (para icons/nova): lo usa build.mjs */
+function retrato(px) { const r = motor(px), env = studio(r), out = {}; for (const id of IDS) { const m = crear(r, env, id), st = estado({}, 0); st.t = 1.3; st.lx = -.05; st.ly = .02; st.sonrie = true; m.pose(st, 1.3); r.setViewport(0, 0, px, px); r.render(m.sc, m.cam); const c = document.createElement('canvas'); c.width = c.height = px; c.getContext('2d').drawImage(r.domElement, 0, 0); out[id] = {webp: c.toDataURL('image/webp', .9), png: (() => { const d = document.createElement('canvas'); d.width = d.height = 128; const g = d.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, 128, 128); return d.toDataURL('image/png'); })()}; } return out; }
+window.NovaBots3D = {start, retrato, IDS};

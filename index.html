@@ -15,10 +15,10 @@ var pc=false;try{var u=navigator.userAgent||'',m=/Android|iPhone|iPad|iPod|Mobil
 window.__salaPC=pc;var f=document.querySelector('link[rel="icon"]');f.href=pc?'icons/pc/app'+v+'-192.png?v=2':'icons/app'+v+'-launch-192.png?v=2';
 if(pc){f.sizes='192x192';var f32=document.createElement('link');f32.rel='icon';f32.type='image/png';f32.sizes='32x32';f32.href='icons/pc/app'+v+'-32.png?v=2';f.parentNode.insertBefore(f32,f);document.querySelector('link[rel="manifest"]').href='manifest-pc.webmanifest?v=2';}
 document.querySelector('link[rel="apple-touch-icon"]').href='icons/app'+v+'-maskable-192.png?v=2';window.__salaIcon=v;})();</script>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/sala.css?v=5">
-<link rel="stylesheet" href="css/studio.css?v=10">
+<link rel="stylesheet" href="css/studio.css?v=11">
+<link rel="stylesheet" href="css/espacio.css?v=1">
 </head>
 <body>
 <header class="top">
@@ -42,19 +42,20 @@ document.querySelector('link[rel="apple-touch-icon"]').href='icons/app'+v+'-mask
 </header>
 <main id="view" tabindex="-1"></main>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="js/rooms.js"></script>
+<script src="js/rooms.js?v=2"></script>
+<script src="js/criaturas.js?v=1"></script>
 <script src="js/engine.js"></script>
 <script src="js/cloud.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/tools.js"></script>
-<script src="js/scene.js"></script>
-<script src="js/memoria.js"></script>
+<script src="js/scene.js?v=2"></script>
+<script src="js/memoria.js?v=2"></script>
 <script src="js/conexiones.js"></script>
-<script src="js/exito.js"></script>
-<script src="js/radar.js"></script>
-<script src="js/app.js"></script>
+<script src="js/exito.js?v=2"></script>
+<script src="js/radar.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
 <script src="js/voz-limpia.js"></script>
-<script src="js/arqui.js"></script>
+<script src="js/arqui.js?v=2"></script>
 <script src="js/ajustes.js"></script>
 </body>
 </html>

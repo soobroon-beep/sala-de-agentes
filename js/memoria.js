@@ -4,12 +4,12 @@
 (function () {
   'use strict';
   const BASE = 'https://vortex-push.soobroon.workers.dev';
-  const IA = {claude: {name: 'Claude', icon: 'cometa', color: '#fb923c'}, chatgpt: {name: 'ChatGPT', icon: 'robot', color: '#20bf9f'}, gemini: {name: 'Gemini', icon: 'estrella', color: '#548fff'}, yo: {name: 'Tú', icon: 'astronauta', color: '#e8ecf5'}, sala: {name: 'Sala', icon: 'vortice', color: '#7c5cff'}, otra: {name: 'Otra IA', icon: 'ovni', color: '#94a3b8'}};
+  const IA = {claude: {name: 'Claude', icon: 'sol', color: '#fb923c'}, chatgpt: {name: 'ChatGPT', icon: 'mercurio', color: '#20bf9f'}, gemini: {name: 'Gemini', icon: 'prisma', color: '#548fff'}, yo: {name: 'Tú', icon: 'astronauta', color: '#e8ecf5'}, sala: {name: 'Sala', icon: 'orbita', color: '#7c5cff'}, otra: {name: 'Otra IA', icon: 'rover', color: '#94a3b8'}};
   let H = null, data = null, tab = 'log', fIa = '', fPj = '', form = null, err = '', busy = false;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const tok = () => (H.state().mem || {}).token || '', url = p => `${BASE}/mem/${tok()}/${p}`;
   const when = t => new Date(t).toLocaleString('es-MX', {dateStyle: 'medium', timeStyle: 'short'});
-  const avIA = (k, s) => { const a = IA[k] || IA.otra; return `<span class="av" style="--c:${a.color};width:${s}px;height:${s}px"><img src="icons/bots/${a.icon}.png" alt=""></span>`; };
+  const avIA = (k, s) => { const a = IA[k] || IA.otra; return `<span class="av" style="--c:${a.color};width:${s}px;height:${s}px">${window.NovaBots.html(a.icon, s, {k: 'ia-' + k})}</span>`; };
   async function api(body) {
     const r = await fetch(url('api'), body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)} : {});
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Error ' + r.status); data = j.data || data; return j;
@@ -29,8 +29,8 @@
   function hub() {
     const n = data ? data.log.length : 0, last = data ? data.log.slice(0, 3) : [];
     return `<div class="mhub glass"><svg class="mh-l" viewBox="0 0 400 260" preserveAspectRatio="none" aria-hidden="true">${[[200, 52], [70, 192], [330, 192]].map(([x, y], i) => `<path d="M${x},${y} Q${(x + 200) / 2 + (i ? 0 : 0)},${(y + 156) / 2} 200,156" class="mh-p" style="--c:${['#fb923c', '#20bf9f', '#548fff'][i]};--d:${i * .6}s"/>`).join('')}</svg>
-      ${['claude', 'chatgpt', 'gemini'].map((k, i) => { const c = data ? data.log.filter(e => e.ia === k).length : 0, on = last.some(e => e.ia === k); return `<div class="mh-n ${on ? 'on' : ''}" style="--c:${IA[k].color};left:${[50, 17.5, 82.5][i]}%;top:${[20, 74, 74][i]}%">${avIA(k, 54)}<b>${IA[k].name}</b><small>${c} sesiones</small></div>`; }).join('')}
-      <div class="mh-core"><img src="icons/bots/vortice.png" alt=""><b>${n}</b><small>en la memoria</small></div></div>`;
+      ${['claude', 'chatgpt', 'gemini'].map((k, i) => { const c = data ? data.log.filter(e => e.ia === k).length : 0, on = last.some(e => e.ia === k); return `<div class="mh-n ${on ? 'on' : ''}" style="--c:${IA[k].color};left:${[50, 17.5, 82.5][i]}%;top:${[20, 74, 74][i]}%">${avIA(k, 84)}<b>${IA[k].name}</b><small>${c} sesiones</small></div>`; }).join('')}
+      <div class="mh-core">${window.NovaBots.html('vortice', 46, {k: 'mem'})}<b>${n}</b><small>en la memoria</small></div></div>`;
   }
   function logView() {
     if (!data) return '<p class="empty glass">Cargando…</p>'; const ps = data.proyectos;

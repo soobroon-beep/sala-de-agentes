@@ -10,12 +10,12 @@
   const when = t => new Date(t).toLocaleString('es-MX', {timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
   const money = (x, d = 0) => x == null ? '—' : '$' + Number(x).toLocaleString('en-US', {maximumFractionDigits: d});
   const AG = [
-    {id: 'orion', name: 'Orión', role: 'Estructura 4 h', icon: 'astronauta', c: '#38bdf8', what: 'BTC, ETH, S&P 500 y Nasdaq: nube de 100, rupturas, money flow y volumen'},
-    {id: 'leviatan', name: 'Leviatán', role: 'Ballenas y flujos', icon: 'pulpo', c: '#a78bfa', what: 'Compras/ventas agresivas, prima de Coinbase, open interest, funding, liquidaciones y stablecoins'},
-    {id: 'pulso', name: 'Pulso', role: 'Sentimiento', icon: 'planeta', c: '#fb923c', what: 'Miedo y codicia, VIX, dólar (DXY) y bonos'},
+    {id: 'orion', name: 'Orión', role: 'Estructura 4 h', icon: 'saturno', c: '#38bdf8', what: 'BTC, ETH, S&P 500 y Nasdaq: nube de 100, rupturas, money flow y volumen'},
+    {id: 'leviatan', name: 'Leviatán', role: 'Ballenas y flujos', icon: 'agujero', c: '#a78bfa', what: 'Compras/ventas agresivas, prima de Coinbase, open interest, funding, liquidaciones y stablecoins'},
+    {id: 'pulso', name: 'Pulso', role: 'Sentimiento', icon: 'nebulosa', c: '#fb923c', what: 'Miedo y codicia, VIX, dólar (DXY) y bonos'},
     {id: 'heraldo', name: 'Heraldo', role: 'Noticias cripto', icon: 'satelite', c: '#20bf9f', what: 'CoinDesk, Cointelegraph, Decrypt, The Block y más, leídas por la IA'},
-    {id: 'atlas', name: 'Atlas', role: 'Noticias globales', icon: 'cometa', c: '#548fff', what: 'Fed, inflación, aranceles, guerras, regulación y bolsa'},
-    {id: 'cronos', name: 'Cronos', role: 'Calendario', icon: 'luna', c: '#facc15', what: 'Eventos económicos fuertes de EE. UU. que mueven todo'}
+    {id: 'atlas', name: 'Atlas', role: 'Noticias globales', icon: 'astronauta', c: '#548fff', what: 'Fed, inflación, aranceles, guerras, regulación y bolsa'},
+    {id: 'cronos', name: 'Cronos', role: 'Calendario', icon: 'capsula', c: '#facc15', what: 'Eventos económicos fuertes de EE. UU. que mueven todo'}
   ];
   const SENS = [['fuertes', 'Pocas y fuertes'], ['medio', 'Medio'], ['muchas', 'Muchas']];
   let data = null, cfg = {sens: 'fuertes', on: true}, loading = null;
@@ -25,7 +25,7 @@
     loading = (async () => { try { await C.init(); const [s, c] = await Promise.all([C.get('radar_srv'), C.get('radar')]); data = s && s.s ? JSON.parse(s.s) : null; if (c) cfg = Object.assign(cfg, c); } catch (e) { console.warn('radar', e); } finally { loading = null; } })();
     return loading;
   }
-  const av = (a, n = 40) => `<span class="av" style="--c:${a.c};width:${n}px;height:${n}px"><img src="icons/bots/${a.icon}.png" alt=""></span>`;
+  const av = (a, n = 78) => `<span class="av" style="--c:${a.c};width:${n}px;height:${n}px">${window.NovaBots.html(a.icon, n, {k: 'rd-' + (a.id || a.icon)})}</span>`;
   function verdictText(v) {
     if (!v) return ['Esperando la primera revisión', 'neu'];
     const side = v.dir > 0 ? 'alcista' : 'bajista';

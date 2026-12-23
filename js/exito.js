@@ -21,26 +21,26 @@
   const hk = s => esc(String(s || '').replace(/\*/g, ''));
 
   const TEAM = [ // g: v = equipo de videos (en orden de trabajo), c = equipo de clientes, a = aprendizaje
-    {id: 'kai', g: 'v', name: 'Kai', role: 'Guionista', icon: 'cohete', color: '#E8B64A', what: 'Escribe el gancho, los textos, la voz y el caption con fórmula viral'},
-    {id: 'lia', g: 'v', name: 'Lía', role: 'Correctora', icon: 'luna', color: '#a78bfa', what: 'Revisa ortografía, acentos y signos de todo el texto'},
-    {id: 'vira', g: 'v', name: 'Vira', role: 'Jueza viral', icon: 'vortice', color: '#ff4d8d', what: 'Califica los primeros 3-5 segundos; si no engancha, se lo regresa a Kai'},
-    {id: 'ciro', g: 'v', name: 'Ciro', role: 'Cinematógrafo', icon: 'astronauta', color: '#38bdf8', what: 'Elige el formato y el ritmo según tu material y lo que te ha funcionado'},
-    {id: 'nico', g: 'v', name: 'Nico', role: 'Variedad', icon: 'pulpo', color: '#e879f9', what: 'Rota el tipo de gancho y las frases para que no todos se sientan iguales'},
-    {id: 'rex', g: 'v', name: 'Rex', role: 'Editor', icon: 'robot', color: '#CC0000', what: 'Edita con el motor de INKBOT usando todos tus clips'},
-    {id: 'melo', g: 'v', name: 'Melo', role: 'Audio', icon: 'ovni', color: '#22d3ee', what: 'Voz narrada + música al ritmo, al volumen que pide Instagram'},
-    {id: 'remi', g: 'v', name: 'Remi', role: 'Ritmo', icon: 'cometa', color: '#facc15', what: 'Revisa duración, ritmo de cortes y retención del video terminado'},
-    {id: 'pia', g: 'v', name: 'Pía', role: 'Portadista', icon: 'estrella', color: '#f59e0b', what: 'Busca la mejor toma del video para la portada; si ninguna sirve, diseña una portada llamativa estilo INKBOT con el gancho enorme'},
-    {id: 'tago', g: 'v', name: 'Tago', role: 'Hashtags', icon: 'pulpo', color: '#84cc16', what: 'Hashtags de Orizaba/Veracruz, de tu estilo y los que ya te dieron alcance'},
+    {id: 'kai', g: 'v', name: 'Kai', role: 'Guionista', icon: 'cometa', color: '#E8B64A', what: 'Escribe el gancho, los textos, la voz y el caption con fórmula viral'},
+    {id: 'lia', g: 'v', name: 'Lía', role: 'Correctora', icon: 'prisma', color: '#a78bfa', what: 'Revisa ortografía, acentos y signos de todo el texto'},
+    {id: 'vira', g: 'v', name: 'Vira', role: 'Jueza viral', icon: 'estrella', color: '#ff4d8d', what: 'Califica los primeros 3-5 segundos; si no engancha, se lo regresa a Kai'},
+    {id: 'ciro', g: 'v', name: 'Ciro', role: 'Cinematógrafo', icon: 'rover', color: '#38bdf8', what: 'Elige el formato y el ritmo según tu material y lo que te ha funcionado'},
+    {id: 'nico', g: 'v', name: 'Nico', role: 'Variedad', icon: 'nebulosa', color: '#e879f9', what: 'Rota el tipo de gancho y las frases para que no todos se sientan iguales'},
+    {id: 'rex', g: 'v', name: 'Rex', role: 'Editor', icon: 'capsula', color: '#CC0000', what: 'Edita con el motor de INKBOT usando todos tus clips'},
+    {id: 'melo', g: 'v', name: 'Melo', role: 'Audio', icon: 'mercurio', color: '#22d3ee', what: 'Voz narrada + música al ritmo, al volumen que pide Instagram'},
+    {id: 'remi', g: 'v', name: 'Remi', role: 'Ritmo', icon: 'circuito', color: '#facc15', what: 'Revisa duración, ritmo de cortes y retención del video terminado'},
+    {id: 'pia', g: 'v', name: 'Pía', role: 'Portadista', icon: 'cristal', color: '#f59e0b', what: 'Busca la mejor toma del video para la portada; si ninguna sirve, diseña una portada llamativa estilo INKBOT con el gancho enorme'},
+    {id: 'tago', g: 'v', name: 'Tago', role: 'Hashtags', icon: 'brote', color: '#84cc16', what: 'Hashtags de Orizaba/Veracruz, de tu estilo y los que ya te dieron alcance'},
     {id: 'olmo', g: 'v', name: 'Olmo', role: 'Supervisor', icon: 'astronauta', color: '#94a3b8', what: 'Revisa el trabajo de todos (portada, caption, video, audio) antes de que te llegue y antes de publicar; sin portada no sale'},
-    {id: 'dani', g: 'v', name: 'Dani', role: 'Horarios', icon: 'luna', color: '#c084fc', what: 'Elige la mejor hora de cada día: cuándo se conectan tus seguidores y a qué hora te ha ido mejor'},
-    {id: 'max', g: 'v', name: 'Max', role: 'Publicador', icon: 'satelite', color: '#548fff', what: 'Publica a su hora con su portada y deja listo TikTok'},
-    {id: 'vera', g: 'a', name: 'Vera', role: 'Analista', icon: 'planeta', color: '#fb923c', what: 'Mide cada publicación y le enseña al equipo qué funcionó y qué no'},
-    {id: 'tito', g: 'a', name: 'Tito', role: 'Tendencias', icon: 'cometa', color: '#20bf9f', what: 'Tendencias del tatuaje en general, de todos los estilos'},
-    {id: 'vigia', g: 'a', name: 'Vigía', role: 'Guardia 24/7', icon: 'satelite', color: '#ef4444', what: 'Cada 10 min revisa que el equipo siga despierto; si se duerme, te avisa y publica él lo que ya tocaba'},
-    {id: 'sofi', g: 'c', name: 'Sofi', role: 'Recepcionista', icon: 'alien', color: '#00A86B', what: 'Contesta Instagram y junta la info para cotizar'}
+    {id: 'dani', g: 'v', name: 'Dani', role: 'Horarios', icon: 'saturno', color: '#c084fc', what: 'Elige la mejor hora de cada día: cuándo se conectan tus seguidores y a qué hora te ha ido mejor'},
+    {id: 'max', g: 'v', name: 'Max', role: 'Publicador', icon: 'nave', color: '#548fff', what: 'Publica a su hora con su portada y deja listo TikTok'},
+    {id: 'vera', g: 'a', name: 'Vera', role: 'Analista', icon: 'vortice', color: '#fb923c', what: 'Mide cada publicación y le enseña al equipo qué funcionó y qué no'},
+    {id: 'tito', g: 'a', name: 'Tito', role: 'Tendencias', icon: 'sol', color: '#20bf9f', what: 'Tendencias del tatuaje en general, de todos los estilos'},
+    {id: 'vigia', g: 'a', name: 'Vigía', role: 'Guardia 24/7', icon: 'asteroide', color: '#ef4444', what: 'Cada 10 min revisa que el equipo siga despierto; si se duerme, te avisa y publica él lo que ya tocaba'},
+    {id: 'sofi', g: 'c', name: 'Sofi', role: 'Recepcionista', icon: 'orbita', color: '#00A86B', what: 'Contesta Instagram y junta la info para cotizar'}
   ];
   const AG = Object.fromEntries(TEAM.map(a => [a.name, a]));
-  const av = (a, n) => `<span class="av" style="--c:${a.color};width:${n}px;height:${n}px"><img src="${BASE}icons/bots/${a.icon}.png" alt=""></span>`;
+  const av = (a, n) => `<span class="av" style="--c:${a.color};width:${n}px;height:${n}px">${window.NovaBots ? window.NovaBots.html(a.icon, n, {k: a.id}) : `<img src="${BASE}icons/nova/${a.icon}.webp" alt="">`}</span>`;
   const STAGE = {nuevo: ['Nuevo', ''], recopilando: ['Sofi le pregunta', 'run'], por_cotizar: ['🖋️ Te toca cotizar', 'tu'], cotizado: ['Cotizado', ''], espera_deposito: ['Esperando depósito', 'run'],
     por_confirmar: ['💸 Dice que depositó', 'tu'], agendando: ['Agendando fecha', 'tu'], agendado: ['📅 Agendado', 'ok'], manual: ['Lo llevas tú', ''], no_cliente: ['Otro tema (Sofi no contesta)', 'mute']};
   const ST = {nuevo: ['En fila', ''], editando: ['Editando…', 'run'], revisar: ['Para revisar', 'tu'], aprobado: ['Programado', 'ok'], publicando: ['Publicando…', 'run'], publicado: ['Publicado', 'ok'], descartado: ['Descartado', 'mute'], error: ['Con error', 'bad']};
@@ -304,7 +304,7 @@
   function vEquipo() {
     const ps = pieces(), pub = ps.filter(x => x.s.status === 'publicado'), next = ps.filter(isProg).sort((a, b) => a.s.when - b.s.when)[0];
     const nRev = ps.filter(needsYou).length, tu = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length;
-    const list = g => `<ul class="x-trail">${TEAM.filter(a => a.g === g).map(a => `<li>${av(a, 32)}<div><b>${a.name} · ${a.role}</b><span class="x-m">${a.what}</span></div></li>`).join('')}</ul>`, n = g => TEAM.filter(a => a.g === g).length + ' agentes';
+    const list = g => `<ul class="x-trail">${TEAM.filter(a => a.g === g).map(a => `<li>${av(a, 64)}<div><b>${a.name} · ${a.role}</b><span class="x-m">${a.what}</span></div></li>`).join('')}</ul>`, n = g => TEAM.filter(a => a.g === g).length + ' agentes';
     return `<div class="x-card"><div class="x-nums">
         <a href="#/exito/revisar" class="${nRev ? 'hot' : ''}"><b>${nRev}</b><small>por revisar</small></a>
         <a href="#/exito/clientes" class="${tu ? 'hot' : ''}"><b>${tu}</b><small>clientes te esperan</small></a>
@@ -462,10 +462,10 @@
     const sec = (t, l) => l && l.length ? `<div><h4>${t}</h4><ul class="x-li">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
     return `<h3 class="x-h" style="margin-top:4px">Tus mejores publicaciones</h3>${pub.length ? pub.slice(0, 20).map(({s}, n) => `<div class="x-card"><div class="x-top"><span class="pill">#${n + 1} · ${s.plan.kind === 'reel' ? 'Reel' : 'Publicación'}</span><small>${when((s.ig || {}).at)}</small></div><h3 class="x-t">${hk(s.plan.hook)}</h3>${metRow(s.metrics)}</div>`).join('') : empty('Aún no hay números.')}
       <h3 class="x-h">Qué aprendimos</h3>
-      <div class="x-card"><div class="x-who">${av(AG.Vera, 40)}<div><b>Informe de Vera</b><small>${r ? ago(r.at) : 'Cada semana'}</small></div></div>
+      <div class="x-card"><div class="x-who">${av(AG.Vera, 64)}<div><b>Informe de Vera</b><small>${r ? ago(r.at) : 'Cada semana'}</small></div></div>
       ${r ? `<p>${esc(r.resumen)}</p>${sec('✅ Funcionó', r.funciono)}${sec('❌ No funcionó', r.no_funciono)}${sec('💡 Próxima semana', r.siguiente)}` : '<p class="x-m">Necesita al menos 2 publicaciones con resultados.</p>'}
       ${SRV.learn ? `<p class="x-m">🧠 ${esc(SRV.learn)}</p>` : ''}</div>
-      <div class="x-card"><div class="x-who">${av(AG.Tito, 40)}<div><b>Tendencias de Tito</b><small>${t ? ago(t.at) : 'Cada 3 días'}</small></div></div>${t ? `<ul class="x-li">${t.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="x-m">Todavía no hay novedades.</p>'}</div>`;
+      <div class="x-card"><div class="x-who">${av(AG.Tito, 64)}<div><b>Tendencias de Tito</b><small>${t ? ago(t.at) : 'Cada 3 días'}</small></div></div>${t ? `<ul class="x-li">${t.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="x-m">Todavía no hay novedades.</p>'}</div>`;
   }
   function vAjustes() {
     const c = D.cfg, ig = SRV.ig || {}, inf = INFO || {}, q = new URLSearchParams((location.hash.split('?')[1] || '')), back = q.get('ig');

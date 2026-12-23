@@ -57,14 +57,14 @@ Diseña papeles complementarios (alguien investiga o crea, alguien critica, algu
     const pick = (v, list, i) => list.includes(v) ? v : list[i % list.length], used = new Set();
     const agents = (Array.isArray(o.agents) ? o.agents : []).filter(a => a && a.name).slice(0, 8).map((a, i) => {
       let name = String(a.name).trim().slice(0, 24); if (used.has(name.toLowerCase())) name = (R.NAMES.find(n => !used.has(n.toLowerCase())) || name + ' ' + (i + 1)); used.add(name.toLowerCase());
-      return {id: 'a' + Date.now().toString(36) + i, name, role: String(a.role || 'Agente').slice(0, 40), icon: pick(a.icon, R.ICONS, i * 5), color: pick(a.color, R.COLORS, i * 3), prompt: String(a.prompt || '').slice(0, 3000), tool: ['market', 'bots', 'web', 'novahub', 'agenda', 'github'].includes(a.tool) ? a.tool : '', _rev: String(a.reviews || '').trim().toLowerCase()};
+      return {id: 'a' + Date.now().toString(36) + i, name, role: String(a.role || 'Agente').slice(0, 40), icon: pick(R.icon(a.icon), R.ICONS, i * 5), color: pick(a.color, R.COLORS, i * 3), prompt: String(a.prompt || '').slice(0, 3000), tool: ['market', 'bots', 'web', 'novahub', 'agenda', 'github'].includes(a.tool) ? a.tool : '', _rev: String(a.reviews || '').trim().toLowerCase()};
     });
     if (agents.length < 2) return null;
     agents.forEach((a, i) => { const j = agents.findIndex(b => b.name.toLowerCase() === a._rev); a.back = j >= 0 && j < i ? agents[j].id : ''; });
     const last = agents[agents.length - 1]; if (!last.back) last.back = agents[0].id; agents.forEach(a => delete a._rev);
     const au = o.auto && o.auto.on ? {on: true, goal: String(o.auto.goal || '').slice(0, 600), everyHours: [3, 6, 12, 24].includes(+o.auto.everyHours) ? +o.auto.everyHours : 24} : {on: false, goal: '', everyHours: 12};
     return {id: prev && prev.id || 'u' + Date.now().toString(36), name: String(o.name || 'Mi sala').slice(0, 40), desc: String(o.desc || '').slice(0, 200), ask: String(o.ask || '¿Qué hacemos hoy?').slice(0, 120),
-      icon: pick(o.icon, R.ICONS, 6), color: pick(o.color, R.COLORS, 1), maxRounds: Math.max(1, Math.min(4, +o.maxRounds || 2)), agents, auto: au};
+      icon: pick(R.icon(o.icon), R.ICONS, 6), color: pick(o.color, R.COLORS, 1), maxRounds: Math.max(1, Math.min(4, +o.maxRounds || 2)), agents, auto: au};
   }
   /* sin IA: arma la sala con los papeles de la app según las palabras del pedido */
   function localDraft(text, prev) {
@@ -74,7 +74,7 @@ Diseña papeles complementarios (alguien investiga o crea, alguien critica, algu
     roles.push('critico'); if (has(/texto|escrib|mensaje|guion|correo|caption/)) roles.push('redactor'); roles.push('juez');
     const uniq = [...new Set(roles)], names = R.NAMES.slice(0, uniq.length);
     return toDraft({name: text.replace(/^(quiero|crea|haz|hazme|necesito)( una)? sala( de| que| para)?/i, '').trim().slice(0, 36).replace(/^./, c => c.toUpperCase()) || 'Mi sala', desc: text.slice(0, 190), ask: '¿Qué trabajamos hoy?',
-      icon: 'ovni', color: R.COLORS[1], agents: uniq.map((rid, i) => { const r = R.ROLES.find(x => x.id === rid); return {name: names[i], role: r.name, icon: r.icon, color: r.color, prompt: r.prompt, tool: rid === 'analista' && has(/mercado|cripto|trading|btc/) ? 'market' : '', reviews: i === uniq.length - 1 ? names[0] : ''}; }),
+      icon: 'orbita', color: R.COLORS[1], agents: uniq.map((rid, i) => { const r = R.ROLES.find(x => x.id === rid); return {name: names[i], role: r.name, icon: r.icon, color: r.color, prompt: r.prompt, tool: rid === 'analista' && has(/mercado|cripto|trading|btc/) ? 'market' : '', reviews: i === uniq.length - 1 ? names[0] : ''}; }),
       auto}, prev);
   }
 
@@ -106,17 +106,17 @@ Diseña papeles complementarios (alguien investiga o crea, alguien critica, algu
   }
 
   /* ───────── interfaz: el robotcito flotante y su chat ───────── */
-  const avatar = a => `<span class="av" style="--c:${a.color};width:26px;height:26px"><img src="icons/bots/${esc(a.icon)}.png" alt=""></span>`;
+  const avatar = a => `<span class="av" style="--c:${a.color};width:26px;height:26px">${window.NovaBots.html(a.icon, 26)}</span>`;
   const chk = () => '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="ok"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   function say(who, html, tmp, cls) { if (!tmp) { st.msgs.push({who, html}); keep(); } const box = $('#arqMsgs'); if (!box) return null; const el = document.createElement('div'); el.className = 'aq-m ' + who + (cls ? ' ' + cls : ''); el.innerHTML = who === 'user' ? esc(html) : html; box.appendChild(el); box.scrollTop = box.scrollHeight; return el; }
   function update(el, html) { if (el) el.innerHTML = html; const box = $('#arqMsgs'); if (box) box.scrollTop = box.scrollHeight; }
-  function face(s) { if (root) root.dataset.face = s; }
+  function face(s) { if (!root) return; root.dataset.face = s; root.querySelectorAll('nova-bot[k^="arqui"]').forEach(b => { b.mood = s || 'idle'; }); }
   const EX = ['Una sala que cada mañana me dé 3 ideas de contenido de tatuajes para Instagram', 'Una sala que analice las noticias cripto y me diga si hoy conviene operar', 'Una sala que revise mis ideas de apps y me diga cuál hacer primero'];
   function paint() {
     if (!root) return; const cur = window.SalaApp && window.SalaApp.draft && window.SalaApp.draft();
-    root.innerHTML = `<button type="button" class="aq-bot" aria-label="Arqui: crea una sala por ti" aria-expanded="${open}"><span class="aq-orbit"></span><img src="icons/bots/robot.png" alt=""><span class="aq-ant"></span><i class="aq-ping"></i></button>
+    root.innerHTML = `<button type="button" class="aq-bot" aria-label="Arqui: crea una sala por ti" aria-expanded="${open}">${window.NovaBots.html('orbita', 76, {k: 'arqui', mood: busy ? 'think' : 'idle'})}<i class="aq-ping"></i></button>
       ${!open && !st.msgs.length ? '<span class="aq-tip">¿Te armo una sala?</span>' : ''}
-      ${open ? `<div class="aq-panel glass" role="dialog" aria-label="Arqui"><header><span class="aq-mini"><img src="icons/bots/robot.png" alt=""></span><div><b>Arqui</b><small>${st.own ? 'Con Tu IA' : 'IA gratis propia'}</small></div><div class="sp"></div>
+      ${open ? `<div class="aq-panel glass" role="dialog" aria-label="Arqui"><header><span class="aq-mini">${window.NovaBots.html('orbita', 58, {k: 'arqui-h', mood: busy ? 'think' : 'idle'})}</span><div><b>Arqui</b><small>${st.own ? 'Con Tu IA' : 'IA gratis propia'}</small></div><div class="sp"></div>
           <button type="button" class="aq-x" data-aq="own" title="Cambiar la IA de Arqui">${st.own ? 'Tu IA' : 'Gratis'}</button><button type="button" class="aq-x" data-aq="clear" title="Borrar la conversación">Limpiar</button><button type="button" class="aq-x" data-aq="close" aria-label="Cerrar">✕</button></header>
         <div class="aq-msgs" id="arqMsgs"><div class="aq-m arqui">Hola, soy <b>Arqui</b>. Dime qué sala quieres: para qué sirve, qué tipo de agentes y si debe trabajar sola. Yo lleno todo el formulario y creo a los agentes uno por uno.</div>${st.msgs.map(m => `<div class="aq-m ${m.who}">${m.who === 'user' ? esc(m.html) : m.html}</div>`).join('')}</div>
         ${busy ? '' : `<div class="aq-ex">${(cur && cur.agents && cur.agents.length ? ['Agrega un agente que critique todo', 'Hazla funcionar sola cada mañana', 'Hazla más corta: 3 agentes'] : EX).map(x => `<button type="button" data-aq="ex">${esc(x)}</button>`).join('')}</div>`}
@@ -162,5 +162,5 @@ Diseña papeles complementarios (alguien investiga o crea, alguien critica, algu
   }
   async function go(text) { busy = true; paint(); try { await build(text); } catch (e) { say('arqui', 'Algo falló: ' + esc(e.message) + '. Intenta otra vez.'); } busy = false; paint(); setTimeout(paint, 400); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
-  window.SalaArqui = {open: () => { open = true; paint(); }, toDraft, localDraft, repaint: paint};
+  window.SalaArqui = {open: t => { open = true; paint(); if (t && !busy) go(t); }, toDraft, localDraft, repaint: paint};
 })();
