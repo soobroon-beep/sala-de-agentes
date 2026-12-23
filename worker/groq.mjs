@@ -15,6 +15,34 @@ export async function groqModels(key, fetchFn = fetch, now = Date.now()) {
   } catch {}
   cache = {at: now, list}; return list;
 }
+/* Modelo gratis que SÍ ve imágenes hoy (Groq los cambia seguido) */
+export async function groqVision(key, fetchFn = fetch) {
+  const pref = ['qwen/qwen3.8-27b', 'qwen/qwen3.6-27b'];
+  try {
+    const r = await fetchFn('https://api.groq.com/openai/v1/models', {headers: {authorization: 'Bearer ' + key}});
+    if (r.ok) { const see = ((await r.json()).data || []).filter(m => m && m.id && m.active !== false && /qwen3\.\d+-\d+b|-vl|vision|llama-4|scout|maverick/i.test(m.id) && !/guard/i.test(m.id)).map(m => m.id); if (see.length) return see.sort((a, b) => (pref.indexOf(a) + 1 || 9) - (pref.indexOf(b) + 1 || 9)); }
+  } catch {}
+  return pref;
+}
+/* images: data URLs (máx. 3). Espera los límites gratuitos y reintenta. → {data, model} */
+export async function groqSee(key, prompt, images, {max = 1200, fetchFn = fetch} = {}) {
+  let last = '';
+  for (const model of await groqVision(key, fetchFn)) {
+    let plain = false;
+    for (let n = 0; n < 5; n++) {
+      const body = {model, temperature: .2, max_completion_tokens: max, messages: [{role: 'user', content: [{type: 'text', text: prompt}].concat(images.slice(0, 3).map(u => ({type: 'image_url', image_url: {url: u}})))}]};
+      if (!plain) { body.response_format = {type: 'json_object'}; if (/qwen/.test(model)) body.reasoning_effort = 'none'; }
+      try {
+        const r = await fetchFn('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key}, body: JSON.stringify(body)});
+        if (r.status === 429 && n < 4) { await sleep(Math.min(65, Math.max(3, +(r.headers.get('retry-after') || 0) || 20)) * 1000 + 500); continue; }
+        if (r.status === 400 && !plain) { plain = true; last = model + ' 400'; continue; }
+        if (!r.ok) { last = model + ' ' + r.status; break; }
+        const j = await r.json(); return {data: parseJSON(j.choices[0].message.content), model};
+      } catch (e) { last = model + ': ' + e.message; break; }
+    }
+  }
+  throw new Error('IA de visión: ' + (last || 'sin modelos'));
+}
 export function parseJSON(t) {
   t = String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
   try { return JSON.parse(t); } catch {}

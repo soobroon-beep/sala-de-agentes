@@ -97,7 +97,10 @@ function normVideo(src, out) {
   ff(['-i', src, '-vf', "scale='if(gt(iw,ih),-2,min(1080,iw))':'if(gt(iw,ih),min(1080,ih),-2)',fps=30,format=yuv420p", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-movflags', '+faststart', out]);
   return out;
 }
-function normPhoto(src, out) { ff(['-i', src, '-frames:v', '1', '-q:v', '2', out]); return out; }
+function normPhoto(src, out) { // HEIC (iPhone y algunos Samsung) se convierte aparte: ffmpeg no siempre lo abre completo
+  if (/\.hei[cf]$/i.test(src)) { try { execFileSync('heif-convert', ['-q', '92', src, out], {stdio: 'ignore'}); if (fs.existsSync(out)) return out; } catch {} }
+  ff(['-i', src, '-frames:v', '1', '-q:v', '2', out]); return out;
+}
 function igPhoto(src, out) { ff(['-i', src, '-vf', 'scale=1080:1350:force_original_aspect_ratio=increase,crop=1080:1350', '-frames:v', '1', '-q:v', '2', out]); return out; }
 function thumb2(src, out) { ff(['-i', src, '-vf', 'scale=360:-2', '-frames:v', '1', '-q:v', '4', out]); return out; }
 function thumb(src, out) { ff(['-ss', '1', '-i', src, '-vf', 'scale=360:-2', '-frames:v', '1', '-q:v', '4', out]); return out; }
@@ -187,6 +190,11 @@ Responde SOLO JSON: {"gancho": "gancho en pantalla (máx 8 palabras; marca la pa
   const noApodo = t => String(t || '').replace(/\bpayi\b/gi, 'Víctor');
   const q = await proofread(p); q.hook = noApodo(q.hook); q.lines = q.lines.map(noApodo); q.narration = noApodo(q.narration); q.caption = noApodo(q.caption); return q;
 }
+/* lo que el equipo sabe y Kai debe tomar en cuenta al escribir la historia (corto: el límite gratis de la IA es por minuto) */
+function storyCtx(item, ctx, st) {
+  return [item.redo ? 'CAMBIOS QUE PIDIÓ A LA VERSIÓN ANTERIOR (PRIORIDAD MÁXIMA): ' + clip(item.redo, 500) + '\nGuion anterior: ' + clip((ctx.prev || {}).narration || '', 700) : '', st.idea && /^Otra historia/.test(st.idea) ? 'ÁNGULO: ' + clip(st.idea, 400) : '',
+    ctx.brain ? 'GUSTOS DEL TATUADOR (síguelos): ' + clip(ctx.brain, 900) : '', ctx.learn ? 'QUÉ LE FUNCIONA A SU CUENTA: ' + clip(ctx.learn, 400) : '', 'Ganchos recientes (no repetir): ' + (ctx.recent.join(' | ') || '—')].filter(Boolean).join('\n');
+}
 const inkPlan = p => ({hook: p.hook, lines: p.lines.length ? p.lines : ['Resultado final ✨'], narration: p.narration || '', question: p.tpl === 'encuesta' ? p.hook : '', seconds: 0, caption: p.caption, hashtags: p.hashtags, day: '', time: '', audioTip: p.audio, endText: 'Agenda por DM 📩', ai: true});
 
 /* ───────── Instagram ───────── */
@@ -254,6 +262,10 @@ function fallbackPieces(files) {
 }
 async function director(project, files, recentIdeas, angle) {
   if (!files.length) return [];
+  /* Con poco material (lo normal: 4–5 videos y unas fotos) TODO va junto en UN reel que cuenta la historia completa, en tu orden.
+     Antes se repartía en varios reels de 1 o 2 clips y ninguno decía nada. Las fotos además salen como carrusel. */
+  const nv = files.filter(isVid).length, all = files.map((_, i) => i), ims = all.filter(i => isImg(files[i]));
+  if (nv && nv <= 9) return [{kind: 'reel', files: all.slice(0, 16), idea: angle ? 'Otra historia con el mismo material, con un ángulo distinto a: ' + (recentIdeas.join(' | ') || 'la anterior') : ''}].concat(!angle && ims.length >= 2 ? [{kind: 'carrusel', files: ims.slice(0, 10), idea: 'Detalles del tatuaje'}] : []);
   let out = [];
   try {
     const j = await aiJSON(DIRECTOR, `PROYECTO: ${clip(project.name, 80)}\nDE QUÉ SE TRATA: ${clip(project.about || '(sin explicación)', 600)}\n${angle ? 'PIDE MÁS CONTENIDO CON ÁNGULOS NUEVOS. Ideas ya usadas: ' + recentIdeas.join(' | ') + '\n' : ''}ARCHIVOS:\n${files.map((f, i) => `${i + 1}. ${isVid(f) ? 'VIDEO' : 'FOTO'}${f.note ? ' — ' + clip(f.note, 120) : ''}`).join('\n')}`);
@@ -288,7 +300,13 @@ async function main() {
   try { const j = await (await W('/srv/brain')).json(); if (j.ok && j.learned) { BRAIN = j.learned.text; log('Cerebro de tatuaje (Neural Brain): conectado'); } else log('Cerebro de tatuaje: ' + (j.err || 'aún sin aprendizajes')); } catch (e) { log('Cerebro de tatuaje: ' + clip(e.message, 100)); }
   const notes = [], save = async () => { srv.at = Date.now(); if (!DRY) await W('/srv/save', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({s: JSON.stringify(srv)})}); };
 
-  if (process.env.PRUEBA) { const src = Object.values(srv.items).filter(x => x.projectId && (x.files || []).some(f => /^video/.test(f.type || ''))).sort((a, b) => (b.created || 0) - (a.created || 0))[0]; if (src) { srv.items['prueba-' + Date.now().toString(36)] = {status: 'nuevo', created: Date.now(), projectId: src.projectId, files: src.files, kind: 'reel', idea: src.idea || ''}; log('PRUEBA: reel de prueba con ' + src.files.length + ' archivo(s)'); } for (const [k, x] of Object.entries(srv.items)) if (!/^prueba-/.test(k) && x.status === 'nuevo') x.status = 'pausa-prueba'; }
+  // PRUEBA (no guarda ni avisa) o REHACER=historia (sí queda para revisar): la historia completa del último proyecto, con TODO su material
+  if (process.env.PRUEBA || process.env.REHACER === 'historia') {
+    const last = p => Math.max(0, ...(p.files || []).filter(f => !f.deleted).map(f => f.at || 0)), pr = app.projects.filter(p => p && !p.deleted && (p.files || []).some(f => !f.deleted && !f.ref && isVid(f))).sort((a, b) => last(b) - last(a))[0];
+    if (process.env.PRUEBA) for (const x of Object.values(srv.items)) if (x.status === 'nuevo') x.status = 'pausa-prueba';
+    if (pr) { const fs_ = pr.files.filter(f => f && f.driveId && !f.deleted && !f.ref).slice(0, 16); srv.items[(process.env.PRUEBA ? 'prueba-' : pr.id + '-') + Date.now().toString(36)] = {status: 'nuevo', created: Date.now(), projectId: pr.id, files: fs_, kind: 'reel', idea: clip(process.env.HISTORIA || '', 900)};
+      const sp = srv.proj[pr.id] = srv.proj[pr.id] || {used: [], ideas: [], moreDone: 0}; sp.used = [...new Set(sp.used.concat(fs_.map(f => f.driveId)))]; log(`Historia completa: ${fs_.filter(isVid).length} video(s) y ${fs_.filter(isImg).length} foto(s)`); await save(); }
+  }
   // 1) material suelto de antes (sin proyecto): cada envío es una pieza
   for (const it of app.items.filter(i => i && i.id && !i.deleted)) if (!srv.items[it.id]) srv.items[it.id] = {status: 'nuevo', created: Date.now(), files: it.files, kind: it.kind || '', about: it.about || '', legacy: true};
   // 2) proyectos: el Director arma piezas con el material nuevo (o con todo, si pediste «más contenido»)
@@ -374,6 +392,8 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
         log(`Kai planea «${clip(piece.about, 50)}»`);
         const stt = crew.stats(srv), trail = [], ctx = {brain: BRAIN, learn: srv.learn, trends: srv.trends && srv.trends.list.join(' · '), recent, prev: st.prev, stats: crew.statsText(stt)};
         ctx.hookType = crew.nico(srv); trail.push({a: 'Nico', t: 'Tipo de gancho esta vez: ' + ctx.hookType});
+        const isStory = (piece.kind || (piece.files.some(isVid) ? 'reel' : 'post')) === 'reel' && piece.files.some(isVid); // Reels: el guion se escribe DESPUÉS de ver los clips
+        const oldPlan = async () => {
         let p = await plan(piece, ctx); trail.push({a: 'Kai', t: `Guion: «${p.hook.replace(/\*/g, '')}»`}, {a: 'Lía', t: 'Corrigió ortografía, acentos y signos'});
         if (d.hookTxt) { p.hook = clip(d.hookTxt, 90); trail.push({a: 'Kai', t: 'Usé tu título: «' + p.hook + '»'}); }
         if (p.kind === 'reel' && !d.hookTxt) for (let r = 0; r < 3; r++) { // Vira revisa; si no engancha, se lo regresa a Kai (máx. 2 veces)
@@ -387,7 +407,12 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
           try { const dz = crew.dara(srv, {tpl: p.tpl, item: piece, prev: st.prev}); p.estilo = dz.style; p.lookPatch = dz.patch || null; trail.push({a: 'Dara', t: 'Look ' + dz.why}); } catch {}
           if (c.musica !== false) { const bt = crew.beto(srv, p.tpl, p.estilo); p.beatStyle = bt.style; trail.push({a: 'Beto', t: bt.why}); }
         }
-        try { p.hashtags = await crew.tago(aiJSON, {plan: p, item: piece, st: stt}); trail.push({a: 'Tago', t: p.hashtags.slice(0, 6).join(' ') + '…'}); } catch {}
+          return p;
+        };
+        let p = isStory ? {kind: 'reel', hook: d.hookTxt ? clip(d.hookTxt, 90) : '', lines: [], narration: '', caption: '', hashtags: [], tpl: 'historia', audio: '', why: '', hookType: ctx.hookType, tono: 'cercano y tranquilo, como contándole a un amigo'} : await oldPlan();
+        if (isStory) { try { const dz = crew.dara(srv, {tpl: 'narrado', item: piece, prev: st.prev}); p.estilo = dz.style; p.lookPatch = dz.patch || null; trail.push({a: 'Dara', t: 'Look ' + dz.why}); } catch {} if (c.musica !== false) { const bt = crew.beto(srv, 'narrado', p.estilo); p.beatStyle = bt.style; trail.push({a: 'Beto', t: bt.why}); } }
+        const tago = async () => { try { p.hashtags = await crew.tago(aiJSON, {plan: p, item: piece, st: stt}); trail.push({a: 'Tago', t: p.hashtags.slice(0, 6).join(' ') + '…'}); } catch {} };
+        if (!isStory) await tago();
         p.trail = trail;
         if (st.carrusel && p.kind !== 'reel') p.kind = 'post';
         const dir = fs.mkdtempSync(path.join(TMP, id.slice(0, 20) + '-'));
@@ -403,10 +428,24 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
         if (p.kind === 'reel') {
           const raw = path.join(dir, 'reel-raw.mp4'), out = path.join(dir, 'reel.mp4');
           let renderInfo = null, voice = null; // voz narrada mexicana (gratis) con el tiempo de cada palabra
-          if (p.narration && c.voz !== false) { try { voice = await require('./tts').narrate(p.narration, path.join(dir, 'voz'), {voice: c.vozTipo || 'jorge', mood: p.tono || ''}); log(`  voz narrada: ${voice.engine} (${voice.words.length} palabras${voice.timing ? ', tiempos de ' + voice.timing : ''})`); p.trail.push({a: 'Voz', t: voice.engine + (voice.timing ? ' · subtítulos medidos con ' + voice.timing : '')}); } catch (e) { log('  sin voz narrada: ' + clip(e.message, 100)); } }
+          if (!isStory && p.narration && c.voz !== false) { try { voice = await require('./tts').narrate(p.narration, path.join(dir, 'voz'), {voice: c.vozTipo || 'jorge', mood: p.tono || ''}); log(`  voz narrada: ${voice.engine} (${voice.words.length} palabras${voice.timing ? ', tiempos de ' + voice.timing : ''})`); p.trail.push({a: 'Voz', t: voice.engine + (voice.timing ? ' · subtítulos medidos con ' + voice.timing : '')}); } catch (e) { log('  sin voz narrada: ' + clip(e.message, 100)); } }
           try { const {renderWithInkBot} = require('./inkbot-render'); let ref = null; const rf = pr && (pr.files || []).filter(f => f && f.ref && f.driveId && !f.deleted).slice(-1)[0];
             if (rf) { try { ref = {file: normVideo(await driveGet(rf.driveId, path.join(dir, 'ref-src' + ((String(rf.name).match(/\.[a-z0-9]+$/i) || ['.mp4'])[0]))), path.join(dir, 'ref.mp4')), note: rf.note || ''}; } catch (e) { log('  no pude abrir el viral de referencia: ' + clip(e.message, 80)); } }
-            const r = renderInfo = await renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw, voice, music: c.musica === false ? 'none' : 'beat', beatStyle: p.beatStyle, hookMode: p.hookMode, style: p.estilo, lookPatch: p.lookPatch, ref, T: Math.max(12, Math.min(45, +c.reelSecs || 24)), log});
+            const SECS = +c.reelSecs && +c.reelSecs !== 24 ? Math.max(15, Math.min(90, +c.reelSecs)) : 50; // 24 era el valor viejo de fábrica: quedaba muy corto para contar algo
+            const about = String(pr ? pr.about || '' : st.about || ''), storyAbout = [about, st.idea && !/^Otra historia/.test(st.idea) ? st.idea : ''].filter(Boolean).join('\n');
+            const story = isStory ? {hook: d.hookTxt ? clip(d.hookTxt, 90) : '', voice: c.voz !== false, ctx: storyCtx(piece, ctx, st)} : null;
+            const go = extra => renderWithInkBot(Object.assign({clips, plan: isStory ? null : inkPlan(p), tpl: p.tpl, about: isStory ? storyAbout : piece.about, desc: pr ? pr.name : piece.about, outFile: raw, voice, music: c.musica === false ? 'none' : 'beat', beatStyle: p.beatStyle, hookMode: isStory ? undefined : p.hookMode, style: p.estilo, lookPatch: p.lookPatch, ref, T: SECS, story, genero: c.vozTipo === 'dalia' ? 'mujer' : 'hombre', log}, extra));
+            let r; try { r = await go({}); if (isStory && (!r.plan || !r.plan.narration)) throw new Error('sin guion'); }
+            catch (e) { if (!isStory) throw e; log('  historia: ' + clip(e.message, 140) + ' · la armo con el guion clásico'); p = Object.assign(await oldPlan(), {trail}); await tago(); try { if (c.voz !== false) voice = await require('./tts').narrate(p.narration, path.join(dir, 'voz'), {voice: c.vozTipo || 'jorge', mood: p.tono || ''}); } catch {} r = await go({story: null, plan: inkPlan(p), tpl: p.tpl, about: piece.about, voice, hookMode: p.hookMode}); }
+            renderInfo = r;
+            if (isStory && r.plan && r.plan.scenes) {
+              const na = t => String(t || '').replace(/\bpayi\b/gi, 'Víctor'), q = r.plan;
+              Object.assign(p, {hook: clip(na(q.hook), 90), lines: (q.lines || []).map(na).slice(0, 8), narration: clip(na(q.narration), 1600), caption: clip(na(q.caption), 2000), hashtags: (q.hashtags || []).slice(0, 18), audio: clip(q.audioTip, 140), why: clip(q.idea, 220), hookType: q.hookType || p.hookType});
+              const nClips = new Set((r.edl || []).map(x => String(x[1]))).size;
+              trail.push({a: 'Kai', t: `Historia en ${q.scenes.length} escenas: ${clip(q.idea || q.hook, 200)}`}); if (q.review) trail.push({a: 'Vira', t: 'Revisó el guion: ' + clip(q.review, 180)}); trail.push({a: 'Voz', t: (r.voiceEngine || 'sin voz') + ` · ${p.narration.split(/\s+/).length} palabras`});
+              log(`  historia: ${q.scenes.length} escenas · ${p.narration.split(/\s+/).length} palabras · ${nClips} archivos en pantalla · visión: ${r.seenBy || 'NO (' + clip(r.visionErr, 100) + ')'}${q.review ? ' · revisión ' + clip(q.review, 120) : ''}${q.aiError ? ' · SIN IA: ' + clip(q.aiError, 100) : ''}`);
+              await tago();
+            }
             if (r.clone) p.trail.push({a: 'Rex', t: r.clone.err ? 'No pude copiar el ritmo del viral (' + clip(r.clone.err, 60) + ')' : `Copió el ritmo del viral de referencia (${r.clone.cuts} cortes)`}); if (r.seen) p.trail.push({a: 'Ojo', t: 'Vio tus clips' + (r.seenBy ? ' (' + r.seenBy + ')' : '') + ': ' + clip(r.seen, 220) + (r.seenWarn && r.seenWarn.length ? ' ⚠ ' + r.seenWarn.join(' · ') : '')});
             engine = 'InkBot · ' + (r.tplName || r.tpl) + (r.styleName ? ' · ' + r.styleName : '') + (r.voice ? ' · voz' : '') + (r.audioMode === 'beat' ? ' · música' : '') + ` · ${(r.clips || []).filter(x => !x.bad).length}/${clips.length} clips`; p.tpl = r.tpl; if ((r.clips || []).some(x => x.bad)) log('  clips que InkBot no abrió: ' + r.clips.filter(x => x.bad).map(x => x.name).join(', ')); }
           catch (e) { log('  InkBot no pudo (' + clip(e.message, 120) + '): editor de respaldo'); fallbackEdit(clips, p.hook, raw, +c.reelSecs || 30, voice); engine = 'respaldo (ffmpeg)' + (voice ? ' · voz' : ''); }
@@ -420,7 +459,7 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
               p.trail.push({a: 'Iris', t: `Vio el reel: ${ir.nota}/10, primer segundo ${ir.primer}/10. ${ir.bien ? '✓ ' + ir.bien + '. ' : ''}${ir.problemas.length ? '✗ ' + ir.problemas.join(' · ') : ''}`});
               if ((ir.nota < 7 || ir.primer < 6) && !piece.irisRedo) {
                 const fx = crew.irisPatch(ir, cur), raw2 = path.join(dir, 'reel-raw2.mp4'), out2 = path.join(dir, 'reel2.mp4');
-                const r2 = await require('./inkbot-render').renderWithInkBot({clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw2, voice, music: c.musica === false ? 'none' : 'beat', beatStyle: p.beatStyle, hookMode: fx.hookMode, style: fx.style, lookPatch: fx.lookPatch, T: Math.max(12, Math.min(45, +c.reelSecs || 24)), log});
+                const r2 = await require('./inkbot-render').renderWithInkBot({story: renderInfo.plan && renderInfo.plan.scenes ? {plan: renderInfo.plan, vision: renderInfo.vision, voice: c.voz !== false, ctx: ''} : null, genero: c.vozTipo === 'dalia' ? 'mujer' : 'hombre', clips, plan: inkPlan(p), tpl: p.tpl, about: piece.about, desc: pr ? pr.name : piece.about, outFile: raw2, voice, music: c.musica === false ? 'none' : 'beat', beatStyle: p.beatStyle, hookMode: renderInfo.plan && renderInfo.plan.scenes ? undefined : fx.hookMode, style: fx.style, lookPatch: fx.lookPatch, T: Math.max(15, Math.min(90, +c.reelSecs || 50)), log});
                 igVideo(raw2, out2);
                 const ir2 = await crew.iris({video: out2, dur: durOf(out2), reveal: revealOf(r2.edl), plan: p, dir: path.join(dir, 'iris2')});
                 log(`  Iris (2.ª versión): ${ir2.nota}/10 (primer segundo ${ir2.primer}/10)`);
@@ -431,6 +470,12 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
               p.iris = {nota: ir.nota, primer: ir.primer};
             } catch (e) { log('  Iris no pudo ver el reel: ' + clip(e.message, 100)); }
           }
+          if (process.env.PRUEBA && process.env.PRUEBA_LLAVE) try { // copia cifrada para revisar la prueba (el repo es público: solo la abre quien tiene la llave)
+            const D = path.join(process.cwd(), 'prueba-cifrada'), k = path.join(dir, 'k'), pub = path.join(dir, 'pub.pem'); fs.mkdirSync(D, {recursive: true}); fs.writeFileSync(pub, Buffer.from(process.env.PRUEBA_LLAVE, 'base64')); fs.writeFileSync(k, require('crypto').randomBytes(32).toString('hex'));
+            const inf = path.join(dir, 'info.json'), z = path.join(dir, 'z.tar'); fs.writeFileSync(inf, JSON.stringify({plan: renderInfo && renderInfo.plan, edl: renderInfo && renderInfo.edl, vision: renderInfo && renderInfo.vision, clips: renderInfo && renderInfo.clips}));
+            const small = path.join(dir, 'ver.mp4'); ff(['-i', out, '-vf', 'scale=540:-2', '-c:v', 'libx264', '-crf', '28', '-c:a', 'aac', '-b:a', '96k', small]);
+            execFileSync('tar', ['cf', z, '-C', dir, 'info.json', 'ver.mp4']); execFileSync('openssl', ['enc', '-aes-256-cbc', '-pbkdf2', '-in', z, '-out', path.join(D, 'z.enc'), '-pass', 'file:' + k]); execFileSync('openssl', ['pkeyutl', '-encrypt', '-pubin', '-inkey', pub, '-in', k, '-out', path.join(D, 'k.enc'), '-pkeyopt', 'rsa_padding_mode:oaep']);
+          } catch (e) { log('  copia de prueba: ' + clip(e.message, 100)); }
           p.dur = +durOf(out).toFixed(1); const mel = crew.melo(out); p.trail.push({a: 'Rex', t: engine}, {a: 'Melo', t: mel.ok ? 'Voz y música al volumen de Instagram (-14 LUFS)' : '⚠ el audio salió muy bajo'}, {a: 'Remi', t: crew.remi(durOf(out), (renderInfo && renderInfo.edl) || [])});
           try { const vol = (require('child_process').spawnSync('ffmpeg', ['-i', out, '-af', 'volumedetect', '-f', 'null', '-'], {encoding: 'utf8'}).stderr.match(/mean_volume: (-?[\d.]+)/) || [])[1]; log(`  Rex: ${engine} · ${Math.round(durOf(out))} s · audio ${vol != null ? vol + ' dB' : 'NO'} · gancho «${clip(p.hook, 60)}» · voz «${clip(p.narration, 160)}»`); } catch {}
           const tag = Date.now().toString(36); let cover = null, th;

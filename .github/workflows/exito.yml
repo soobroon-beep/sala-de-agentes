@@ -9,7 +9,9 @@ on:
     inputs:
       calendario: {description: 'ID del calendario «🔥Tatuajes🔥» para guardar citas (opcional, solo una vez)', required: false, default: ''}
       prueba: {description: 'Escribe «si» para armar un reel de PRUEBA (no guarda, no publica, no avisa)', required: false, default: ''}
-      rehacer: {description: 'Escribe «revisar» para rehacer las piezas que esperan tu Sí/No', required: false, default: ''}
+      rehacer: {description: '«revisar» rehace las piezas que esperan tu Sí/No · «historia» arma la historia completa del último proyecto', required: false, default: ''}
+      historia: {description: 'Con prueba o rehacer=historia: de qué trata (opcional)', required: false, default: ''}
+      llave: {description: 'Con prueba: llave pública para guardar una copia cifrada (opcional)', required: false, default: ''}
 permissions:
   contents: read
   id-token: write
@@ -26,6 +28,8 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund playwright-core@1 msedge-tts@2 >/dev/null 2>&1
       - name: ffmpeg
         run: which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null)
+      - name: Fotos de iPhone (HEIC)
+        run: which heif-convert || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libheif-examples >/dev/null) || true
       - name: Agentes del Éxito
         run: node server/exito.js
         env:
@@ -37,6 +41,12 @@ jobs:
           CALENDARIO: ${{ inputs.calendario }}
           REHACER: ${{ inputs.rehacer }}
           PRUEBA: ${{ inputs.prueba }}
+          HISTORIA: ${{ inputs.historia }}
+          PRUEBA_LLAVE: ${{ inputs.llave }}
+      - name: Copia cifrada de la prueba
+        if: ${{ always() && inputs.llave != '' }}
+        uses: actions/upload-artifact@v4
+        with: {name: prueba, path: prueba-cifrada, retention-days: 1, if-no-files-found: ignore}
       - name: Siguiente vuelta (siempre, aunque esta vuelta falle; no depende del horario de GitHub, que a veces no arranca)
         if: ${{ !cancelled() }}
         env:

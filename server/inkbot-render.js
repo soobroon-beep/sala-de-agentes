@@ -9,22 +9,32 @@ const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt
 
 
 // La voz natural del servidor (ElevenLabs / Gemini / Edge + tiempos de Whisper) disponible dentro de InkBot
-async function exposeVoice(page, dir, log) {
+// La IA de textos del servidor (Groq, gratis, con espera de límites) para el guion por escenas del modo Historia
+async function exposeAI(page, log) {
+  await page.exposeFunction('__AIJSON', async (prompt, o) => {
+    try { const g = await import('../worker/groq.mjs'); return {data: await g.groqJSON(process.env.GROQ_KEY, 'Eres un guionista mexicano de documentales cortos y editor de video. Respondes solo JSON válido.', prompt, {temperature: (o && o.temperature) || .7, max: 3600, maxWaitMs: 200e3})}; }
+    catch (e) { log('  guion: ' + String(e.message).slice(0, 140)); return {err: String(e.message)}; }
+  });
+}
+const VOICES_ = new Map(); // la misma narración no se graba dos veces (cuando Iris pide otra versión)
+async function exposeVoice(page, dir, log, mood) {
   let n = 0;
   await page.exposeFunction('__NARRATE', async (text, genero) => {
-    try { const v = await require('./tts').narrate(text, path.join(dir, 'voz-nube-' + (n++)), {voice: genero === 'mujer' ? 'dalia' : 'jorge'}); log(`  voz: ${v.engine}${v.timing ? ' · tiempos ' + v.timing : ''}`); return {b64: fs.readFileSync(v.file).toString('base64'), words: v.words || [], engine: v.engine}; }
+    const vk = genero + '|' + text; if (VOICES_.has(vk)) return VOICES_.get(vk);
+    try { const v = await require('./tts').narrate(text, path.join(dir, 'voz-nube-' + (n++)), {voice: genero === 'mujer' ? 'dalia' : 'jorge', mood}); log(`  voz: ${v.engine}${v.timing ? ' · tiempos ' + v.timing : ''}`); const out = {b64: fs.readFileSync(v.file).toString('base64'), words: v.words || [], engine: v.engine}; VOICES_.set(vk, out); return out; }
     catch (e) { log('  voz del servidor: ' + String(e.message).slice(0, 120)); return {err: e.message}; }
   });
 }
 
 /* clips: [{file, name, type, note, city}] · plan: formato de InkBot {hook, lines, narration, caption, hashtags, day, time, audioTip, endText} */
-async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, music = 'beat', beatStyle, hookMode, style, lookPatch, ref, T: secs, log = console.log, timeoutMs = 25 * 60e3}) {
+async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, music = 'beat', beatStyle, hookMode, style, lookPatch, ref, T: secs, story, genero, log = console.log, timeoutMs = 25 * 60e3}) {
   if (!CHROME) throw new Error('No hay Google Chrome en este servidor');
   const {chromium} = require('playwright-core');
   const browser = await chromium.launch({executablePath: CHROME, headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--enable-features=VaapiVideoEncoder', '--disable-dev-shm-usage']});
   try {
     const ctx = await browser.newContext({acceptDownloads: true, viewport: {width: 430, height: 900}});
-    await ctx.addInitScript(() => { try { localStorage.setItem('reels-cfg-v1', JSON.stringify({handle: '@v.sobrontt', ciudad: 'Orizaba, Veracruz', estilo: 'neo-japonés', voz: 'off', cta: 'Agenda por DM 📩', marca: true, showHandle: true, sfx: true})); } catch {} });
+    await ctx.addInitScript(g => { try { localStorage.setItem('reels-cfg-v1', JSON.stringify({genero: g, handle: '@v.sobrontt', ciudad: 'Orizaba, Veracruz', estilo: 'neo-japonés', voz: 'off', cta: 'Agenda por DM 📩', marca: true, showHandle: true, sfx: true})); } catch {} }, genero || 'hombre');
+    if (story && story.vision) await ctx.addInitScript(v => { try { localStorage.setItem('reels-vision-v1', JSON.stringify({[v.key]: v})); } catch {} }, story.vision);
     // la IA que ve tus clips usa la llave gratis de Groq del servidor (solo en esta sesión, no se guarda)
     if (process.env.GROQ_KEY || process.env.GEMINI_KEY) await ctx.addInitScript(k => { window.__VISION_KEYS = k; }, {groq: process.env.GROQ_KEY || '', gemini: process.env.GEMINI_KEY || ''});
     const page = await ctx.newPage();
@@ -36,31 +46,32 @@ async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, 
     await page.waitForSelector('#rv-file', {state: 'attached', timeout: 30e3});
     await page.setInputFiles('#rv-file', clips.map(c => c.file));
     await page.waitForFunction(n => window.REELS._t.S.clips.length >= n, clips.length, {timeout: 60e3});
-    const info = clips.map(c => ({city: !!c.city}));
+    if (story) { await exposeAI(page, log); await exposeVoice(page, path.dirname(outFile), log); }
+    const info = clips.map(c => ({city: !!c.city, note: c.note || ''}));
     const vb = voice && voice.file && fs.existsSync(voice.file) ? {b64: fs.readFileSync(voice.file).toString('base64'), words: voice.words || []} : null;
     let hasRef = false; // video viral de referencia: se copia su ritmo de cortes (no su audio)
     if (ref && ref.file && fs.existsSync(ref.file)) {
       await page.evaluate(() => { const i = document.createElement('input'); i.type = 'file'; i.id = 'exito-ref'; i.style.display = 'none'; document.body.appendChild(i); });
       await page.setInputFiles('#exito-ref', ref.file); hasRef = true;
     }
-    const dl = page.waitForEvent('download', {timeout: timeoutMs});
-    const res = await page.evaluate(async ({info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote, secs}) => {
+    const dl = page.waitForEvent('download', {timeout: timeoutMs}); dl.catch(() => {}); // si InkBot falla antes, el error que cuenta es el de abajo
+    const res = await page.evaluate(async ({info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote, secs, story}) => {
       const R = window.REELS, T = R._t; R.open();
       try { await document.fonts.load('150px "Bebas Neue"'); await document.fonts.load('900 70px Montserrat'); await document.fonts.load('800 50px Montserrat'); if (T.loadFonts) await T.loadFonts(); } catch {}
-      T.S.clips.forEach((c, i) => { c.city = info[i] && info[i].city; });
+      T.S.clips.forEach((c, i) => { c.city = info[i] && info[i].city; c.note = info[i] && info[i].note; });
       T.S.desc = desc || ''; T.S.about = about || ''; T.S.audio = music === 'none' ? 'trend' : 'beat'; // beat INKBOT (taiko + koto, libre de derechos) al ritmo de los cortes
       const report = []; for (const c of T.S.clips) { try { await T.analyzeClip(c, () => {}); } catch (e) { c.bad = true; c.err = String(e && e.message || e); } report.push({name: c.name, kind: c.kind, dur: c.dur, bad: !!c.bad, err: c.err || ''}); }
       T.S.clips = T.S.clips.filter(c => !c.bad); if (!T.S.clips.length) throw new Error('InkBot no pudo abrir ningún clip');
-      const keys = Object.keys(T.TPL).filter(k => !T.TPL[k].cuts && !/^c_/.test(k)), key = keys.includes(tpl) ? tpl : keys[Math.floor(Math.random() * keys.length)];
+      const keys = Object.keys(T.TPL).filter(k => !T.TPL[k].cuts && !/^c_/.test(k)), key = story ? 'historia' : keys.includes(tpl) ? tpl : keys[Math.floor(Math.random() * keys.length)];
       let key2 = key, cloneInfo = null;
       if (hasRef) { try { const f = document.getElementById('exito-ref').files[0], c = await T.cloneFromVideo(f, '', refNote || '', () => {}); c.hasAudio = false; c.name = 'Ritmo del viral de referencia'; const LSK = 'reels-tpl-v1', cur = JSON.parse(localStorage.getItem(LSK) || '[]'); cur.push(c); localStorage.setItem(LSK, JSON.stringify(cur)); key2 = c.id; cloneInfo = {cuts: c.cuts.length, dur: c.dur}; } catch (e) { cloneInfo = {err: String(e && e.message || e)}; } }
       let voice = null; // voz narrada (hecha en el servidor) con el tiempo de cada palabra → subtítulos karaoke
       if (vb) { try { const bin = Uint8Array.from(atob(vb.b64), ch => ch.charCodeAt(0)), buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bin.buffer); voice = {buffer: buf, words: vb.words && vb.words.length ? vb.words : null, engine: 'edge', dur: buf.duration}; if (!voice.words) { if (T.alignWhole && T.refineWords) voice.words = T.refineWords(buf, T.alignWhole(buf, plan.narration || '')); else { const ws = String(plan.narration || '').split(/\s+/).filter(Boolean), d = buf.duration / Math.max(1, ws.length); voice.words = ws.map((w, i) => ({w, start: i * d, end: (i + 1) * d - .03})); } } } catch (e) { voice = null; } }
       const extra = {beatStyle: beatStyle || undefined, hookMode: hookMode || undefined, T: secs || undefined, style: style || undefined, lookPatch: lookPatch || undefined}; // look de la edición que eligió Dara
-      const r = await T.createOne(key2, 0, () => {}, Object.assign(extra, voice ? {plan: plan || undefined, voiceOn: true, voice} : {plan: plan || undefined, voiceOff: true}));
+      const r = await T.createOne(key2, 0, () => {}, story && key2 === 'historia' ? Object.assign(extra, {storyCtx: story.ctx, storyHook: story.hook, plan: story.plan || undefined}, story.voice ? {voiceOn: true} : {voiceOff: true}) : Object.assign(extra, voice ? {plan: plan || undefined, voiceOn: true, voice} : {plan: plan || undefined, voiceOff: true}));
       const a = document.createElement('a'); a.href = r.url; a.download = 'reel.mp4'; document.body.appendChild(a); a.click();
-      return {hookMode: r.look && r.look.hookMode || '', clone: cloneInfo, beatStyle: r.beatStyle || '', voice: !!voice, audioMode: T.S.audio, tpl: cloneInfo && !cloneInfo.err ? key : key, tplName: r.tplName, style: r.style || '', styleName: r.styleName || '', seen: r.seen || '', seenWarn: r.seenWarn || [], seenBy: r.seenBy || '', tools: r.tools || [], T: r.T, hook: r.hook, warn: r.warn || '', plan: r.plan, clips: report, edl: T.lastEDL || null};
-    }, {info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote: ref && ref.note, secs});
+      return {hookMode: r.look && r.look.hookMode || '', clone: cloneInfo, beatStyle: r.beatStyle || '', voice: !!r.voice, voiceEngine: r.voice || '', audioMode: T.S.audio, tpl: cloneInfo && !cloneInfo.err ? key : key, tplName: r.tplName, style: r.style || '', styleName: r.styleName || '', seen: r.seen || '', seenWarn: r.seenWarn || [], seenBy: r.seenBy || '', tools: r.tools || [], T: r.T, hook: r.hook, warn: r.warn || '', plan: r.plan, look: r.look || null, visionErr: r.visionErr || '', vision: T.S.vision ? JSON.parse(JSON.stringify(Object.assign({}, T.S.vision, {refs: undefined}))) : null, clips: report, edl: T.lastEDL || null};
+    }, {info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote: ref && ref.note, secs, story: story ? {ctx: story.ctx || '', hook: story.hook || '', plan: story.plan || null, voice: story.voice !== false} : null});
     const d = await dl; await d.saveAs(outFile);
     if (!fs.existsSync(outFile) || fs.statSync(outFile).size < 50e3) throw new Error('InkBot entregó un video vacío');
     return res;
@@ -81,7 +92,7 @@ async function renderCloud({clips, audio, snap, outDir, log = console.log, timeo
     if (process.env.GROQ_KEY || process.env.GEMINI_KEY) await ctx.addInitScript(k => { window.__VISION_KEYS = k; }, {groq: process.env.GROQ_KEY || '', gemini: process.env.GEMINI_KEY || ''});
     const page = await ctx.newPage();
     page.on('console', m => { if (m.type() === 'error') log('  InkBot: ' + m.text().slice(0, 160)); });
-    await exposeVoice(page, outDir, log);
+    await exposeVoice(page, outDir, log); if (process.env.GROQ_KEY) await exposeAI(page, log);
     await page.goto(INKBOT, {waitUntil: 'load', timeout: 90e3});
     await page.waitForFunction(() => window.REELS && window.REELS._t && window.REELS._t.createAll, null, {timeout: 60e3});
     await page.evaluate(() => { window.REELS.open(); window.REELS._t.S.clips = []; });

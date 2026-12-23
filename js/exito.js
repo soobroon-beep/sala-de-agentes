@@ -266,7 +266,7 @@
   .ex .ex-file small{display:block;color:var(--mu);font-size:13px}.ex .ex-file b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ex .ex-file .x-th{position:relative;background:#000}.ex .ex-file .x-th video{width:100%;height:100%;object-fit:cover}.ex .ex-file .x-th span{position:absolute;left:3px;top:3px;padding:0 5px;border-radius:6px;background:rgba(0,0,0,.7);color:#fff;font-size:12px}
   .ex .ex-bar{height:5px;border-radius:3px;background:var(--in);overflow:hidden}.ex .ex-bar i{display:block;height:100%;background:var(--a);transition:width .3s}
-  .ex .x-mat{list-style:none;padding:0;display:grid;gap:8px;font-size:14px}.ex .x-mat li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px}.ex .x-mat small{display:block;color:var(--mu)}
+  .ex .x-mat{list-style:none;padding:0;display:grid;gap:8px;font-size:14px}.ex .x-mat li{display:grid;grid-template-columns:22px minmax(0,1fr) 40px 40px;gap:8px;align-items:center}.ex .x-mat .ib{width:40px;height:40px;font-size:17px}.ex .x-mat .ib:disabled{opacity:.25}.ex .x-mat small{display:block;color:var(--mu)}
   /* clientes, equipo, ajustes */
   .ex .x-cli.tu{border-color:var(--hot)}
   .ex .x-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;margin-bottom:0;font-size:14.5px}.ex .x-facts dt{color:var(--mu)}.ex .x-facts dd{margin:0}
@@ -330,7 +330,7 @@
     const line = p => { const pc = pieces().filter(x => x.s.projectId === p.id), rev = pc.filter(needsYou).length, pub = pc.filter(x => x.s.status === 'publicado').length, wk = pc.filter(x => ['nuevo', 'editando'].includes(x.s.status)).length, nf = (p.files || []).filter(f => !f.deleted).length;
       return `<a class="ex-proj" href="#/exito/proyectos/${p.id}"><span class="ex-pe">${p.emoji || '📁'}</span><div><b>${esc(p.name)}</b><small>${[nf ? nf + (nf === 1 ? ' archivo' : ' archivos') : 'Sin material', wk ? 'editando…' : '', pub ? pub + (pub === 1 ? ' publicado' : ' publicados') : ''].filter(Boolean).join(' · ')}</small>${rev ? `<small><em>${rev} por revisar</em></small>` : ''}</div><span>›</span></a>`; };
     const form = `<label class="x-f"><span>Nombre</span><input class="in" data-a="exPName" placeholder="Ej. Koi en antebrazo"></label>
-      <label class="x-f"><span>¿De qué trata? (opcional)</span><textarea class="in" rows="2" data-a="exPAbout" placeholder="Ej. 2 sesiones, el cliente es de Córdoba"></textarea></label>
+      <label class="x-f"><span>¿Cuál es la historia?</span><small>Quién es, por qué se lo hizo y cuál fue el reto.</small><textarea class="in" rows="4" data-a="exPAbout" placeholder="Ej. Llevaba años haciéndose tatuajes chiquitos y por fin se animó a una pieza grande."></textarea></label>
       <button class="btn pri" data-a="exPNew">Crear proyecto</button>`;
     return ps.length ? `<div class="x-solo">${fold('nuevo', '➕', 'Nuevo proyecto', '', form)}</div><h3 class="x-h">Mis proyectos</h3>${ps.map(line).join('')}`
       : `<div class="x-card"><h3 class="x-t">Crea tu primer proyecto</h3><p class="x-m">Uno por tatuaje, cliente o tema. El material de cada uno no se revuelve con otro.</p>${form}</div>`;
@@ -348,9 +348,9 @@
     const u = upl && upl.pid === id ? upl : {files: [], pid: id}, files = (p.files || []).filter(f => !f.deleted), pc = pieces().filter(x => x.s.projectId === id);
     const left = u.files.filter(f => !f.done).length, vid = f => /^video/.test(f.file.type);
     return `<div class="x-card"><div class="x-ph"><button class="ex-pe" data-a="exPEmoji" data-id="${id}" aria-label="Cambiar ícono">${p.emoji || '📁'}</button><div><h3 class="x-t">${esc(p.name)}</h3><p class="x-m">${files.length} ${files.length === 1 ? 'archivo' : 'archivos'} · ${pc.length} ${pc.length === 1 ? 'pieza' : 'piezas'}</p></div></div>
-      <label class="x-f"><span>¿De qué trata?</span><textarea class="in" rows="2" data-pa="${id}" placeholder="Ayuda mucho al equipo">${esc(p.about || '')}</textarea></label></div>
-      <div class="x-card"><h3 class="x-t">Subir material</h3><p class="x-m">En orden: el primero abre el video y el último es el resultado.</p>
-      <button class="btn ${u.files.length ? '' : 'pri'} ex-pick" data-a="exPick" data-pid="${id}">📁 ${u.files.length ? 'Agregar más' : 'Elegir fotos y videos'}</button>
+      <label class="x-f"><span>¿Cuál es la historia?</span><small>¿Quién es el cliente, por qué se lo hizo y cuál fue el reto? Entre más cuentes, mejor queda el video.</small><textarea class="in" rows="4" data-pa="${id}" placeholder="Ej. Llevaba años haciéndose tatuajes chiquitos y por fin se animó a una pieza grande: vamos a cubrirlos todos con una catrina.">${esc(p.about || '')}</textarea></label></div>
+      <div class="x-card"><h3 class="x-t">Subir material</h3><p class="x-m">Súbelos en el orden en que pasó. Todo se usa en un solo Reel que cuenta la historia.</p>
+      <div class="x-two"><button class="btn ${u.files.length ? '' : 'pri'} ex-pick" data-a="exPick" data-t="video" data-pid="${id}">🎬 Videos</button><button class="btn ${u.files.length ? '' : 'pri'} ex-pick-f" data-a="exPick" data-t="image" data-pid="${id}">📷 Fotos</button></div>
       ${u.files.length ? `<div class="ex-upst ex-alert">${upStatus(u)}</div>
         ${!u.busy && left ? `<button class="btn pri" data-a="exSend" data-pid="${id}">${hasDrive() ? '🚀 Subir ' : '🔑 Dar permiso de Drive y subir '}${left} ${left === 1 ? 'archivo' : 'archivos'}</button>` : ''}` : ''}
       <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file"><div class="x-th">${vid(f) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span>${f.done ? '✅' : i + 1}</span></div>
@@ -359,9 +359,9 @@
         ${vid(f) ? `<label class="x-sw"><span>Es un Reel viral de otra cuenta<small>No se publica: solo copiamos su ritmo</small></span><input type="checkbox" data-a="exRefCk" data-i="${i}" ${f.ref ? 'checked' : ''}></label>` : ''}</div></div>`).join('')}</div>
       ${u.files.length && !u.busy && !left ? `<button class="btn" data-a="exClr">✓ Listo, limpiar lista</button>` : ''}</div>
       ${u.busy ? '' : makingCard(p)}
-      <h3 class="x-h">Contenido</h3>${pc.length ? sortP(pc).map(x => piece(x.id)).join('') : empty('Aún no hay nada. Sube material y en unos 20–40 minutos el equipo arma tus Reels y publicaciones.')}
+      <h3 class="x-h">Contenido</h3>${pc.length ? sortP(pc).map(x => piece(x.id)).join('') : empty('Aún no hay nada. Sube material y en unos 30–60 minutos el equipo arma tus Reels y publicaciones.')}
       ${files.length ? `<button class="btn" data-a="exMore" data-id="${id}">✨ Crear más contenido con este material</button>
-      <div class="x-solo" style="margin-top:12px">${fold('mat', '🗂️', 'Material subido', files.length, `<ul class="x-mat">${files.map(f => `<li><span>${f.ref ? '🔥' : /^video/.test(f.type) ? '🎬' : '🖼️'}</span><div>${esc(f.name)}${f.ref || f.note ? `<small>${[f.ref ? 'Viral de referencia' : '', esc(f.note || '')].filter(Boolean).join(' · ')}</small>` : ''}</div></li>`).join('')}</ul>`)}</div>` : ''}
+      <div class="x-solo" style="margin-top:12px">${fold('mat', '🗂️', 'Material subido', files.length, `<p class="x-m">Este es el orden de la historia. Muévelo con las flechas.</p><ul class="x-mat">${files.map((f, i) => `<li><span>${f.ref ? '🔥' : /^video/.test(f.type) ? '🎬' : '🖼️'}</span><div>${esc(f.name)}${f.ref || f.note ? `<small>${[f.ref ? 'Viral de referencia' : '', esc(f.note || '')].filter(Boolean).join(' · ')}</small>` : ''}</div><button class="ib" data-a="exMove" data-d="-1" data-pid="${id}" data-id="${esc(f.driveId)}" aria-label="Subir" ${i ? '' : 'disabled'}>↑</button><button class="ib" data-a="exMove" data-d="1" data-pid="${id}" data-id="${esc(f.driveId)}" aria-label="Bajar" ${i < files.length - 1 ? '' : 'disabled'}>↓</button></li>`).join('')}</ul>`)}</div>` : ''}
       <button class="btn quiet" data-a="exPDel" data-id="${id}">🗑️ Borrar proyecto</button>`;
   }
 
@@ -488,7 +488,7 @@
       <div class="x-card"><h3 class="x-t">🕐 Publicaciones</h3>
         ${sw('horaFija', c.horaFija === true, 'Usar siempre mi hora', 'Si no, el equipo elige la mejor de cada día')}
         <div class="x-two"><label class="x-f"><span>Mi hora</span><input class="in" type="time" data-c="hour" value="${esc(c.hour || '19:00')}"></label>
-        <label class="x-f"><span>Segundos por Reel</span><input class="in" type="number" inputmode="numeric" min="10" max="90" data-c="reelSecs" value="${esc(c.reelSecs || 24)}"></label></div></div>
+        <label class="x-f"><span>Segundos por Reel</span><input class="in" type="number" inputmode="numeric" min="20" max="90" data-c="reelSecs" value="${esc(+c.reelSecs && +c.reelSecs !== 24 ? c.reelSecs : 50)}"></label></div></div>
       <div class="x-solo x-folds">${fold('cal', '📅', 'Calendario de citas', c.calendarId ? '✅' : 'Pendiente', `<p class="x-m">1. En Google Calendar comparte «🔥Tatuajes🔥» con este correo y dale permiso de «Hacer cambios en eventos»:</p><code class="x-code">${esc(inf.sa || 'cargando…')}</code>${inf.sa ? `<button class="btn" data-a="exCopyTxt" data-t="${esc(inf.sa)}">Copiar correo</button>` : ''}
         <label class="x-f"><span>2. Pega aquí el ID del calendario</span><small>Está en Configuración del calendario › Integrar calendario.</small><input class="in" data-c="calendarId" value="${esc(c.calendarId || '')}" placeholder="…@group.calendar.google.com"></label>`)}
       ${fold('drv', '📁', 'Carpeta de Drive', c.folderId ? '✅' : '', c.folderId ? `<a class="btn" href="https://drive.google.com/drive/folders/${esc(c.folderId)}" target="_blank" rel="noopener">Abrir mi carpeta ↗</a>` : '<p class="x-m">Se crea sola la primera vez que subas material.</p>')}</div>`;
@@ -524,7 +524,11 @@
         URL.revokeObjectURL(f.url); upl.files.splice(i, 1); if (!upl.files.length && !upl.busy) upl = null; paint();
       }
       else if (a === 'exClr') { if (upl && !upl.busy) { upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; } paint(); }
-      else if (a === 'exPick') pick(b.dataset.pid);
+      else if (a === 'exPick') pick(b.dataset.pid, b.dataset.t);
+      else if (a === 'exMove') { // cambiar el orden del material: así se cuenta la historia
+        const p = projById(b.dataset.pid), vis = p.files.filter(f => !f.deleted), i = vis.findIndex(f => f.driveId === id), o = vis[i + +b.dataset.d]; if (!o) return;
+        const x = p.files.indexOf(vis[i]), y = p.files.indexOf(o); [p.files[x], p.files[y]] = [p.files[y], p.files[x]]; await save(); paint();
+      }
       else if (a === 'exSend') await send(b.dataset.pid);
       else if (a === 'exPNew') {
         const n = ($('[data-a="exPName"]').value || '').trim(); if (!n) return toast('Ponle nombre al proyecto');
@@ -580,14 +584,14 @@
   /* El selector de archivos vive FUERA de la pantalla que se redibuja: si paint() lo reemplaza mientras eliges
      (proyecto recién creado, recarga de cada minuto), el navegador entrega los archivos a un input que ya no existe y se pierden. */
   let picker = null, pickPid = '';
-  function pick(pid) {
+  function pick(pid, kind) { // fotos y videos por separado: varias galerías de Android, si se piden juntos, solo enseñan los videos
     pickPid = pid;
     if (!picker) {
-      picker = document.createElement('input'); picker.type = 'file'; picker.accept = 'video/*,image/*'; picker.multiple = true; picker.hidden = true; picker.id = 'ex-picker';
+      picker = document.createElement('input'); picker.type = 'file'; picker.multiple = true; picker.hidden = true; picker.id = 'ex-picker';
       picker.addEventListener('change', () => { const fs = [...picker.files]; picker.value = ''; picked(pickPid, fs); });
       document.body.appendChild(picker);
     }
-    picker.click();
+    picker.accept = kind === 'image' ? 'image/*' : 'video/*'; picker.click();
   }
   function picked(pid, list) {
     if (!list.length) return;
@@ -616,14 +620,14 @@
       for (let f; upl === u && (f = u.files.find(x => !x.done));) {
         f.p = f.p || 0; u.note = ''; paintUp();
         const driveId = await putFile(f, fid, x => { f.p = x; paintUp(); });
-        const rec = {driveId, name: f.file.name, type: f.file.type || (/\.(mp4|mov|m4v|webm)$/i.test(f.file.name) ? 'video/mp4' : 'image/jpeg'), size: f.file.size, note: f.note || '', ref: !!f.ref, at: Date.now()};
+        const rec = {driveId, name: f.file.name, type: f.file.type || (/\.(mp4|mov|m4v|webm|3gp)$/i.test(f.file.name) ? 'video/mp4' : 'image/jpeg'), size: f.file.size, note: f.note || '', ref: !!f.ref, at: Date.now()};
         const p = projById(pid); if (p) { p.files = p.files || []; if (!p.files.some(x => x.driveId === driveId)) p.files.push(rec); }
         f.done = true; f.saved = rec; f.p = 1; n++;
         await save(); // se guarda uno por uno: si se corta la señal no pierdes lo ya subido
         paintUp();
       }
       u.busy = false; paint();
-      const p = projById(pid), msg = 'Subido a «' + (p ? p.name : '') + '». Vamos a crear tu contenido: regresa en unos 20–40 minutos.'; doneSheet(p, n);
+      const p = projById(pid), msg = 'Subido a «' + (p ? p.name : '') + '». Vamos a crear tu contenido: regresa en unos 30–60 minutos.'; doneSheet(p, n);
       if (document.hidden && n && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification('✅ Material subido', {body: msg, tag: 'exito-up'})).catch(() => {});
     } catch (err) { u.busy = false; u.err = (err && err.message) || String(err); paint(); toast('⚠ ' + u.err); }
   }
@@ -725,8 +729,8 @@
   function pushKeep() { if (pushChecked || !pushOk() || Date.now() - pushAt() < 864e5) return; pushChecked = 1; pushReg(false).catch(e => console.warn('avisos', e.message)); }
 
   /* ───────── «Ya se subió: regresa en un rato» ─────────
-     Tiempos medidos en vueltas reales: 10 min de espera por si subes más + hasta 7 min a la siguiente vuelta + 3 a 13 min de edición. */
-  const ETA = 40 * 6e4, clock = t => new Date(t).toLocaleTimeString('es-MX', {timeZone: TZ, hour: 'numeric', minute: '2-digit'});
+     Tiempos medidos en vueltas reales: 10 min de espera por si subes más + hasta 7 min a la siguiente vuelta + unos 15 a 30 min para ver los clips, escribir la historia y editar. */
+  const ETA = 60 * 6e4, clock = t => new Date(t).toLocaleTimeString('es-MX', {timeZone: TZ, hour: 'numeric', minute: '2-digit'});
   function making(p) {
     const used = ((SRV.proj || {})[p.id] || {}).used || [], pend = (p.files || []).filter(f => !f.deleted && !f.ref && !used.includes(f.driveId));
     const work = pieces().filter(x => x.s.projectId === p.id && !x.s.redoDone && ['nuevo', 'editando'].includes(x.s.status));
@@ -735,7 +739,7 @@
     return {edit: !pend.length, at: from + ETA, late: Date.now() > from + ETA};
   }
   const bellTxt = () => pushOk() ? '🔔 Te llega una notificación cuando esté listo.' : pushCan() ? '🔕 Activa los avisos para que te llegue la notificación.' : 'Lo encuentras en la pestaña Revisar.';
-  const etaTxt = m => m.late ? 'Está tardando más de lo normal, pero el equipo sigue en eso.' : m.edit ? `Debe quedar listo hacia las ${clock(m.at)} Si son varias piezas puede tardar más.` : `Regresa en unos 20–40 minutos (como a las ${clock(m.at)}). Si salen varias piezas puede tardar más.`;
+  const etaTxt = m => m.late ? 'Está tardando más de lo normal, pero el equipo sigue en eso.' : m.edit ? `Debe quedar listo hacia las ${clock(m.at)} Si son varias piezas puede tardar más.` : `Regresa en unos 30–60 minutos (como a las ${clock(m.at)}). Si salen varias piezas puede tardar más.`;
   function makingCard(p) {
     const m = making(p); if (!m) return '';
     if (D.cfg.on === false) return '<p class="x-card">⏸️ Tu equipo está en pausa: actívalo en Clientes › Ajustes para que arme tu contenido.</p>';

@@ -319,7 +319,7 @@ function beto(srv, tpl, look) {
 /* ── Iris · Crítica que VE el Reel terminado ──
    Mira cuadros del video ya editado como si fuera alguien deslizando Instagram: el primer cuadro, el segundo 0.6, 1.5 y 3
    (los que deciden si se quedan) y el resultado. Califica de 1 a 10 y, si no pasa, pide arreglos concretos que el editor
-   de InkBot entiende («abrir con el resultado», «subtítulos más grandes», «menos efectos»…). Gratis con Llama 4 (Groq). */
+   de InkBot entiende («abrir con el resultado», «subtítulos más grandes», «menos efectos»…). Gratis con el modelo de visión que tenga Groq hoy. */
 const IRIS_FIXES = ['abrir con el resultado', 'guardar el resultado para el final', 'subtítulos más grandes', 'subtítulos más pequeños', 'subtítulos con caja', 'menos efectos', 'más efectos', 'más color', 'otro estilo', 'estilo cinematográfico', 'estilo japonés', 'estilo minimal', 'sin barras de cine', 'quita los stickers', 'sin contador', 'sin ubicación', 'sin partículas', 'otra letra'];
 function irisFrames(video, dur, reveal, dir) {
   const ts = [0.04, 0.6, 1.5, 3.0, reveal > 3.5 ? Math.min(dur - .3, reveal + .8) : dur * .8].filter((t, i, a) => t < dur - .05 && a.indexOf(t) === i), out = [];
@@ -329,7 +329,7 @@ function irisFrames(video, dur, reveal, dir) {
 async function iris({video, dur, reveal, plan, dir, key = process.env.GROQ_KEY, round = 0}) {
   if (!key) throw new Error('sin GROQ_KEY');
   const fr = irisFrames(video, dur, reveal || 0, dir); if (fr.length < 3) throw new Error('no pude sacar cuadros del reel');
-  const prompt = `Eres Iris, editora y crítica de Reels virales de tatuaje (la cuenta es de un tatuador japonés/neo-japonés de Orizaba). Te paso ${fr.length} cuadros del Reel YA EDITADO, en orden: ${fr.map((f, i) => `imagen ${i + 1} = segundo ${f.t.toFixed(1)}`).join(', ')}${reveal ? ` (el resultado entra en el segundo ${reveal.toFixed(1)})` : ''}. Dura ${Math.round(dur)} s.
+  const prompt = `Eres Iris, editora y crítica de Reels virales de tatuaje (la cuenta es de un tatuador japonés/neo-japonés de Orizaba). Te paso una tira con ${fr.length} cuadros del Reel YA EDITADO, de izquierda a derecha: ${fr.map((f, i) => `cuadro ${i + 1} = segundo ${f.t.toFixed(1)}`).join(', ')}${reveal ? ` (el resultado entra en el segundo ${reveal.toFixed(1)})` : ''}. Dura ${Math.round(dur)} s.
 Gancho escrito: «${String(plan.hook || '').replace(/\*/g, '')}». Voz: «${String(plan.narration || '').slice(0, 300)}».
 Juzga como alguien que desliza Instagram con el pulgar:
 1) PRIMER SEGUNDO (lo más importante): ¿en el primer cuadro ya se entiende qué es y dan ganas de quedarse? ¿El tatuaje o la aguja se ven claro, o es una imagen vacía/borrosa/oscura? ¿El texto se lee de un vistazo?
@@ -339,19 +339,12 @@ Juzga como alguien que desliza Instagram con el pulgar:
 5) Se ve PROFESIONAL y bonito, no amateur ni saturado.
 No inventes lo que no se ve. Sé exigente: 8 o más solo si de verdad pararías a verlo.
 Responde SOLO JSON: {"nota": 1-10, "primer_segundo": 1-10, "bien": "lo mejor en 1 frase", "problemas": ["máx 3, concretos"], "arreglos": [elige de 0 a 3 EXACTAMENTE de esta lista: ${IRIS_FIXES.map(x => '«' + x + '»').join(', ')}]}`;
-  const content = [{type: 'text', text: prompt}].concat(fr.map(f => ({type: 'image_url', image_url: {url: 'data:image/jpeg;base64,' + fs.readFileSync(f.file).toString('base64')}})));
-  let last = null;
-  for (const model of ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct']) {
-    try {
-      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {authorization: 'Bearer ' + key, 'content-type': 'application/json'},
-        body: JSON.stringify({model, messages: [{role: 'user', content}], temperature: .2, max_completion_tokens: 900, response_format: {type: 'json_object'}})});
-      if (!r.ok) throw new Error('Groq ' + r.status);
-      const j = await r.json(), d = JSON.parse(String(j.choices[0].message.content).replace(/```json|```/g, ''));
-      const fixes = (Array.isArray(d.arreglos) ? d.arreglos : []).map(x => String(x).replace(/[«»"]/g, '').trim().toLowerCase()).filter(x => IRIS_FIXES.includes(x)).slice(0, 3);
-      return {nota: Math.max(1, Math.min(10, +d.nota || 5)), primer: Math.max(1, Math.min(10, +d.primer_segundo || +d.nota || 5)), bien: String(d.bien || '').slice(0, 160), problemas: (Array.isArray(d.problemas) ? d.problemas : []).map(x => String(x).slice(0, 140)).slice(0, 3), fixes, model};
-    } catch (e) { last = e; }
-  }
-  throw last;
+  const sheet = dir + '-iris-hoja.jpg'; // los cuadros en una sola tira: el modelo gratis acepta pocas imágenes por minuto
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...fr.flatMap(f => ['-i', f.file]), '-filter_complex', fr.map((_, i) => `[${i}:v]`).join('') + `hstack=inputs=${fr.length}`, '-frames:v', '1', '-q:v', '4', sheet]);
+  const {groqSee} = await import('../worker/groq.mjs');
+  const {data: d, model} = await groqSee(key, prompt, ['data:image/jpeg;base64,' + fs.readFileSync(sheet).toString('base64')], {max: 900});
+  const fixes = (Array.isArray(d.arreglos) ? d.arreglos : []).map(x => String(x).replace(/[«»"]/g, '').trim().toLowerCase()).filter(x => IRIS_FIXES.includes(x)).slice(0, 3);
+  return {nota: Math.max(1, Math.min(10, +d.nota || 5)), primer: Math.max(1, Math.min(10, +d.primer_segundo || +d.nota || 5)), bien: String(d.bien || '').slice(0, 160), problemas: (Array.isArray(d.problemas) ? d.problemas : []).map(x => String(x).slice(0, 140)).slice(0, 3), fixes, model};
 }
 // los arreglos de Iris → opciones del editor (modo de apertura + cambios de look que entiende lookAsk)
 function irisPatch(res, cur) {
