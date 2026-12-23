@@ -542,7 +542,7 @@
       const rep = ctx.report || (run.events.filter(x => x.type === 'msg').slice(-1)[0] || {}).text || '';
       emit({type: 'note', text: `Cadena: paso el resultado a «${target.name}» en 3 segundos…`}); paintPanel();
       setTimeout(() => { if (live.running) return; location.hash = '#/sala/' + encodeURIComponent(target.id); setTimeout(() => start(target, chainInputs(target, room, rep, ch.goal), {room: room.id, run: run.id}, (depth || 0) + 1), 600); }, 3000); }
-    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification('Nova Agents', {body: ctx.outcome === 'propuesta' ? 'Nuevo bot aprobado para Nova Bot Lab' : 'La sesión de «' + room.name + '» terminó', icon: 'icons/app' + ((window.SalaAjustes && window.SalaAjustes.icon()) || '3') + '-192.png'}); } catch {}
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification('Nova Agents', {body: ctx.outcome === 'propuesta' ? 'Nuevo bot aprobado para Nova Bot Lab' : 'La sesión de «' + room.name + '» terminó', icon: 'icons/app' + ((window.SalaAjustes && window.SalaAjustes.icon()) || '4') + '-192.png?v=3', badge: 'icons/insignia-96.png?v=3'}); } catch {}
   }
 
   /* ───────── Historial ───────── */

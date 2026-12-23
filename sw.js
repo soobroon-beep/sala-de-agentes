@@ -1,11 +1,11 @@
 /* SALA DE AGENTES · funciona como app instalada (PWA). Red primero: siempre la versión más nueva; sin conexión, la copia guardada. */
-const CACHE = 'sala-v28', SHELL = ['zelda/zelda.js?v=2', 'zelda/zelda.webp?v=1', 'zelda/mesh.json?v=1', 'zelda/zelda-full.webp?v=1', 'zelda/zelda-head.webp?v=1', './', 'index.html', 'css/sala.css', 'css/studio.css', 'css/espacio.css', 'fonts/figtree.woff2', 'fonts/bricolage.woff2', 'js/criaturas.js', 'js/criaturas-3d.js', 'js/radar.js', 'js/rooms.js', 'js/engine.js', 'js/cloud.js', 'js/ai.js', 'js/tools.js', 'js/scene.js', 'js/memoria.js', 'js/app.js', 'js/voz-limpia.js', 'js/arqui.js', 'js/exito.js', 'js/conexiones.js', 'js/ajustes.js', 'vortex/llm.js', 'vortex/botlab-engine.js', 'vortex/nova-nexus.js', 'manifest.webmanifest', 'manifest-pc.webmanifest', 'icons/app-192.png', 'icons/app1-192.png', 'icons/app2-192.png', 'icons/app3-192.png'];
+const CACHE = 'sala-v29', SHELL = ['zelda/zelda.js?v=2', 'zelda/zelda.webp?v=1', 'zelda/mesh.json?v=1', 'zelda/zelda-full.webp?v=1', 'zelda/zelda-head.webp?v=1', './', 'index.html', 'css/sala.css', 'css/studio.css', 'css/espacio.css', 'fonts/figtree.woff2', 'fonts/bricolage.woff2', 'js/criaturas.js', 'js/criaturas-3d.js', 'js/radar.js', 'js/rooms.js', 'js/engine.js', 'js/cloud.js', 'js/ai.js', 'js/tools.js', 'js/scene.js', 'js/memoria.js', 'js/app.js', 'js/voz-limpia.js', 'js/arqui.js', 'js/exito.js', 'js/conexiones.js', 'js/ajustes.js', 'vortex/llm.js', 'vortex/botlab-engine.js', 'vortex/nova-nexus.js', 'manifest.webmanifest', 'manifest-pc.webmanifest', 'icons/app-192.png', 'icons/app1-192.png', 'icons/app2-192.png', 'icons/app3-192.png', 'icons/app4-192.png', 'icons/app5-192.png', 'icons/insignia-96.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
-/* Icono elegido en Configuración (1, 2 o 3; por defecto 3): se guarda en la caché «sala-settings» */
-const iconChoice = () => caches.open('sala-settings').then(c => c.match('./__app-icon')).then(r => r ? r.text() : '3').then(v => /^[123]$/.test(v) ? v : '3').catch(() => '3');
+/* Icono elegido en Configuración (1 a 5; por defecto 4): se guarda en la caché «sala-settings» */
+const iconChoice = () => caches.open('sala-settings').then(c => c.match('./__app-icon-v2')).then(r => r ? r.text() : '4').then(v => /^[1-5]$/.test(v) ? v : '4').catch(() => '4');
 function manifestConIcono(req) {
-  const pc = /\/manifest-pc\.webmanifest$/.test(new URL(req.url).pathname); // PC: icons/pc/ (robot sin fondo)
+  const pc = /\/manifest-pc\.webmanifest$/.test(new URL(req.url).pathname); // PC: icons/pc/ (agentes sin fondo)
   return iconChoice().then(v => fetch(req).catch(() => caches.match(pc ? 'manifest-pc.webmanifest' : 'manifest.webmanifest')).then(r => r.json()).then(m => {
     if (Array.isArray(m.icons)) m.icons = m.icons.map(i => Object.assign({}, i, {src: i.src.replace(/icons\/(pc\/)?app-/, (_, p) => 'icons/' + (p || '') + 'app' + v + '-')}));
     return new Response(JSON.stringify(m), {headers: {'Content-Type': 'application/manifest+json'}});
@@ -20,7 +20,7 @@ self.addEventListener('fetch', e => {
 /* Avisos de Agentes del Éxito (y de toda la Sala) con la app cerrada */
 self.addEventListener('push', e => {
   let m = {}; try { m = e.data ? e.data.json() : {}; } catch { m = {title: 'Nova Agents', body: e.data ? e.data.text() : ''}; }
-  e.waitUntil(iconChoice().then(v => self.registration.showNotification(m.title || 'Nova Agents', {body: m.body || '', tag: m.tag || 'sala', icon: 'icons/app' + v + '-192.png', badge: 'icons/app' + v + '-192.png', data: {url: m.url || './#/exito'}, renotify: true})));
+  e.waitUntil(iconChoice().then(v => self.registration.showNotification(m.title || 'Nova Agents', {body: m.body || '', tag: m.tag || 'sala', icon: 'icons/app' + v + '-192.png?v=3', badge: 'icons/insignia-96.png?v=3', data: {url: m.url || './#/exito'}, renotify: true})));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close(); const url = (e.notification.data && e.notification.data.url) || './#/exito';

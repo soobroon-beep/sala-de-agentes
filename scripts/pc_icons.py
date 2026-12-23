@@ -45,6 +45,6 @@ if __name__ == '__main__':
     out = root / 'icons' / 'pc'; out.mkdir(parents=True, exist_ok=True)
     for n in ('1', '2', '3'):
         img, fill = extract(root / 'icons' / f'app{n}-512.png')
-        for name in (f'app{n}',) + (('app',) if n == '3' else ()):   # app- = el predeterminado (3)
+        for name in (f'app{n}',) :   # app- = el predeterminado: lo hace app_icons.py
             list(save_sizes(img, fill, str(out / (name + '-{}.png')), (32, 48, 96, 192, 256, 512)))
     print('Iconos de PC listos en icons/pc/')

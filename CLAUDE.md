@@ -43,3 +43,4 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 - Criaturas 3D: `js/criaturas.js` (`<nova-bot>`, a mano) · `js/criaturas-3d.js` (generado: no editar; se cambia en `src/criaturas/` y se arma con `build.mjs`) · retratos en `icons/nova/` · escenario en `js/scene.js` y `css/espacio.css`. `icons/bots/` son los iconos que entiende Nova Bot Lab de VORTEX: no tocarlos.
 - Servidor en GitHub Actions: `server/` (`exito.js`, `crew.js`, `radar.js`, `revision.js`, `taller.js`, `tts.js`) · Cloudflare: `worker/exito.mjs`
 - `vortex/` es copia del motor de VORTEX: no editar aquí. `tests/sim/` simula clientes para probar a Sofi.
+- Icono de la app: los cuatro agentes (4 morado, predeterminado; 5 negro); originales en `icons/src/`, se regeneran con `scripts/app_icons.py`. En PC va sin fondo, en celular con fondo.
