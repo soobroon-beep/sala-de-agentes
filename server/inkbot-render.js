@@ -46,6 +46,7 @@ async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, 
     await page.waitForSelector('#rv-file', {state: 'attached', timeout: 30e3});
     await page.setInputFiles('#rv-file', clips.map(c => c.file));
     await page.waitForFunction(n => window.REELS._t.S.clips.length >= n, clips.length, {timeout: 60e3});
+    if (story && story.onVision) await page.exposeFunction('__ONVISION', v => story.onVision(v));
     if (story) { await exposeAI(page, log); await exposeVoice(page, path.dirname(outFile), log); }
     const info = clips.map(c => ({city: !!c.city, note: c.note || ''}));
     const vb = voice && voice.file && fs.existsSync(voice.file) ? {b64: fs.readFileSync(voice.file).toString('base64'), words: voice.words || []} : null;
@@ -69,10 +70,10 @@ async function renderWithInkBot({clips, plan, tpl, about, desc, outFile, voice, 
       let voice = null; // voz narrada (hecha en el servidor) con el tiempo de cada palabra → subtítulos karaoke
       if (vb) { try { const bin = Uint8Array.from(atob(vb.b64), ch => ch.charCodeAt(0)), buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bin.buffer); voice = {buffer: buf, words: vb.words && vb.words.length ? vb.words : null, engine: 'edge', dur: buf.duration}; if (!voice.words) { if (T.alignWhole && T.refineWords) voice.words = T.refineWords(buf, T.alignWhole(buf, plan.narration || '')); else { const ws = String(plan.narration || '').split(/\s+/).filter(Boolean), d = buf.duration / Math.max(1, ws.length); voice.words = ws.map((w, i) => ({w, start: i * d, end: (i + 1) * d - .03})); } } } catch (e) { voice = null; } }
       const extra = {beatStyle: beatStyle || undefined, hookMode: hookMode || undefined, T: secs || undefined, style: style || undefined, lookPatch: lookPatch || undefined}; // look de la edición que eligió Dara
-      const r = await T.createOne(key2, 0, () => {}, story && key2 === 'historia' ? Object.assign(extra, {storyCtx: story.ctx, storyHook: story.hook, plan: story.plan || undefined}, story.voice ? {voiceOn: true} : {voiceOff: true}) : Object.assign(extra, voice ? {plan: plan || undefined, voiceOn: true, voice} : {plan: plan || undefined, voiceOff: true}));
+      const r = await T.createOne(key2, 0, () => {}, story && key2 === 'historia' ? Object.assign(extra, {storyCtx: story.ctx, storyHook: story.hook, storyStrict: story.strict, plan: story.plan || undefined}, story.voice ? {voiceOn: true} : {voiceOff: true}) : Object.assign(extra, voice ? {plan: plan || undefined, voiceOn: true, voice} : {plan: plan || undefined, voiceOff: true}));
       const a = document.createElement('a'); a.href = r.url; a.download = 'reel.mp4'; document.body.appendChild(a); a.click();
       return {hookMode: r.look && r.look.hookMode || '', clone: cloneInfo, beatStyle: r.beatStyle || '', voice: !!r.voice, voiceEngine: r.voice || '', audioMode: T.S.audio, tpl: cloneInfo && !cloneInfo.err ? key : key, tplName: r.tplName, style: r.style || '', styleName: r.styleName || '', seen: r.seen || '', seenWarn: r.seenWarn || [], seenBy: r.seenBy || '', tools: r.tools || [], T: r.T, hook: r.hook, warn: r.warn || '', plan: r.plan, look: r.look || null, visionErr: r.visionErr || '', vision: T.S.vision ? JSON.parse(JSON.stringify(Object.assign({}, T.S.vision, {refs: undefined}))) : null, clips: report, edl: T.lastEDL || null};
-    }, {info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote: ref && ref.note, secs, story: story ? {ctx: story.ctx || '', hook: story.hook || '', plan: story.plan || null, vision: story.vision || null, voice: story.voice !== false} : null});
+    }, {info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote: ref && ref.note, secs, story: story ? {ctx: story.ctx || '', hook: story.hook || '', plan: story.plan || null, vision: story.vision || null, voice: story.voice !== false, strict: !!story.strict} : null});
     const d = await dl; await d.saveAs(outFile);
     if (!fs.existsSync(outFile) || fs.statSync(outFile).size < 50e3) throw new Error('InkBot entregó un video vacío');
     return res;
