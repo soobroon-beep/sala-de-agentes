@@ -182,7 +182,7 @@
   function needLogin() { return `<p class="empty glass">Inicia sesión con tu cuenta de Google para usar a tus Agentes del Éxito. <a href="#" data-a="exLogin">Iniciar sesión</a></p>`; }
 
   function checklist() {
-    const c = D.cfg, ig = (INFO && INFO.ig && INFO.ig.connected) || (SRV.ig && SRV.ig.connected), push = (INFO && INFO.push > 0) || ('Notification' in window && Notification.permission === 'granted');
+    const c = D.cfg, ig = (INFO && INFO.ig && INFO.ig.connected) || (SRV.ig && SRV.ig.connected), push = ENV.noPush ? INFO && INFO.push > 0 : pushOk();
     const rows = [[ig, 'Instagram conectado', 'ajustes'], [!!c.deposit, 'Datos de depósito para Sofi', 'ajustes'], [push, ENV.noPush ? 'Avisos activados (en la Sala de agentes)' : 'Avisos en este celular', 'ajustes'], [projs().length > 0, 'Tu primer proyecto con material', 'proyectos']];
     if (rows.every(r => r[0])) return '';
     return `<div class="ex-card glass ex-check"><b>Para que todo quede listo</b>${rows.map(([ok, t, k]) => `<a href="#/exito/${k}" class="${ok ? 'ok' : ''}">${ok ? '✅' : '⬜'} ${t}</a>`).join('')}</div>`;
@@ -224,7 +224,7 @@
   function upStatus(u) {
     const n = u.files.length, d = u.files.filter(f => f.done).length;
     if (u.err && !u.busy) return `⚠ ${esc(u.err)}`;
-    if (!u.busy) return d === n ? `✅ Listo: ${n} archivo(s) en tu Drive. Si quieres, escribe qué es cada uno (el Director espera 10 min antes de armar).` : `${n - d} archivo(s) por subir.`;
+    if (!u.busy) return d === n ? `✅ Listo: ${n} archivo(s) en tu Drive. Si quieres, escribe qué es cada uno (tienes 10 min antes de que el equipo empiece).` : `${n - d} archivo(s) por subir.`;
     const bytes = u.files.reduce((a, f) => a + f.file.size, 0) || 1, up = u.files.reduce((a, f) => a + f.file.size * (f.done ? 1 : f.p || 0), 0);
     return `⬆️ Subiendo ${Math.min(n, d + 1)} de ${n} · <b>${Math.floor(up / bytes * 100)}%</b><br><small class="muted">${u.note ? esc(u.note) : 'Puedes salir de la app o bloquear el celular: si Android la pausa, sigue sola desde donde se quedó al volver a abrirla.'}</small>`;
   }
@@ -232,7 +232,6 @@
   function vProyecto(id) {
     const p = projById(id); if (!p || p.deleted) return '<p class="empty glass">Ese proyecto ya no existe. <a href="#/exito/proyectos">Ver proyectos</a></p>';
     const u = upl && upl.pid === id ? upl : {files: [], pid: id}, files = (p.files || []).filter(f => !f.deleted), pc = pieces().filter(x => x.s.projectId === id);
-    const fresh = files.filter(f => Date.now() - (f.at || 0) < 10 * 6e4).length;
     return `<div class="ex-card glass"><div class="ex-ph"><button class="ex-pe big" data-a="exPEmoji" data-id="${id}" title="Cambiar ícono">${p.emoji || '📁'}</button><div><h3>${esc(p.name)}</h3><small class="muted">${files.length} archivo(s) en tu Drive · ${pc.length} pieza(s)</small></div></div>
       <textarea class="in" rows="2" data-pa="${id}" placeholder="¿De qué trata este proyecto? (ayuda mucho al equipo)">${esc(p.about || '')}</textarea></div>
       <div class="ex-card glass"><h3>⬆️ Subir material a «${esc(p.name)}»</h3><p class="muted small">Videos del proceso y fotos del resultado, en orden: el primero abre el video y el último es el resultado. Puedes subir más cuando quieras.</p><p class="muted small">🔥 Truco: si viste un Reel viral que te gustó, guárdalo (o haz grabación de pantalla) y súbelo aquí marcándolo como «viral de otra cuenta»: Rex copia su ritmo de cortes con tus clips.</p>
@@ -243,9 +242,9 @@
         <div class="ex-fi"><small>${esc(f.file.name)} · ${(f.file.size / 1048576).toFixed(1)} MB${f.done ? ' · subido' : ''}</small><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué es? (opcional) ej. plantilla, sombras, resultado…" value="${esc(f.note || '')}">${/^video/.test(f.file.type) ? `<label class="ex-refck"><input type="checkbox" data-a="exRefCk" data-i="${i}" ${f.ref ? 'checked' : ''}> 🔥 Es un Reel viral de otra cuenta: no se publica, solo copiamos su ritmo de cortes</label>` : ''}<div class="ex-bar"><i data-bi="${i}" style="width:${Math.round((f.done ? 1 : f.p || 0) * 100)}%"></i></div></div>
         <button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button></div>`).join('')}</div>
       ${u.files.length && !u.busy && u.files.every(f => f.done) ? `<button class="btn wide" data-a="exClr">✓ Listo</button>` : ''}</div>
-      ${fresh ? `<p class="ex-alert glass">⏳ El Director espera 10 minutos desde lo último que subiste (por si subes más) y luego decide qué Reels y publicaciones salen de este material.</p>` : ''}
+      ${u.busy ? '' : makingCard(p)}
       <div class="ex-acts"><button class="btn" data-a="exMore" data-id="${id}" ${!files.length ? 'disabled' : ''}>✨ Crear más contenido de este proyecto</button></div>
-      <h3 class="ex-h">Contenido de este proyecto</h3>${pc.length ? pc.sort((a, b) => (b.s.created || 0) - (a.s.created || 0)).map(x => pieceCard(x.id, true)).join('') : '<p class="empty glass">Aún no hay piezas. Sube material y en la siguiente vuelta (máx. 1 hora) el equipo arma Reels y publicaciones.</p>'}
+      <h3 class="ex-h">Contenido de este proyecto</h3>${pc.length ? pc.sort((a, b) => (b.s.created || 0) - (a.s.created || 0)).map(x => pieceCard(x.id, true)).join('') : '<p class="empty glass">Aún no hay piezas. Sube material y en unos 20–40 minutos el equipo arma Reels y publicaciones.</p>'}
       ${files.length ? `<details class="ex-cap"><summary>Material subido (${files.length})</summary><ul class="ex-mat">${files.map(f => `<li>${f.ref ? '🔥 <b>Viral de referencia</b> ·' : /^video/.test(f.type) ? '🎬' : '🖼️'} ${esc(f.name)}${f.note ? ' — ' + esc(f.note) : ''}</li>`).join('')}</ul></details>` : ''}
       <button class="btn sm ghost" data-a="exPDel" data-id="${id}">🗑️ Borrar proyecto</button>`;
   }
@@ -339,7 +338,7 @@
     const c = D.cfg, ig = SRV.ig || {}, inf = INFO || {}, q = new URLSearchParams((location.hash.split('?')[1] || '')), back = q.get('ig');
     return `${back ? `<p class="ex-alert glass">${back === 'ok' ? '✅ Instagram conectado' : '⚠️ No se conectó Instagram: ' + esc(back)}</p>` : ''}
       ${ENV.noPush ? '' : `      <div class="ex-card glass"><h3>🔔 Avisos en este celular</h3><p class="muted small">Te avisa cuando hay clientes por cotizar, alguien dice que depositó, algo está listo para revisar o ya se publicó. Son avisos propios de la Sala.</p>
-        <button class="btn" data-a="exPush">${'Notification' in window && Notification.permission === 'granted' ? 'Volver a activar y mandar prueba' : 'Activar avisos'}</button></div>`}
+        <button class="btn" data-a="exPush">${pushOk() ? 'Volver a activar y mandar prueba' : 'Activar avisos'}</button></div>`}
       <div class="ex-card glass"><h3>📸 Instagram</h3><p>${(inf.ig && inf.ig.connected) || ig.connected ? `Conectado como <b>@${esc((inf.ig && inf.ig.username) || ig.username || 'v.sobrontt')}</b>.` : 'Sin conectar.'} ${inf.secret === false ? '<br><span class="bad small">El servidor aún no tiene la clave secreta de la app de Instagram.</span>' : ''}</p>
         <button class="btn pri" data-a="exIG">${(inf.ig && inf.ig.connected) ? 'Volver a conectar' : 'Conectar Instagram'}</button>
         <label class="ex-row"><input type="checkbox" data-c="reelsInFeed" ${c.reelsInFeed ? 'checked' : ''}> Que los Reels también salgan en mi cuadrícula</label></div>
@@ -370,7 +369,7 @@
   async function render(el, parts) {
     view = el; sub = ((parts || [])[0] || '').split('?')[0]; sub2 = ((parts || [])[1] || '').split('?')[0]; paint();
     clearInterval(timer); timer = setInterval(() => { if (!location.hash.startsWith('#/exito')) return clearInterval(timer); if (upl && (upl.busy || upl.files.some(f => !f.done))) return; if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.closest('.ex')) return; load(true).then(paint); }, 60e3);
-    if (C) { await C.init(); await load(); paint(); }
+    if (C) { await C.init(); await load(); paint(); if (C.user()) pushKeep(); }
   }
 
   /* ───────── acciones ───────── */
@@ -420,7 +419,7 @@
       else if (a === 'exTikTok') await tiktok(id);
       else if (a === 'exPause') { D.cfg.paused = D.cfg.paused || {}; if (D.cfg.paused[id]) delete D.cfg.paused[id]; else D.cfg.paused[id] = Date.now(); await save(); paint(); }
       else if (a === 'exLogin') { e.preventDefault(); await C.signIn(); await load(true); paint(); }
-      else if (a === 'exPush') await pushOn();
+      else if (a === 'exPush') { await pushOn(); paint(); }
       else if (a === 'exIG') { const t = await fbAuth().currentUser.getIdToken(); location.href = W + '/ig/start?t=' + encodeURIComponent(t); }
     } catch (err) { toast('⚠ ' + (err.message || err)); }
   });
@@ -483,7 +482,7 @@
         paintUp();
       }
       u.busy = false; paint();
-      const p = projById(pid), msg = '🚀 Subido a «' + (p ? p.name : '') + '». El equipo arma el contenido en la siguiente vuelta.'; toast(msg);
+      const p = projById(pid), msg = 'Subido a «' + (p ? p.name : '') + '». Vamos a crear tu contenido: regresa en unos 20–40 minutos.'; doneSheet(p, n);
       if (document.hidden && n && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification('✅ Material subido', {body: msg, tag: 'exito-up'})).catch(() => {});
     } catch (err) { u.busy = false; u.err = (err && err.message) || String(err); paint(); toast('⚠ ' + u.err); }
   }
@@ -559,15 +558,66 @@
   async function cloudDel(id) { await load(true); const j = cloudJob(id); if (j) { j.deleted = Date.now(); await save(); } }
   async function cloudRetry(id) { await load(true); const j = cloudJob(id); if (j) { j.retry = Date.now(); await save(); } }
 
-  async function pushOn() {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('Este navegador no permite avisos. Instala la Sala en tu pantalla de inicio desde Chrome.');
-    if (await Notification.requestPermission() !== 'granted') throw new Error('No diste permiso de avisos');
-    const reg = await navigator.serviceWorker.ready, {key} = await (await fetch(W + '/push/key')).json();
-    const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4)), c => c.charCodeAt(0));
-    let sub = await reg.pushManager.getSubscription(); if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: raw});
+  /* Avisos en este celular (en la Sala y en INKBOT). Las dos apps comparten sitio: si una ya está registrada se usa esa, para no
+     avisarte doble. Si el servidor ya no tiene ningún celular (Google da de baja los registros viejos), se crea uno nuevo. */
+  const PKEY = 'exito-push-at', pushCan = () => !ENV.noPush && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const pushAt = () => { try { return +localStorage.getItem(PKEY) || 0; } catch { return 0; } };
+  const pushOk = () => pushCan() && Notification.permission === 'granted' && pushAt() > 0;
+  async function pushReg(test) {
+    const reg = await navigator.serviceWorker.ready, all = (await navigator.serviceWorker.getRegistrations()).filter(r => r !== reg && /\/(InkBot|sala-de-agentes)\/$/i.test(r.scope));
+    const info = await (await fetch(W + '/info')).json(), {key} = await (await fetch(W + '/push/key')).json();
+    let sub = null;
+    for (const r of [reg, ...all]) { const x = await r.pushManager.getSubscription(); if (!x) continue; if (info.push === 0) await x.unsubscribe(); else if (!sub) sub = x; }
+    if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4)), c => c.charCodeAt(0))});
     const t = await fbAuth().currentUser.getIdToken();
-    const r = await (await fetch(W + '/push/sub', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t, sub: sub.toJSON(), test: true})})).json();
-    if (!r.ok) throw new Error('El servidor no aceptó este celular'); toast('🔔 Avisos activados: te mandé uno de prueba');
+    const r = await (await fetch(W + '/push/sub', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t, sub: sub.toJSON(), test})})).json();
+    if (!r.ok) throw new Error('El servidor no aceptó este celular');
+    try { localStorage.setItem(PKEY, Date.now()); } catch {}
+  }
+  async function pushOn() {
+    if (!pushCan()) throw new Error('Este navegador no permite avisos. Instala la app en tu pantalla de inicio.');
+    if (await Notification.requestPermission() !== 'granted') throw new Error('No diste permiso de avisos. Actívalo en los ajustes de notificaciones del celular.');
+    await pushReg(true); toast('🔔 Avisos activados: te mandé uno de prueba');
+  }
+  /* una vez al día renueva el registro sin molestar (solo si ya los habías activado) */
+  let pushChecked = 0;
+  function pushKeep() { if (pushChecked || !pushOk() || Date.now() - pushAt() < 864e5) return; pushChecked = 1; pushReg(false).catch(e => console.warn('avisos', e.message)); }
+
+  /* ───────── «Ya se subió: regresa en un rato» ─────────
+     Tiempos medidos en vueltas reales: 10 min de espera por si subes más + hasta 7 min a la siguiente vuelta + 3 a 13 min de edición. */
+  const ETA = 40 * 6e4, clock = t => new Date(t).toLocaleTimeString('es-MX', {timeZone: TZ, hour: 'numeric', minute: '2-digit'});
+  function making(p) {
+    const used = ((SRV.proj || {})[p.id] || {}).used || [], pend = (p.files || []).filter(f => !f.deleted && !f.ref && !used.includes(f.driveId));
+    const work = pieces().filter(x => x.s.projectId === p.id && !x.s.redoDone && ['nuevo', 'editando'].includes(x.s.status));
+    if (!pend.length && !work.length) return null;
+    const from = pend.length ? Math.max(...pend.map(f => f.at || 0)) : Math.min(...work.map(x => (x.s.created || 0) - 10 * 6e4));
+    return {edit: !pend.length, at: from + ETA, late: Date.now() > from + ETA};
+  }
+  const bellTxt = () => pushOk() ? '🔔 Te llega una notificación cuando esté listo.' : pushCan() ? '🔕 Activa los avisos para que te llegue la notificación.' : 'Lo encuentras en la pestaña Revisar.';
+  const etaTxt = m => m.late ? 'Está tardando más de lo normal, pero el equipo sigue en eso.' : m.edit ? `Debe quedar listo hacia las ${clock(m.at)} Si son varias piezas puede tardar más.` : `Regresa en unos 20–40 minutos (como a las ${clock(m.at)}). Si salen varias piezas puede tardar más.`;
+  function makingCard(p) {
+    const m = making(p); if (!m) return '';
+    if (D.cfg.on === false) return '<p class="ex-alert glass">⏸️ Tu equipo está en pausa: actívalo en Clientes › Ajustes para que arme tu contenido.</p>';
+    return `<div class="ex-redoing"><span class="ex-spin"></span><div><b>${m.edit ? '🎬 Estamos editando tu contenido…' : '🎬 Vamos a crear tu contenido'}</b><small>${etaTxt(m)}<br>${bellTxt()}</small></div></div>${!pushOk() && pushCan() ? '<button class="btn wide" data-a="exPush" style="margin-bottom:10px">🔔 Avisarme cuando esté listo</button>' : ''}`;
+  }
+  function doneSheet(p, n) {
+    const m = p && making(p); if (!m || D.cfg.on === false) return toast('✅ Material subido');
+    const old = $('#ex-done'); if (old) old.remove();
+    const el = document.createElement('div'); el.id = 'ex-done'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    el.style.cssText = 'position:fixed;inset:0;z-index:99995;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.7)';
+    const btn = 'width:100%;padding:13px;border-radius:12px;font:600 15px system-ui,sans-serif;cursor:pointer;margin-top:10px;', ask = !pushOk() && pushCan(), main = ENV.cloud ? '#FF6A13' : 'var(--lime,#c6f135)';
+    el.innerHTML = `<div style="width:100%;max-width:380px;background:#161514;color:#f4ebdd;border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:22px 18px;text-align:center;font:15px/1.5 system-ui,sans-serif">
+      <div style="font-size:40px;line-height:1">✅</div><h3 style="margin:10px 0 6px;font-size:20px;line-height:1.25">${n === 1 ? 'Ya se subió tu archivo' : `Ya se subieron tus ${n} archivos`}</h3>
+      <p style="margin:0 0 8px">Vamos a crear tu contenido de «${esc(p.name)}». ${etaTxt(m)}</p><p style="margin:0;opacity:.8;font-size:14px" data-bell>${bellTxt()} Ya puedes cerrar la app.</p>
+      ${ask ? `<button data-x="on" style="${btn}background:${main};color:#111;border:0">🔔 Avisarme cuando esté listo</button>` : ''}
+      <button data-x="ok" style="${btn}${ask ? 'background:transparent;color:inherit;border:1px solid rgba(255,255,255,.25)' : `background:${main};color:#111;border:0`}">Entendido</button></div>`;
+    el.addEventListener('click', async e => {
+      const b = e.target.closest('[data-x]'); if (!b) { if (e.target === el) el.remove(); return; }
+      if (b.dataset.x === 'ok') return el.remove();
+      b.disabled = true; b.textContent = 'Activando…';
+      try { await pushOn(); el.remove(); paint(); } catch (err) { b.disabled = false; b.textContent = '🔔 Intentar otra vez'; $('[data-bell]', el).textContent = '⚠ ' + err.message; }
+    });
+    document.body.appendChild(el); $('[data-x]', el).focus();
   }
   async function tiktok(id) {
     const s = srvOf(id), p = s.plan, m = s.media[0]; toast('Preparando el video…');

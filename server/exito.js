@@ -455,7 +455,7 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
         bev(id, 'creó', p.hook, `Agentes del Éxito armó un ${p.kind === 'reel' ? 'reel' : 'post'}: ${engine}. ${p.trail.map(t => t.a + ': ' + t.t).join(' · ')}`);
         Object.assign(st, {plan: p, beatStyle: p.beatStyle || '', media, engine, status: 'revisar', readyAt: Date.now(), err: '', tries: 0});
         if (!st.when || st.when < Date.now()) { st.when = nextSlot(p.kind, taken, c); taken.add(st.when); }
-        notes.push({title: '🎬 Listo para revisar' + (pr ? ' · ' + pr.name : ''), body: `${p.kind === 'reel' ? 'Reel' : media.length > 1 ? 'Carrusel' : 'Publicación'}: «${p.hook.replace(/\*/g, '')}». Dale Sí, No o pide cambios.`, tag: 'exito-rev', path: '/revisar'});
+        notes.push({title: (p.kind === 'reel' ? '🎬 Tu reel está listo' : '🖼️ Tu publicación está lista') + (pr ? ' · ' + pr.name : ''), body: `${p.kind === 'reel' ? 'Reel' : media.length > 1 ? 'Carrusel' : 'Publicación'}: «${p.hook.replace(/\*/g, '')}». Dale Sí, No o pide cambios.`, tag: 'exito-rev', path: '/revisar'});
         await save();
       }
       if (st.status === 'revisar' && d.ok === true) { bev(id, 'le gustó 👍', st.plan.hook, `Aprobó este reel para publicar. Formato ${st.plan.tpl || '—'}, música ${st.beatStyle || '—'}, gancho tipo ${st.plan.hookType || '—'}. ${(st.plan.trail || []).filter(t => t.a === 'Vira' || t.a === 'Remi').map(t => t.a + ': ' + t.t).join(' · ')}`); st.status = 'aprobado'; if (!st.when || st.when < Date.now()) { st.when = nextSlot(st.plan.kind, taken, c); taken.add(st.when); } }
