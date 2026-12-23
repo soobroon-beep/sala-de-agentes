@@ -306,3 +306,13 @@ test('respuestas, reacciones y menciones a tus historias: Sofi no contesta', asy
   assert.equal(W.isStoryMsg({text: 'hola, quiero cotizar', reply_to: {mid: 'm1'}}), false); // responder a un mensaje normal sí se contesta
   assert.equal(W.isStoryMsg({text: 'hola'}), false);
 });
+
+test('widget «Mis pendientes»: dice quién espera algo de Víctor y no abre sin permiso', async () => {
+  const E = await load(), now = Date.now(), c = (stage, f, over = {}) => ({id: 1, stage, user: 'cli_' + stage, unread: f === 'c', msgs: [{f, t: 'texto privado', at: now - 1000}], ...over});
+  const r = E.clientesPendientes({at: 5, c_1: c('por_cotizar', 'b', {unread: true}), c_2: c('manual', 'c'), c_3: c('cotizado', 'p'), c_4: c('no_cliente', 'c'), c_5: c('recopilando', 'b', {unread: true}), c_6: c('manual', 'c', {msgs: [{f: 'c', at: now - 20 * 864e5}]}), c_7: c('por_confirmar', 'c')}, now);
+  assert.deepEqual(r.items.map(x => x.u + ' ' + x.q).sort(), ['@cli_manual Sin contestar', '@cli_por_cotizar Cotizar', '@cli_por_confirmar Confirmar depósito'].sort());
+  assert.ok(!JSON.stringify(r).includes('privado'));
+  const W = E.default, call = (h, env) => W.fetch(new Request('https://x.dev/widget/clientes', {headers: h}), env, {});
+  assert.equal((await call({}, {})).status, 401);
+  assert.equal((await call({authorization: 'Bearer ' + 'a'.repeat(64)}, {})).status, 503);
+});
