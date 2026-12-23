@@ -10,8 +10,6 @@ on:
       calendario: {description: 'ID del calendario «🔥Tatuajes🔥» para guardar citas (opcional, solo una vez)', required: false, default: ''}
       prueba: {description: 'Escribe «si» para armar un reel de PRUEBA (no guarda, no publica, no avisa)', required: false, default: ''}
       rehacer: {description: '«revisar» rehace las piezas que esperan tu Sí/No · «historia» arma la historia completa del último proyecto', required: false, default: ''}
-      historia: {description: 'Con prueba o rehacer=historia: de qué trata (opcional)', required: false, default: ''}
-      llave: {description: 'Con prueba: llave pública para guardar una copia cifrada (opcional)', required: false, default: ''}
 permissions:
   contents: read
   id-token: write
@@ -41,8 +39,6 @@ jobs:
           CALENDARIO: ${{ inputs.calendario }}
           REHACER: ${{ inputs.rehacer }}
           PRUEBA: ${{ inputs.prueba }}
-          HISTORIA: ${{ inputs.historia }}
-          PRUEBA_LLAVE: ${{ inputs.llave }}
       - name: Siguiente vuelta (siempre, aunque esta vuelta falle; no depende del horario de GitHub, que a veces no arranca)
         if: ${{ !cancelled() }}
         env:

@@ -304,7 +304,7 @@ async function main() {
   if (process.env.PRUEBA || process.env.REHACER === 'historia') {
     const last = p => Math.max(0, ...(p.files || []).filter(f => !f.deleted).map(f => f.at || 0)), pr = app.projects.filter(p => p && !p.deleted && (p.files || []).some(f => !f.deleted && !f.ref && isVid(f))).sort((a, b) => last(b) - last(a))[0];
     if (process.env.PRUEBA) for (const x of Object.values(srv.items)) if (x.status === 'nuevo') x.status = 'pausa-prueba';
-    if (pr) { const fs_ = pr.files.filter(f => f && f.driveId && !f.deleted && !f.ref).slice(0, 16); srv.items[(process.env.PRUEBA ? 'prueba-' : pr.id + '-') + Date.now().toString(36)] = {status: 'nuevo', created: Date.now(), projectId: pr.id, files: fs_, kind: 'reel', idea: clip(process.env.HISTORIA || '', 900)};
+    if (pr) { const fs_ = pr.files.filter(f => f && f.driveId && !f.deleted && !f.ref).slice(0, 16); srv.items[(process.env.PRUEBA ? 'prueba-' : pr.id + '-') + Date.now().toString(36)] = {status: 'nuevo', created: Date.now(), projectId: pr.id, files: fs_, kind: 'reel', idea: ''};
       const sp = srv.proj[pr.id] = srv.proj[pr.id] || {used: [], ideas: [], moreDone: 0}; sp.used = [...new Set(sp.used.concat(fs_.map(f => f.driveId)))]; log(`Historia completa: ${fs_.filter(isVid).length} video(s) y ${fs_.filter(isImg).length} foto(s)`); await save(); }
   }
   // 1) material suelto de antes (sin proyecto): cada envío es una pieza
@@ -320,7 +320,7 @@ async function main() {
     if (busy || !(more || settle)) continue;
     const base = more ? files : fresh;
     const pieces = await director(pr, base, sp.ideas.slice(-8), more);
-    log(`Director · «${pr.name}»: ${pieces.map(x => x.kind).join(', ') || 'nada'}`);
+    log(`Director · proyecto ${pr.id.slice(-4)}: ${pieces.map(x => x.kind).join(', ') || 'nada'}`);
     for (const pc of pieces) {
       const id = pr.id + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       srv.items[id] = {status: 'nuevo', created: Date.now(), projectId: pr.id, files: pc.files.map(i => base[i]), kind: pc.kind === 'reel' ? 'reel' : 'post', carrusel: pc.kind === 'carrusel', idea: pc.idea};
@@ -389,7 +389,7 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
       if (process.env.REHACER === 'revisar' && st.status === 'revisar' && d.ok == null) { st.prev = st.plan; st.status = 'nuevo'; st.redoDone = d.redoAt || st.redoDone; piece.redo = piece.redo || 'Hazlo mucho más viral: gancho fuerte, voz narrada, música, usa TODOS los clips y termina con el resultado.'; log('  la rehago con el formato nuevo'); }
       if (st.status === 'nuevo' || (st.status === 'error' && (st.tries || 0) < 6 && Date.now() - (st.errAt || 0) > 20 * 6e4)) {
         if (rendered >= 3) continue; rendered++; st.status = 'editando'; st.editAt = Date.now(); await save();
-        log(`Kai planea «${clip(piece.about, 50)}»`);
+        log(`Kai planea una pieza con ${piece.files.length} archivo(s)`);
         const stt = crew.stats(srv), trail = [], ctx = {brain: BRAIN, learn: srv.learn, trends: srv.trends && srv.trends.list.join(' · '), recent, prev: st.prev, stats: crew.statsText(stt)};
         ctx.hookType = crew.nico(srv); trail.push({a: 'Nico', t: 'Tipo de gancho esta vez: ' + ctx.hookType});
         const isStory = (piece.kind || (piece.files.some(isVid) ? 'reel' : 'post')) === 'reel' && piece.files.some(isVid); // Reels: el guion se escribe DESPUÉS de ver los clips
@@ -443,7 +443,8 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
               Object.assign(p, {hook: clip(na(q.hook), 90), lines: (q.lines || []).map(na).slice(0, 8), narration: clip(na(q.narration), 1600), caption: clip(na(q.caption), 2000), hashtags: (q.hashtags || []).slice(0, 18), audio: clip(q.audioTip, 140), why: clip(q.idea, 220), hookType: q.hookType || p.hookType});
               const nClips = new Set((r.edl || []).map(x => String(x[1]))).size;
               trail.push({a: 'Kai', t: `Historia en ${q.scenes.length} escenas: ${clip(q.idea || q.hook, 200)}`}); if (q.review) trail.push({a: 'Vira', t: 'Revisó el guion: ' + clip(q.review, 180)}); trail.push({a: 'Voz', t: (r.voiceEngine || 'sin voz') + ` · ${p.narration.split(/\s+/).length} palabras`});
-              log(`  historia (meta ${q.secs || '?'} s): ${q.scenes.length} escenas · ${p.narration.split(/\s+/).length} palabras · ${nClips} archivos en pantalla · visión: ${r.seenBy || 'NO (' + clip(r.visionErr, 100) + ')'}${q.review ? ' · revisión ' + clip(q.review, 120) : ''}${q.aiError ? ' · SIN IA: ' + clip(q.aiError, 100) : ''}`);
+              log(`  historia (meta ${q.secs || '?'} s): ${q.scenes.length} escenas · ${p.narration.split(/\s+/).length} palabras · ${nClips} archivos en pantalla · visión: ${r.seenBy || 'NO (' + clip(r.visionErr, 100) + ')'}${q.review ? ' · revisión ' + clip(q.review, 5) : ''}${q.aiError ? ' · SIN IA: ' + clip(q.aiError, 100) : ''}`);
+              log('  tomas: ' + (r.edl || []).map(x => `${x[0][0]}${String(x[1]).replace(/\D/g, '')}:${x[2]}s`).join(' '));
               await tago();
             }
             if (r.clone) p.trail.push({a: 'Rex', t: r.clone.err ? 'No pude copiar el ritmo del viral (' + clip(r.clone.err, 60) + ')' : `Copió el ritmo del viral de referencia (${r.clone.cuts} cortes)`}); if (r.seen) p.trail.push({a: 'Ojo', t: 'Vio tus clips' + (r.seenBy ? ' (' + r.seenBy + ')' : '') + ': ' + clip(r.seen, 220) + (r.seenWarn && r.seenWarn.length ? ' ⚠ ' + r.seenWarn.join(' · ') : '')});
@@ -455,7 +456,7 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
             const revealOf = e => { let t = 0; for (const x of (e || [])) { if (x[0] === 'reveal') return t; t += +x[2] || 0; } return 0; };
             try {
               let cur = {hookMode: p.hookMode || (renderInfo.hookMode), style: p.estilo, lookPatch: p.lookPatch}, ir = await crew.iris({video: out, dur: durOf(out), reveal: revealOf(renderInfo.edl), plan: p, dir: path.join(dir, 'iris')});
-              log(`  Iris: ${ir.nota}/10 (primer segundo ${ir.primer}/10)${ir.problemas.length ? ' · ' + ir.problemas.join(' · ') : ''}${ir.fixes.length ? ' → ' + ir.fixes.join(', ') : ''}`);
+              log(`  Iris: ${ir.nota}/10 (primer segundo ${ir.primer}/10)${ir.fixes.length ? ' → ' + ir.fixes.join(', ') : ''}`);
               p.trail.push({a: 'Iris', t: `Vio el reel: ${ir.nota}/10, primer segundo ${ir.primer}/10. ${ir.bien ? '✓ ' + ir.bien + '. ' : ''}${ir.problemas.length ? '✗ ' + ir.problemas.join(' · ') : ''}`});
               if ((ir.nota < 7 || ir.primer < 6) && !piece.irisRedo) {
                 const fx = crew.irisPatch(ir, cur), raw2 = path.join(dir, 'reel-raw2.mp4'), out2 = path.join(dir, 'reel2.mp4');
@@ -470,15 +471,8 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
               p.iris = {nota: ir.nota, primer: ir.primer};
             } catch (e) { log('  Iris no pudo ver el reel: ' + clip(e.message, 100)); }
           }
-          if (process.env.PRUEBA && process.env.PRUEBA_LLAVE) try { // copia cifrada para revisar la prueba (el repo es público: solo la abre quien tiene la llave)
-            const D = dir, k = path.join(dir, 'k'), pub = path.join(dir, 'pub.pem'); fs.writeFileSync(pub, Buffer.from(process.env.PRUEBA_LLAVE, 'base64')); fs.writeFileSync(k, require('crypto').randomBytes(32).toString('hex'));
-            const inf = path.join(dir, 'info.json'), z = path.join(dir, 'z.tar'); fs.writeFileSync(inf, JSON.stringify({plan: renderInfo && renderInfo.plan, edl: renderInfo && renderInfo.edl, vision: renderInfo && renderInfo.vision, clips: renderInfo && renderInfo.clips}));
-            ff(['-i', out, '-vf', 'fps=1/1.4,scale=170:-2,tile=8x6', '-frames:v', '1', '-q:v', '7', path.join(dir, 'ver.jpg')]);
-            execFileSync('tar', ['cf', z, '-C', dir, 'info.json', 'ver.jpg']); execFileSync('openssl', ['enc', '-aes-256-cbc', '-pbkdf2', '-in', z, '-out', path.join(D, 'z.enc'), '-pass', 'file:' + k]); execFileSync('openssl', ['pkeyutl', '-encrypt', '-pubin', '-inkey', pub, '-in', k, '-out', path.join(D, 'k.enc'), '-pkeyopt', 'rsa_padding_mode:oaep']);
-            for (const n of ['k', 'z']) for (const m of fs.readFileSync(path.join(D, n + '.enc')).toString('base64').match(/.{1,3000}/g)) console.log(`CIFRADO-${n} ${m}`);
-          } catch (e) { log('  copia de prueba: ' + clip(e.message, 100)); }
           p.dur = +durOf(out).toFixed(1); const mel = crew.melo(out); p.trail.push({a: 'Rex', t: engine}, {a: 'Melo', t: mel.ok ? 'Voz y música al volumen de Instagram (-14 LUFS)' : '⚠ el audio salió muy bajo'}, {a: 'Remi', t: crew.remi(durOf(out), (renderInfo && renderInfo.edl) || [])});
-          try { const vol = (require('child_process').spawnSync('ffmpeg', ['-i', out, '-af', 'volumedetect', '-f', 'null', '-'], {encoding: 'utf8'}).stderr.match(/mean_volume: (-?[\d.]+)/) || [])[1]; log(`  Rex: ${engine} · ${Math.round(durOf(out))} s · audio ${vol != null ? vol + ' dB' : 'NO'} · gancho «${clip(p.hook, 60)}» · voz «${clip(p.narration, 160)}»`); } catch {}
+          try { const vol = (require('child_process').spawnSync('ffmpeg', ['-i', out, '-af', 'volumedetect', '-f', 'null', '-'], {encoding: 'utf8'}).stderr.match(/mean_volume: (-?[\d.]+)/) || [])[1]; log(`  Rex: ${engine} · ${Math.round(durOf(out))} s · audio ${vol != null ? vol + ' dB' : 'NO'} · ${String(p.narration || '').split(/\s+/).filter(Boolean).length} palabras`); } catch {}
           const tag = Date.now().toString(36); let cover = null, th;
           let coverAt = 0, coverMode = '';
           for (const force of [undefined, 'disenada']) { // si la primera falla, lo intenta con la portada diseñada
@@ -497,7 +491,7 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
           engine = media.length > 1 ? 'carrusel 4:5' : 'foto 4:5';
         }
         { const ol = crew.olmo({plan: p, media, dur: p._dur, melo: p._mel}); delete p._mel; delete p._dur; p.trail.push({a: 'Olmo', t: ol.text}); log('  Olmo: ' + ol.text); }
-        log('  equipo: ' + p.trail.map(t => t.a + ' → ' + clip(t.t, 140)).join(' | '));
+        log('  equipo: ' + p.trail.map(t => t.a).join(' › ')); // el detalle se ve en la app, no aquí (registro público)
         bev(id, 'creó', p.hook, `Agentes del Éxito armó un ${p.kind === 'reel' ? 'reel' : 'post'}: ${engine}. ${p.trail.map(t => t.a + ': ' + t.t).join(' · ')}`);
         Object.assign(st, {plan: p, beatStyle: p.beatStyle || '', media, engine, status: 'revisar', readyAt: Date.now(), err: '', tries: 0});
         if (!st.when || st.when < Date.now()) { st.when = nextSlot(p.kind, taken, c); taken.add(st.when); }
