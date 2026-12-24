@@ -29,7 +29,7 @@
   try { localStorage.removeItem('cct_ownai_v1'); } catch {}
   /* IAs que se pueden elegir: mismos ids que CATALOG (worker/ai.mjs de Nova Hub) y MODELS (brain-learn.js de Neural Brain) */
   const NOVA = 'https://nova-hub-push.soobroon.workers.dev/ai', KEY = 'sala_ai_model';
-  const MODELS = [['gpt-oss', 'GPT-OSS 120B'], ['qwen', 'Qwen 3.8'], ['llama', 'Llama 3.3'], ['gemma', 'Gemma 4'], ['glm', 'GLM 4.7 Flash'], ['mistral', 'Mistral Small'], ['nemotron', 'Nemotron 3'], ['gpt-oss-mini', 'GPT-OSS 20B']];
+  const MODELS = [['gpt-oss', 'GPT-OSS 120B'], ['qwen', 'Qwen 3.8'], ['llama', 'Llama 3.3'], ['gemma', 'Gemma 4'], ['glm', 'GLM 4.7 Flash'], ['mistral', 'Mistral Small'], ['gpt-oss-mini', 'GPT-OSS 20B']];
   let pick = ''; const valid = v => MODELS.some(m => m[0] === v) ? v : '';
   try { pick = valid(localStorage.getItem(KEY)); } catch {}
   function setPick(v) { pick = valid(v); try { localStorage.setItem(KEY, pick); } catch {} return pick; }

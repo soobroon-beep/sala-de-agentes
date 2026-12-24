@@ -7,7 +7,7 @@ const SKIP = /allam|whisper|guard|tts|orpheus|playai|compound|prompt-guard|disti
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
 let cache = {at: 0, list: null};
 /* RESPALDO: si Groq se queda sin cupo o se cae, contesta el servidor de Nova Hub con sus otras IAs abiertas y gratis
-   (Cloudflare: Llama, Gemma, GLM, Mistral, Nemotron…). En el Worker se llega por el enlace interno NOVA (setBackup en exito.mjs);
+   (Cloudflare: Llama, Gemma, GLM, Mistral…). En el Worker se llega por el enlace interno NOVA (setBackup en exito.mjs);
    en GitHub Actions, por internet. Las pruebas pasan su propio fetchFn y no lo usan. */
 const NOVA_AI = 'https://nova-hub-push.soobroon.workers.dev/ai';
 let nova = null; export function setBackup(service) { nova = service || null; }
