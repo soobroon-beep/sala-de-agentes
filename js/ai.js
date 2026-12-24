@@ -1,8 +1,8 @@
 /* SALA DE AGENTES · IA de los agentes y piezas compartidas con VORTEX.
    Se cargan EN VIVO de tu VORTEX publicado (así el motor de backtest, Nova Nexus y la IA son siempre los mismos que en Nova Bot Lab);
    si no responde, se usa la copia de respaldo guardada en este repositorio (carpeta vortex/).
-   IA: la que elijas en Configuración (todas gratis y abiertas) o, en automático,
-   SIEMPRE gratis → IA gratis de tu servidor VORTEX (open source: Groq / Cloudflare) → servicio gratis → servidor de Nova Hub (Llama, Gemma, GLM, Mistral…). Nunca usa «Tu IA». */
+   IA: la que elijas en Configuración o la automática, siempre gratis, desde el servidor de Nova Hub (tus apps personales).
+   Nunca usa la IA ni el cupo de VORTEX, que es para el público. */
 (function () {
   'use strict';
   const LIVE = 'https://vortex-nexus.pages.dev/', FILES = ['nova-nexus.js', 'botlab-engine.js', 'llm.js'];
@@ -24,7 +24,7 @@
     return ready;
   }
 
-  /* La Sala usa SIEMPRE la IA gratis de VORTEX (open source). Ya no lee «Tu IA» de tu cuenta: tus agentes trabajan solos
+  /* La Sala usa SIEMPRE IA gratis. Ya no lee «Tu IA» de tu cuenta: tus agentes trabajan solos
      y gastaban tu clave de pago. Se borra la copia que quedó guardada en este navegador. */
   try { localStorage.removeItem('cct_ownai_v1'); } catch {}
   /* IAs que se pueden elegir: mismos ids que CATALOG (worker/ai.mjs de Nova Hub) y MODELS (brain-learn.js de Neural Brain) */
@@ -44,12 +44,14 @@
   }
 
   async function chat(messages, o) {
-    const spec = !!(o && o.purpose === 'spec'), sig = o && o.signal, alt = () => nova(messages, {maxTokens: spec ? 1800 : 1100, temperature: spec ? .3 : .5, signal: sig}); let r;
-    if (pick) { try { return await alt(); } catch (e) { if (sig && sig.aborted) throw e; } } // la elegida (y las demás del servidor) no pudieron: sigue VORTEX
-    await boot(); const L = window.CCTLLM;
-    try { r = await L.chat(messages, {purpose: 'text', noOwn: true, maxTokens: o && o.purpose === 'spec' ? 1800 : 1100, temperature: o && o.purpose === 'spec' ? .3 : .5, signal: sig}); if (!String(r.text || '').trim()) throw new Error('La IA no devolvió texto'); }
-    catch (e) { if ((sig && sig.aborted) || pick) throw e; try { return await alt(); } catch { throw e; } }
-    return {text: String(r.text || '').trim(), model: String(r.model || '')};
+    const spec = !!(o && o.purpose === 'spec'), sig = o && o.signal, out = {maxTokens: spec ? 1800 : 1100, temperature: spec ? .3 : .5, signal: sig};
+    try { return await nova(messages, out); }
+    catch (e) { if (sig && sig.aborted) throw e; try { return await abierta(messages, out); } catch { throw e; } }
+  }
+
+  async function abierta(messages, o) { // último recurso: servicio público sin clave (lento, pero no depende de ninguna cuenta)
+    const r = await fetch('https://text.pollinations.ai/openai', {method: 'POST', headers: {'content-type': 'application/json'}, signal: o.signal, body: JSON.stringify({model: 'openai-fast', messages, temperature: o.temperature, max_tokens: o.maxTokens})});
+    if (!r.ok) throw new Error('IA ' + r.status); const j = await r.json(), text = String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').trim(); if (!text) throw new Error('respuesta vacía'); return {text, model: 'pollinations'};
   }
 
   window.SalaAI = {boot, chat, nova, label, MODELS, pick: () => pick, setPick, source: () => source, resetOwn: () => {}};

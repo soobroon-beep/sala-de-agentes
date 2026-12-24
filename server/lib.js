@@ -1,6 +1,6 @@
 /* SALA DE AGENTES · piezas del SERVIDOR (corren en GitHub Actions, sin que tengas la app abierta).
    Reutilizan EXACTAMENTE el mismo código que la app: el orquestador (js/engine.js), las salas (js/rooms.js) y las herramientas
-   (js/tools.js) de este repo, más el motor de backtest, Nova Nexus y la IA de VORTEX (botlab-engine.js, nova-nexus.js, llm.js).
+   (js/tools.js) de este repo, más el motor de backtest, y Nova Nexus (botlab-engine.js, nova-nexus.js).
    Aquí solo se «imita» el navegador: window, localStorage y tu cuenta (Firestore con la cuenta de servicio en vez del inicio de sesión).
    Variables: FIREBASE_SERVICE_ACCOUNT (obligatoria), GROQ_KEY (respaldo de IA), VORTEX_DIR (copia del repo de VORTEX; por defecto ../). */
 'use strict';
@@ -60,41 +60,25 @@ const setDoc = async (n, o) => globalThis.SalaCloud.set(n, o);
 /* El documento «sala» lo escribe la app como {s: '<JSON>'}: aquí solo se lee (tus salas y los ajustes del modo automático) */
 async function salaState() { const d = await getDoc('sala'); try { return d && d.s ? JSON.parse(d.s) : {}; } catch { return {}; } }
 
-/* ───────── IA: SIEMPRE la gratis (IA gratis de VORTEX → Groq de respaldo). Nunca «Tu IA» (tu clave de pago):
-   el modo automático corre 24/7 y gastaba tu saldo de Claude sin que usaras la app. ───────── */
-/* Por qué fallaba (dic 2026, 9 de 10 sesiones del Taller): la IA gratis de VORTEX solo da 1 respuesta cada 45 s por red y el equipo
-   habla varias veces seguidas; el respaldo de Groq tenía una lista fija con un modelo ya retirado (404) y ante un 429 esperaba 8 s fijos
-   y se rendía sin anotarlo. Ahora: Groq usa los modelos que existen HOY y espera lo que pide, y si todo falla se respeta el
-   «Retry after» de VORTEX y se le vuelve a preguntar una vez. */
+/* ───────── IA: SIEMPRE gratis y SIEMPRE la de tus apps personales ─────────
+   Servidor de Nova Hub (la elegida en Configuración o la automática: Groq y Cloudflare) → Groq directo con la llave de este repo.
+   Nunca usa la IA ni las llaves de VORTEX (es para el público), aunque el Taller corra en los Actions de ese repo.
+   Tampoco «Tu IA» (de pago): el modo automático corre 24/7 y gastaba saldo sin que usaras la app. ───────── */
 let groqMod = null;
-const sleepMs = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(ok, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); no(new Error('cancelado')); }, {once: true}); });
 let pick = ''; const setPick = v => { pick = String(v || ''); }; // la IA que elegiste en Configuración → IA de tus agentes
+const personalKey = () => /vortex/i.test(process.env.GITHUB_REPOSITORY || '') ? '' : process.env.GROQ_KEY || '';
 async function ai(messages, o = {}) {
-  const L = globalThis.CCTLLM;
-  try { L.ownSave && L.ownSave(null); } catch {}
-  const spec = o.purpose === 'spec', json = o.purpose === 'json', errs = [];
-  const vortex = async () => {
-    const r = await L.chat(messages, {purpose: 'text', noOwn: true, maxTokens: spec ? 1800 : json ? 1600 : 1100, temperature: spec ? .3 : json ? .2 : .5, signal: o.signal});
-    const text = String(r.text || '').trim(); if (!text) throw new Error('respuesta vacía'); return {text, model: String(r.model || '')};
-  };
-  const nova = async () => { groqMod = groqMod || await import('../worker/groq.mjs'); return groqMod.openBackup(messages, {json, pick, max: spec ? 1800 : json ? 1600 : 1100, temperature: spec ? .3 : json ? .2 : .5}); };
-  if (pick) { try { return await nova(); } catch (e) { errs.push('Nova Hub: ' + clip(e.message, 60)); } }
-  let retryAfter = 0;
-  try { return await vortex(); } catch (e) { errs.push('VORTEX: ' + clip(e.message, 80)); const m = /retry after (\d+)\s*s/i.exec(e.message); if (m) retryAfter = +m[1]; }
-  if (o.signal && o.signal.aborted) throw new Error('cancelado');
-  const key = process.env.GROQ_KEY;
-  if (key) {
-    try {
-      groqMod = groqMod || await import('../worker/groq.mjs');
-      return await groqMod.groqChat(key, messages, {temperature: spec || json ? .25 : .5, max: spec ? 2200 : 1400, json, maxWaitMs: 90e3, signal: o.signal});
-    } catch (e) { if (o.signal && o.signal.aborted) throw e; errs.push('Groq: ' + clip(e.message, 160)); }
-  }
-  if (retryAfter && retryAfter <= 60) { // el límite de VORTEX ya pasó mientras se intentaba Groq, o falta poco
-    try { await sleepMs((retryAfter + 2) * 1000, o.signal); return await vortex(); } catch (e) { if (o.signal && o.signal.aborted) throw e; errs.push('VORTEX (2.º intento): ' + clip(e.message, 60)); }
-  }
-  if (!pick) { try { return await nova(); } catch (e) { errs.push('Nova Hub: ' + clip(e.message, 60)); } } // otras IAs abiertas (Cloudflare)
+  const spec = o.purpose === 'spec', json = o.purpose === 'json', errs = []; groqMod = groqMod || await import('../worker/groq.mjs');
+  const nova = () => groqMod.openBackup(messages, {json, pick, max: spec ? 1800 : json ? 1600 : 1100, temperature: spec ? .3 : json ? .2 : .5});
+  const stop = e => { if (o.signal && o.signal.aborted) throw new Error('cancelado'); errs.push(e); };
+  try { return await nova(); } catch (e) { stop('Nova Hub: ' + clip(e.message, 80)); }
+  const key = personalKey();
+  if (key) { try { return await groqMod.groqChat(key, messages, {temperature: spec || json ? .25 : .5, max: spec ? 2200 : 1400, json, maxWaitMs: 90e3, signal: o.signal}); } catch (e) { stop('Groq: ' + clip(e.message, 160)); } }
+  await new Promise(ok => setTimeout(ok, ai.wait)); if (o.signal && o.signal.aborted) throw new Error('cancelado'); // límite por minuto: se espera y se intenta una vez más
+  try { return await nova(); } catch (e) { stop('Nova Hub (2.º intento): ' + clip(e.message, 60)); }
   throw new Error('Ninguna IA respondió (' + errs.join(' · ') + ')');
 }
+ai.wait = 45000;
 
 /* ───────── avisos a tu celular (el mismo servidor de avisos de tus bots) ───────── */
 async function push(msgs) {

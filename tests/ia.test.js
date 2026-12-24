@@ -25,21 +25,6 @@ test('groqChat dice qué pasó con cada modelo cuando ninguno responde', async (
   await assert.rejects(() => G.groqChat('k2', [{role: 'user', content: 'x'}], {fetchFn, maxWaitMs: 5000}), /^Error: \S+ 404 · \S+ 500/);
 });
 
-test('lib.ai: si la IA gratis de VORTEX está en su límite, contesta Groq', async () => {
-  const L = require('../server/lib.js'), realFetch = global.fetch; process.env.GROQ_KEY = 'k3';
-  globalThis.CCTLLM = {chat: async () => { throw new Error('Free limit reached: 1 reply every 45 seconds per network. Retry after 21s'); }};
-  global.fetch = async (url, o) => /models$/.test(url) ? models(['openai/gpt-oss-120b']) : reply('respuesta del equipo');
-  try { const r = await L.ai([{role: 'user', content: 'x'}]); assert.equal(r.text, 'respuesta del equipo'); assert.match(r.model, /Groq/); }
-  finally { global.fetch = realFetch; delete process.env.GROQ_KEY; }
-});
-
-test('lib.ai: si Groq tampoco puede, espera el «Retry after» de VORTEX y le vuelve a preguntar', async () => {
-  const L = require('../server/lib.js'); let calls = 0;
-  globalThis.CCTLLM = {chat: async () => { if (calls++ === 0) throw new Error('Free limit reached. Retry after 1s'); return {text: 'ya', model: 'vortex'}; }};
-  const r = await L.ai([{role: 'user', content: 'x'}]); // sin GROQ_KEY
-  assert.equal(r.text, 'ya'); assert.equal(calls, 2);
-});
-
 test('groqJSON: si Groq se queda sin cupo contesta el respaldo de Nova Hub (enlace interno del Worker)', async () => {
   const G = await import('../worker/groq.mjs'), realFetch = global.fetch; let got;
   global.fetch = async url => /models$/.test(url) ? models(['openai/gpt-oss-120b']) : res(429, {error: 'requests per day (RPD)'}, {'retry-after': '9000'});
@@ -48,12 +33,14 @@ test('groqJSON: si Groq se queda sin cupo contesta el respaldo de Nova Hub (enla
   finally { global.fetch = realFetch; G.setBackup(null); }
 });
 
-test('lib.ai: usa primero la IA elegida y, si nada más contesta, la de respaldo', async () => {
-  const L = require('../server/lib.js'), realFetch = global.fetch; let body, vx = 0;
-  globalThis.CCTLLM = {chat: async () => { vx++; throw new Error('caída'); }};
-  global.fetch = async (url, o) => { body = JSON.parse(o.body); return res(200, {model: 'x', choices: [{message: {content: 'listo'}}]}); };
+test('lib.ai: IA de tus apps personales (la elegida), luego Groq propio, y nunca la de VORTEX', async () => {
+  const L = require('../server/lib.js'), realFetch = global.fetch, repo = process.env.GITHUB_REPOSITORY; let body, hub = true, groq = 0; const urls = [];
+  globalThis.CCTLLM = {chat: async () => { throw new Error('no se debe usar la IA de VORTEX'); }}; process.env.GROQ_KEY = 'k3'; process.env.GITHUB_REPOSITORY = 'x/sala-de-agentes'; L.ai.wait = 1;
+  global.fetch = async (url, o) => { urls.push(url); if (/nova-hub-push/.test(url)) { body = JSON.parse(o.body); return hub ? res(200, {model: 'x', choices: [{message: {content: 'listo'}}]}) : res(503, {}); } if (/models$/.test(url)) return models(['openai/gpt-oss-120b']); groq++; return reply('desde groq'); };
   try {
-    L.setPick('llama'); assert.equal((await L.ai([{role: 'user', content: 'x'}])).text, 'listo'); assert.equal(body.pick, 'llama'); assert.equal(vx, 0);
-    L.setPick(''); assert.equal((await L.ai([{role: 'user', content: 'x'}])).text, 'listo'); assert.equal(body.pick, undefined); assert.equal(vx, 1);
-  } finally { global.fetch = realFetch; L.setPick(''); }
+    L.setPick('llama'); assert.equal((await L.ai([{role: 'user', content: 'x'}])).text, 'listo'); assert.equal(body.pick, 'llama');
+    L.setPick(''); hub = false; assert.equal((await L.ai([{role: 'user', content: 'x'}])).text, 'desde groq'); assert.equal(groq, 1);
+    process.env.GITHUB_REPOSITORY = 'x/Vortex-By-Nova-Nexus'; await assert.rejects(() => L.ai([{role: 'user', content: 'x'}]), /Ninguna IA/); assert.equal(groq, 1, 'en los Actions de VORTEX no gasta su llave');
+    assert.ok(!urls.some(u => /vortex-push/.test(u)));
+  } finally { global.fetch = realFetch; L.setPick(''); delete process.env.GROQ_KEY; if (repo == null) delete process.env.GITHUB_REPOSITORY; else process.env.GITHUB_REPOSITORY = repo; }
 });
