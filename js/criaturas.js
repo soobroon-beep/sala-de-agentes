@@ -30,10 +30,15 @@
   }
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { for (const e of es) { const b = e.target; b.enVista = e.isIntersecting; if (e.isIntersecting && b.puede3d()) { live.add(b); if (!state) (window.requestIdleCallback || setTimeout)(boot, {timeout: 600}); } else live.delete(b); } }, {rootMargin: '60px'}) : null;
 
+  /* al abrir una pantalla llegan muchas criaturas juntas: primero se miden todas y luego se pintan (medir y pintar una por una recalcula la página cada vez) */
+  let llegan = [];
+  const recibe = () => { const l = llegan.filter(b => b.isConnected); llegan = []; const t = l.map(b => parseFloat(getComputedStyle(b).width) || 48); l.forEach((b, i) => b.monta(t[i])); };
+
   class NovaBot extends HTMLElement {
     static get observedAttributes() { return ['tipo', 'mood']; }
-    connectedCallback() {
-      this.setAttribute('aria-hidden', 'true'); this.tam = parseFloat(getComputedStyle(this).width) || 48; this.classList.toggle('mini', this.tam < 60);
+    connectedCallback() { if (!llegan.length) queueMicrotask(recibe); if (!llegan.includes(this)) llegan.push(this); }
+    monta(tam) {
+      this.setAttribute('aria-hidden', 'true'); this.tam = tam; this.classList.toggle('mini', this.tam < 60);
       if (!this.querySelector('img')) { const i = new Image(); i.alt = ''; i.draggable = false; i.decoding = 'async'; i.src = img(this.tipo); this.prepend(i); }
       const kk = this.clave(), v = kk && kept.get(kk); // la pantalla se repinta seguido: se conserva el mismo cuadro para que no parpadee
       if (v && v.st && !(v.dueno && v.dueno !== this && v.dueno.isConnected)) { this.st = v.st; v.dueno = this; if (v.cv && ok3d()) { this.cv = v.cv; this.appendChild(v.cv); this.classList.add('vivo'); } }

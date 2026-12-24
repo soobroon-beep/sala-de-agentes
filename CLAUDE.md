@@ -41,7 +41,7 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 
 ## Mapa
 - `js/app.js` (interfaz) · `js/engine.js`, `js/rooms.js`, `js/tools.js` (salas) · `js/exito.js` (Taller de Éxito) · `js/arqui.js` (Zelda, arma salas) · `zelda/` (personaje 3D, igual en las cuatro apps: si se cambia aquí, copiarlo a las demás) · `css/`
-- Criaturas 3D: `js/criaturas.js` (`<nova-bot>`, a mano) · `js/criaturas-3d.js` (generado: no editar; se cambia en `src/criaturas/` y se arma con `build.mjs`) · retratos en `icons/nova/` · escenario en `js/scene.js` y `css/espacio.css`. `icons/bots/` son los iconos que entiende Nova Bot Lab de VORTEX: no tocarlos.
+- Criaturas 3D: `js/criaturas.js` (`<nova-bot>`, a mano) · `js/criaturas-3d.js` (generado: no editar; se cambia en `src/criaturas/` y se arma con `build.mjs`) · retratos en `icons/nova/` · en celular se pausan mientras el dedo desliza (`js/fluidez.js`) · escenario en `js/scene.js` y `css/espacio.css`. `icons/bots/` son los iconos que entiende Nova Bot Lab de VORTEX: no tocarlos.
 - Servidor en GitHub Actions: `server/` (`exito.js`, `crew.js`, `radar.js`, `revision.js`, `taller.js`, `tts.js`) · Cloudflare: `worker/exito.mjs`
 - Tareas y Pendientes (`#/zelda`): `js/dia.js`, `css/dia.css` · servidor `worker/zelda.mjs` (dentro de `sala-exito`, cada 10 min) · correo `conectores/zelda-correo.gs` · celular `android/`. `parseMoney` e `isOTP` viven en los tres y `tests/zelda-conectores.test.js` revisa que digan lo mismo.
 - `vortex/` es copia del motor de VORTEX: no editar aquí. `tests/sim/` simula clientes para probar a Sofi.

@@ -40,9 +40,10 @@ export function start({live, off}) {
   addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; pt = performance.now(); }, {passive: true}); addEventListener('pointerdown', e => { px = e.clientX; py = e.clientY; pt = performance.now(); }, {passive: true}); document.addEventListener('pointerleave', () => { pt = -1e9; });
   const apagar = () => { if (muerto) return; muerto = true; cancelAnimationFrame(raf); off(); try { r.dispose(); r.forceContextLoss(); } catch (e) {} };
   r.domElement.addEventListener('webglcontextlost', apagar);
-  async function crea(tipo) { creando = true; try { const m = crear(r, env, tipo); try { await r.compileAsync(m.sc, m.cam); } catch (e) {} modelos.set(tipo, m); } catch (e) { console.warn('criatura', tipo, e); modelos.set(tipo, null); } setTimeout(() => { creando = false; calma = performance.now() + 700; }, 30); }
+  async function crea(tipo) { creando = true; try { const m = crear(r, env, tipo); try { await r.compileAsync(m.sc, m.cam); } catch (e) {} modelos.set(tipo, m); } catch (e) { console.warn('criatura', tipo, e); modelos.set(tipo, null); } setTimeout(() => { creando = false; calma = performance.now() + 700; }, movil ? 120 : 30); }
   function cuadro(now) {
-    raf = requestAnimationFrame(cuadro); if (muerto || now - ult < 1000 / fps - 3 || !live.size) return; const gap = now - ult; ult = now; const t0 = performance.now(), W = innerWidth, H = innerHeight, L = [];
+    raf = requestAnimationFrame(cuadro); if (muerto || now - ult < 1000 / fps - 3 || !live.size) return; if (window.NovaFluidez && window.NovaFluidez.quieto) { ult = now; calma = now + 400; return; } // js/fluidez.js: el dedo está deslizando
+    const gap = now - ult; ult = now; const t0 = performance.now(), W = innerWidth, H = innerHeight, L = [];
     for (const b of live) { if (!b.isConnected) { live.delete(b); continue; } const q = b.getBoundingClientRect(); if (q.width < 8 || q.bottom < -10 || q.top > H + 10 || q.right < 0 || q.left > W) continue; const m = modelos.get(b.tipo); if (m === undefined) { cola.add(b.tipo); continue; } if (m) L.push({b, m, q, s: clamp(Math.round(q.width * dpr * (b.tam < 60 ? 1.22 : 1)), 48, 420)}); }
     if (!creando && cola.size) { const t = cola.values().next().value; cola.delete(t); if (!modelos.has(t)) crea(t); }
     if (!L.length) return; L.sort((a, b) => b.s - a.s); let S = L; if (L.length > tope) { const g = L.slice(0, tope >> 1), c = L.slice(tope >> 1), n = tope - g.length; S = g; for (let i = 0; i < n; i++) S.push(c[(turno + i) % c.length]); turno = (turno + n) % c.length; }
@@ -51,7 +52,7 @@ export function start({live, off}) {
         avanza(st, now, o.b.mood, activo ? [clamp(dx / k, -1, 1), clamp(-dy / k, -1, 1)] : null, activo && !movil && D < o.q.width * .5); o.m.pose(st, st.t); r.setViewport(o.x, A - o.y - s, s, s); r.setScissor(o.x, A - o.y - s, s, s); r.render(o.m.sc, o.m.cam); lote.push(o); }
       r.autoClear = true; for (const o of lote) { const c = o.b.lienzo(o.s), g = c.getContext('2d'), sy = Math.max(0, o.b.st.jy); /* el salto mueve el lienzo para que nunca se corte */ c.style.transform = sy > .002 ? `translateY(${(-sy * 16).toFixed(1)}%)${o.b.tam < 60 ? ' scale(1.22)' : ''}` : ''; g.clearRect(0, 0, o.s, o.s); g.drawImage(r.domElement, o.x, o.y, o.s, o.s, 0, 0, o.s, o.s); if (!o.b.classList.contains('vivo')) o.b.classList.add('vivo'); } if (!lote.length) break; }
     /* se adapta al equipo: si va lento baja cuadros y cantidad; si ni así puede, deja los retratos fijos */
-    cuesta = lerp(cuesta || 16, Math.max(performance.now() - t0, gap - 1000 / fps), .06); if (creando || now < calma || cola.size) { cuesta = 16; return; } if (!fijo && cuesta > 45) { cuesta = 20; lentos++; if (fps > 20) fps = 20; else if (tope > 4) tope = Math.max(4, tope >> 1); else if (lentos > 9) apagar(); }
+    cuesta = lerp(cuesta || 16, Math.max(performance.now() - t0, gap - 1000 / fps), .06); if (creando || now < calma || cola.size) { cuesta = 16; return; } if (!fijo && cuesta > (movil ? 30 : 45)) { cuesta = 20; lentos++; if (fps > 20) fps = 20; else if (tope > 4) tope = Math.max(4, tope >> 1); else if (lentos > 9) apagar(); }
   }
   raf = requestAnimationFrame(cuadro); return {modelos, r};
 }

@@ -712,7 +712,8 @@
   function route() {
     const h = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
     if (h[0] !== 'revision') revSheet = null; // el prompt abierto no te sigue a otras pantallas
-    $$('[data-nav]').forEach(a => a.classList.toggle('on', (h[0] || '') === '' ? a.dataset.nav === 'home' : (h[0] === 'historial' && a.dataset.nav === 'history') || (h[0] === 'memoria' && a.dataset.nav === 'mem') || (h[0] === 'revision' && a.dataset.nav === 'rev') || (h[0] === 'consumo' && a.dataset.nav === 'use')));
+    const nav = {revision: 'rev', memoria: 'mem', historial: 'history', consumo: 'use'}[h[0]] || 'home'; // dentro de una sala sigue encendido «Salas»
+    $$('[data-nav]').forEach((a, i) => { const on = a.dataset.nav === nav; a.classList.toggle('on', on); if (on) { a.setAttribute('aria-current', 'page'); a.parentNode.style.setProperty('--i', i); } else a.removeAttribute('aria-current'); });
     if (h[0] === 'sala' && h[1]) { if (!$('.room') || !live || live.room.id !== h[1] || (h[2] || null) !== (live.replay ? live.replay.id : null)) roomView(h[1], h[2]); else paintPanel(); }
     else if (h[0] === 'historial') history();
     else if (h[0] === 'consumo') { if (h[1]) curRoom = h[1]; paintNav(); consumo(h[1] || null); pullServer(); }
