@@ -1,0 +1,48 @@
+name: Cripto Nahual · taller de contenido
+# Prepara posts, episodios de la miniserie, «El mercado hoy», recortes de videos largos e ideas. Nada se publica aquí: llega a la terminal
+# para aprobar y lo publica el servidor «sala-exito» (worker/nahual.mjs) a su hora. Del repo de VORTEX solo se LEE una copia para filmar el gráfico.
+on:
+  schedule: [{cron: '11,41 * * * *'}]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency: {group: nahual, cancel-in-progress: false}
+jobs:
+  taller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      GROQ_KEY: ${{ secrets.GROQ_KEY }}
+      VORTEX_DIR: ${{ github.workspace }}/vx
+      KOKORO: ${{ github.workspace }}/voces
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - id: hay
+        name: ¿Hay algo que hacer?
+        run: node server/nahual/motor.js hay
+      - uses: actions/checkout@v4
+        if: steps.hay.outputs.si
+        with: {repository: soobroon-beep/Vortex-By-Nova-Nexus, path: vx, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        if: steps.hay.outputs.si
+        with: {python-version: '3.12'}
+      - id: voces
+        if: steps.hay.outputs.si
+        uses: actions/cache@v4
+        with: {path: voces, key: kokoro-v1}
+      - name: Voces (gratis, se bajan una vez)
+        if: steps.hay.outputs.si && steps.voces.outputs.cache-hit != 'true'
+        run: mkdir -p voces && for f in kokoro-v1.0.onnx voices-v1.0.bin; do curl -fsSL -o voces/$f https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f; done
+      - name: Herramientas
+        if: steps.hay.outputs.si
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1 >/dev/null 2>&1
+          pip install -q kokoro-onnx soundfile
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg librubberband2 >/dev/null
+          ffmpeg -hide_banner -filters 2>/dev/null | grep -q rubberband || { echo "ffmpeg sin rubberband"; exit 1; }
+      - name: Taller
+        if: steps.hay.outputs.si
+        run: node server/nahual/motor.js

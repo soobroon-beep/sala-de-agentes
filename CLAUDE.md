@@ -32,6 +32,13 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 - Nada se publica sin su Sí. Publicar a la hora programada, con portada llamativa. En TikTok solo se deja en borradores.
 - 4–5 publicaciones por semana. Se edita con el motor de Reels de InkBot (`server/inkbot-render.js`), no con otro.
 
+## Cripto Nahual (`#/nahual`)
+- Todo gratis. Nada se publica sin su Sí (o en modo Automático, si él lo elige). Lo aprobado sale solo a la mejor hora. Todo lo que va a X va también a Discord, y los videos también.
+- X, TikTok y Shorts salen por el plan gratis de Buffer; si no está conectado, se le avisa a su hora y comparte con un toque. No usar formas no oficiales de publicar.
+- Nunca órdenes de compra o venta, promesas de ganancia ni cifras inventadas (`insegura` en `worker/nahual.mjs` e `inventa` en `server/nahual/redactor.js`). Los bots dicen que son bots. En X no se contesta en automático.
+- La miniserie conserva lo del piloto: el Criptonahual enseña, Nexus Pixel se equivoca, gráfico real de VORTEX, voces de `voz.py`, subtítulos y de 35 a 55 segundos. Es el Criptonahual (negro, gafas futuristas), NO el Criptochamán. No usar su nombre real.
+- Del repo de VORTEX solo se lee una copia para filmar. Las direcciones que ve el público no llevan su usuario de GitHub: los videos se suben, no se enlazan.
+
 ## Sofi (mensajes de Instagram)
 - Tono relajado, serio y amable, sin emojis ni exclamaciones ni frases emocionadas. A un saludo: «Hola, ¿qué tal?».
 - Primero entender qué quiere: idea, zona, tamaño en cm y referencias. Contestar lo que preguntan, juntando varios mensajes seguidos.
@@ -44,5 +51,6 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 - Criaturas 3D: `js/criaturas.js` (`<nova-bot>`, a mano) · `js/criaturas-3d.js` (generado: no editar; se cambia en `src/criaturas/` y se arma con `build.mjs`) · retratos en `icons/nova/` · en celular se pausan mientras el dedo desliza (`js/fluidez.js`) · escenario en `js/scene.js` y `css/espacio.css`. `icons/bots/` son los iconos que entiende Nova Bot Lab de VORTEX: no tocarlos.
 - Servidor en GitHub Actions: `server/` (`exito.js`, `crew.js`, `radar.js`, `revision.js`, `taller.js`, `tts.js`) · Cloudflare: `worker/exito.mjs`
 - Tareas y Pendientes (`#/zelda`): `js/dia.js`, `css/dia.css` · servidor `worker/zelda.mjs` (dentro de `sala-exito`, cada 10 min) · correo `conectores/zelda-correo.gs` · celular `android/`. `parseMoney` e `isOTP` viven en los tres y `tests/zelda-conectores.test.js` revisa que digan lo mismo.
+- Cripto Nahual: `js/nahual.js`, `css/nahual.css` · servidor `worker/nahual.mjs` (publica, contesta y analiza; vuelta propia en :05, :15…) y `worker/nahual-saber.mjs` (lo que sabe de VORTEX) · taller `server/nahual/` en `.github/workflows/nahual.yml`: `motor.js` (qué falta), `redactor.js` (textos y guiones), `lecciones.js` (guiones escritos), `estudio.js` + `escena.*` (filma), `cortes.js` (recorta videos largos), `voz.py`, `musica.py`. Probar un episodio: `VORTEX_DIR=… KOKORO=… node server/nahual/estudio.js guion.json salida.mp4 0.2,0.5,0.8` (solo cuadros).
 - `vortex/` es copia del motor de VORTEX: no editar aquí. `tests/sim/` simula clientes para probar a Sofi.
 - Icono de la app: los cuatro agentes (4 morado, predeterminado; 5 negro); originales en `icons/src/`, se regeneran con `scripts/app_icons.py`. En PC va sin fondo, en celular con fondo.

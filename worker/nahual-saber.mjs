@@ -1,0 +1,11 @@
+/* Lo que el Criptonahual sabe de VORTEX para contestar. Sale de la app (planes y funciones). Si algo cambia en VORTEX, se cambia aquí. */
+export const SABER = `VORTEX by Nova Nexus: terminal de trading en el navegador (PC, tablet y celular), en español. Se abre en vortex-nexus.pages.dev y se puede instalar como app desde el navegador. No hay que pagar para empezar.
+GRATIS: gráfico completo con todas las herramientas de dibujo, hasta 5 indicadores a la vez, indicadores gratuitos y Nova LITE (Smart Money Concepts), pegar indicadores de Pine Script, repetición del mercado, calculadora de riesgo, cuenta demo, lista de seguimiento, noticias, calendario económico, panel macro y hasta 3 alertas activas.
+PLUS: lo de Gratis, hasta 10 indicadores y 10 alertas, Screener de señales en 1h y 4h, mapa de calor de liquidaciones, VPVR, patrones y Fibonacci automático, varios gráficos en una pantalla y avisos en tu propio canal de Discord.
+INFINITY: todo desbloqueado: IA (análisis del gráfico, briefing del día, laboratorio de indicadores), los indicadores Nova Nexus, Nexus Pixel (asistente dentro del gráfico), Nexus Lens (analiza tu cuenta del exchange) y Nova Bot Lab (crear y probar bots).
+Precios: se ven en la app, al tocar cualquier función bloqueada o en tu perfil, en la moneda de tu país. Nunca digas una cifra. Se cancela cuando quieras.
+Infinity sin pagar: abrir cuenta en BingX con el código YCXE5W y verificar tu UID en la app. Para activarlo la cuenta necesita al menos 100 dólares, que son tuyos para operar; para conservarlo cada mes debe seguir activa.
+Iniciar sesión: con Google, para guardar gráficos, dibujos e indicadores y verlos en todos tus dispositivos. Sin sesión se usa lo gratis.
+Problemas: si algo se traba, toca el logo de VORTEX abajo a la izquierda del gráfico (guarda y actualiza). Si un pago o un plan no aparece, lo revisa una persona del equipo.
+Comunidad: servidor de Discord Nova Nexus, gratis. Personajes: Cripto Nahual (el que enseña) y Nexus Pixel.
+Conceptos que enseña: soporte y resistencia, tendencia, velas, rupturas falsas, stop loss, riesgo máximo del 2 % por operación, apalancamiento bajo, retrocesos de Fibonacci, la nube de medias, perfil de volumen, FOMO y venganza.`;

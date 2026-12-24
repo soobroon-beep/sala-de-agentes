@@ -14,6 +14,7 @@ import {pushAll, addSub, vapidKeys} from './webpush.mjs';
 import {verifyGitHub} from './ghoidc.mjs';
 import {groqJSON, setBackup} from './groq.mjs';
 import {personalRoute, vuelta} from './zelda.mjs';
+import {nahualRoute, vueltaNahual} from './nahual.mjs';
 
 export const SALA = 'https://soobroon-beep.github.io/sala-de-agentes/';
 const GRAPH = 'https://graph.instagram.com/v25.0';
@@ -673,6 +674,7 @@ export default {
         return new Response(JSON.stringify({ok: true, sa: sa ? sa.client_email : '', ig: {connected: !!cfg.igToken, username: cfg.igUsername || '', exp: cfg.igExp || 0}, secret: !!env.IG_APP_SECRET, ai: !!env.GROQ_KEY, owner: !!cfg.uid, calendar: !!cfg.calendarId, push: subs.length}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
       if (path.startsWith('/personal/')) return personalRoute(req, env, ctx, path, {config, cors, gToken}); // «Tareas y Pendientes»
+      if (path.startsWith('/nahual/') || path.startsWith('/nsrv/')) return nahualRoute(req, env, ctx, path, {config, cors, trusted}); // «Cripto Nahual»
       if (path === '/widget/clientes') return widgetClientes(req, env);
       if (path.startsWith('/srv/')) return srv(req, env, path);
       if (path === '/up/open' && req.method === 'POST') return upOpen(req, env);
@@ -703,6 +705,7 @@ export default {
   async scheduled(ev, env, ctx) {
     setBackup(env.NOVA);
     if (ev.cron === '17 9 * * *') ctx.waitUntil(refreshToken(env).catch(e => console.warn('token', e.message)));
+    else if (Math.floor((ev.scheduledTime || Date.now()) / 6e4) % 10 >= 5) ctx.waitUntil(vueltaNahual(env, {config}).catch(e => console.warn('nahual', clip(e.message, 80)))); // su propia vuelta (:05, :15, :25…): no le quita tiempo a Zelda ni al Vigía
     else ctx.waitUntil(vuelta(env, {config, gToken}).catch(e => console.warn('zelda', clip(e.message, 80))).then(() => vigia(env)).catch(e => console.warn('vigía', e.message)));
   }
 };

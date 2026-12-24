@@ -1,0 +1,9 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=540">
+<style>@font-face{font-family:B;src:url(/n/bricolage.woff2);font-weight:200 800}@font-face{font-family:F;src:url(/n/figtree.woff2);font-weight:300 900}
+body{margin:0;background:#05060d;overflow:hidden}iframe,canvas{position:absolute;border:0}#o{left:0;top:0;width:540px;height:960px;z-index:9}#v{left:0;top:0;width:540px;height:588px}#n{left:0;top:0;width:300px;height:262px}#x{left:0;top:0;width:230px;height:290px}</style>
+<script>/* reloj propio: cada cuadro se dibuja en su momento exacto, sin depender de qué tan rápida sea la máquina */
+const RAF=[];let T=0,seed=7;const realNow=performance.now.bind(performance),realRAF=requestAnimationFrame.bind(window);
+performance.now=()=>T*1000;window.requestAnimationFrame=f=>(RAF.push(f),RAF.length);Math.random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};</script></head><body>
+<iframe id="v" src="/?cct_debug=1"></iframe><iframe id="n" src="/n/personaje.html#test"></iframe><canvas id="x"></canvas><canvas id="o" width="1080" height="1920"></canvas>
+<script type="module">import {create} from '/pixel-model.js';window.PX=create(document.getElementById('x'));</script>
+<script src="/n/escena.js"></script></body></html>

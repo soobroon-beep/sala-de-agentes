@@ -1,0 +1,108 @@
+/* «Cripto Nahual»: reglas del publicador y de las respuestas, y una vuelta completa con todo simulado (sin red, datos inventados) */
+const test = require('node:test'), assert = require('node:assert'), crypto = require('node:crypto');
+const load = () => import('../worker/nahual.mjs'), H = 36e5, DAY = 864e5, NOW = Date.parse('2027-01-13T21:05:00Z'); // 3:05 p. m. en México
+const pza = (id, x) => Object.assign({id, kind: 'post', titulo: 'Prueba ' + id, nets: ['x', 'dc'], txt: {x: 'Hola X', dc: 'Hola Discord'}, at: NOW - 5 * H}, x);
+
+test('nunca sale una orden de compra, una promesa ni un enlace ajeno', async () => {
+  const N = await load();
+  for (const t of ['Compra ya, no lo pienses', 'Es buen momento para comprar BTC', 'Ganancias garantizadas', 'Te recomiendo comprar ETH', 'Entra a t.me/senales', 'Visita https://otra.com/x', 'Hola @everyone', 'Va a subir seguro', 'Vende BTC hoy']) assert.ok(N.insegura(t), t);
+  for (const t of ['Antes de comprar, mira dónde está el piso', 'La gente que compra tarde persigue velas', 'Pruébalo en vortex-nexus.pages.dev', 'Arriesga máximo el 2 % por operación', '¿Qué moneda te gustaría que revisemos?', 'Nadie gana siempre', 'Bitcoin cerró en 63,200.50 y bajó 1.2 %']) assert.equal(N.insegura(t), '', t);
+});
+test('X: cabe en 280 aunque lleve emojis o enlaces', async () => {
+  const N = await load(); assert.equal(N.largoX('hola'), 4); assert.equal(N.largoX('🔥'), 2); assert.equal(N.largoX('ñ¿áé—“”'), 7); assert.equal(N.largoX('mira https://vortex-nexus.pages.dev/una/ruta/muy/larga'), 28);
+  const t = N.cabeX('palabra '.repeat(60)); assert.ok(N.largoX(t) <= 280 && /palabra…$/.test(t));
+});
+test('horarios: una pieza por hueco y nunca en el pasado', async () => {
+  const N = await load(), hs = ['13:30', '19:00'], a = N.hueco(hs, [], NOW), b = N.hueco(hs, [a], NOW), c = N.hueco(hs, [a, b], NOW), f = t => new Date(t).toLocaleString('en-GB', {timeZone: 'America/Mexico_City'});
+  assert.match(f(a), /13\/01\/2027, 19:00/); assert.match(f(b), /14\/01\/2027, 13:30/); assert.match(f(c), /14\/01\/2027, 19:00/);
+});
+test('sin tu Sí no se publica nada; en automático sale lo que pasó la revisión', async () => {
+  const N = await load(), p = pza('p_aaa'), C = N.cleanCfg({});
+  assert.equal(N.estado(p, {}, {}, C, NOW), 'revisar'); assert.equal(N.estado(p, {s: 'si'}, {}, C, NOW), 'programado'); assert.equal(N.estado(p, {s: 'no'}, {}, C, NOW), 'descartado');
+  const A = N.cleanCfg({modo: 'auto'}); assert.equal(N.estado(p, {}, {}, A, NOW), 'programado'); assert.equal(N.estado(pza('p_b', {ok: false}), {}, {}, A, NOW), 'revisar'); assert.equal(N.estado(pza('p_c', {at: NOW - H}), {}, {}, A, NOW), 'revisar', 'te deja 2 horas para frenarlo');
+  assert.equal(N.estado(p, {s: 'si'}, {x: {st: 'ok'}}, C, NOW), 'parte'); assert.equal(N.estado(p, {s: 'si'}, {x: {st: 'ok'}, dc: {st: 'ok'}}, C, NOW), 'publicado');
+});
+const mundo = (N, items, act, pub, sec) => { const sal = [], X = {items, act, pub, cfg: N.cleanCfg({}), sec, save: async () => {}}; return {X, sal, via: {dc: async (p, n, t) => { sal.push(['dc', p.id, t]); return {ref: '1'}; }, bf: async (p, n, t) => { sal.push([n, p.id, t]); return {ref: '2'}; }}}; };
+const SEC = {dc: {token: 't', publica: '9'}, bf: {key: 'k', redes: {x: {id: 'c'}}}};
+test('publica una sola vez en cada red y solo a su hora', async () => {
+  const N = await load(), pub = {}, {X, sal, via} = mundo(N, {p_a: pza('p_a'), p_b: pza('p_b')}, {p_a: {s: 'si', when: NOW - 6e4}, p_b: {s: 'si', when: NOW + H}}, pub, SEC);
+  await N.publicaVuelta({}, X, NOW, via); assert.deepEqual(sal.map(x => x[0] + x[1]), ['xp_a', 'dcp_a']); await N.publicaVuelta({}, X, NOW + 6e5, via); assert.equal(sal.length, 2, 'no repite');
+  await N.publicaVuelta({}, X, NOW + H + 6e4, via); assert.equal(sal.length, 4);
+});
+test('si se corta a la mitad no lo sube dos veces: te pregunta', async () => {
+  const N = await load(), pub = {p_a: {x: {st: 'publicando', at: NOW - H, n: 1}, dc: {st: 'ok'}}}, {X, sal, via} = mundo(N, {p_a: pza('p_a')}, {p_a: {s: 'si', when: NOW - H}}, pub, SEC), av = await N.publicaVuelta({}, X, NOW, via);
+  assert.equal(sal.length, 0); assert.equal(pub.p_a.x.st, 'toca'); assert.match(pub.p_a.x.err, /ya salió/); assert.match(av[0].title, /Te toca/);
+});
+test('red sin conectar: te avisa a su hora; error: reintenta hasta 3 veces', async () => {
+  const N = await load(), pub = {}, {X, via} = mundo(N, {p_a: pza('p_a')}, {p_a: {s: 'si', when: NOW - 6e4}}, pub, {dc: SEC.dc}); let n = 0; via.dc = async () => { n++; throw new Error('caído'); };
+  for (let i = 0; i < 6; i++) await N.publicaVuelta({}, X, NOW + i * 30 * 6e4, via); assert.equal(pub.p_a.x.st, 'toca'); assert.equal(n, 3); assert.equal(pub.p_a.dc.st, 'error');
+});
+test('un texto que da órdenes se detiene aunque lo hayas aprobado', async () => {
+  const N = await load(), pub = {}, {X, sal, via} = mundo(N, {p_a: pza('p_a', {txt: {x: 'Compra BTC ya', dc: 'ok'}})}, {p_a: {s: 'si', when: NOW - 1}}, pub, SEC); await N.publicaVuelta({}, X, NOW, via); assert.deepEqual(sal.map(x => x[0]), ['dc']); assert.match(pub.p_a.x.err, /orden de compra/);
+});
+test('Buffer: lo que pide cada red', async () => {
+  const N = await load(), p = pza('p_v', {kind: 'leccion', titulo: 'La corriente', media: {url: 'https://x/m/1'}}), y = N.bufferInput('yt', 'c1', p, 'texto', NOW), x = N.bufferInput('x', 'c2', pza('p_t'), 'hola', NOW);
+  assert.equal(y.metadata.youtube.title, 'La corriente'); assert.equal(y.metadata.youtube.categoryId, '27'); assert.equal(y.metadata.youtube.isAiGenerated, true); assert.deepEqual(y.assets, [{video: {url: 'https://x/m/1'}}]); assert.equal(x.assets, undefined); assert.equal(x.mode, 'customScheduled');
+  const r = await N.bufferRedes('k', async (k, q) => /organizations/.test(q) ? {account: {organizations: [{id: 'o'}]}} : {channels: [{id: 'a', name: 'nahual', service: 'twitter'}, {id: 'b', name: 'nahual', service: 'tiktok'}, {id: 'z', service: 'instagram'}]}); assert.deepEqual(Object.keys(r).sort(), ['tt', 'x']);
+});
+test('contestar: lo delicado es tuyo, lo inseguro no sale y la plática se ignora', async () => {
+  const N = await load(), IA = o => async () => o; let vio = 0;
+  assert.equal((await N.piensa({}, {net: 'dc', texto: 'Me cobraron dos veces, quiero mi reembolso'}, async () => { vio++; return {}; })).st, 'tuyo'); assert.equal(vio, 0, 'ni siquiera pasa por la IA');
+  assert.equal((await N.piensa({}, {net: 'dc', texto: '¿qué compro?'}, IA({que: 'contestar', respuesta: 'Compra BTC ahora'}))).st, 'tuyo'); assert.equal((await N.piensa({}, {net: 'dc', texto: 'jaja ok'}, IA({que: 'nada'}))).st, 'nada');
+  assert.deepEqual(await N.piensa({}, {net: 'dc', texto: '¿Qué es un soporte?'}, IA({que: 'contestar', respuesta: 'Es una zona donde el precio suele rebotar.'})), {st: 'ok', r: 'Es una zona donde el precio suele rebotar.'});
+  for (const t of ['¿cómo instalo vortex?', 'Alguien sabe usar el screener', 'no me carga el gráfico']) assert.ok(N.esPregunta(t), t); for (const t of ['buenos días', 'qué gran trade jaja']) assert.equal(N.esPregunta('buenos días'), false);
+});
+test('Analista: solo cambia la hora con datos suficientes', async () => {
+  const N = await load(), v = (d, h, vistas) => ({id: 'a' + d + h, t: 'v', vistas, at: Date.parse('2027-01-10T00:00:00Z') - d * DAY + (h + 6) * H}), L = [];
+  for (let i = 1; i < 6; i++) L.push(v(i, 13, 100 * i), v(i, 19, 400 * i)); assert.equal(N.analiza(L, NOW).hora, '19:00'); assert.equal(N.analiza(L.slice(0, 4), NOW).hora, ''); assert.equal(N.analiza([], NOW).n, 0);
+});
+test('usuarios de VORTEX: solo conteos', async () => {
+  const N = await load(), r = N.resumeUso({at: 5, acc: {total: 40, new7: 3, act7: 9}, plans: {free: 35, plus: 3, infinity: 2}, list: [{e: 'privado'}]}); assert.deepEqual(r, {at: 5, total: 40, new7: 3, new1: 0, act7: 9, plus: 3, infinity: 2, free: 35}); assert.equal(N.resumeUso(null), null);
+});
+/* una vuelta y las rutas completas, con Firestore, Discord y la IA simulados */
+async function falso() {
+  const N = await load(), {privateKey} = crypto.generateKeyPairSync('rsa', {modulusLength: 2048, privateKeyEncoding: {type: 'pkcs8', format: 'pem'}, publicKeyEncoding: {type: 'spki', format: 'pem'}}), A = await import('../worker/fbauth.mjs'), db = {}, red = [], kv = new Map(), real = globalThis.fetch;
+  const env = {FB_SA: JSON.stringify({client_email: 'a@b', private_key: privateKey, project_id: 'p'}), GROQ_KEY: '', KV: {get: async (k, t) => { const v = kv.get(k); return v == null ? null : t === 'json' ? JSON.parse(v) : v; }, put: async (k, v) => kv.set(k, v), delete: async k => kv.delete(k)}}, mens = [];
+  globalThis.fetch = async (u, o = {}) => {
+    u = String(u); const R = (j, s = 200) => new Response(JSON.stringify(j), {status: s}); if (u.includes('oauth2.googleapis.com')) return R({access_token: 't'});
+    if (u.includes('firestore')) { const m = /documents\/([^?]+)/.exec(u)[1]; if ((o.method || 'GET') === 'GET') return db[m] ? R({fields: A.encode(db[m]).mapValue.fields}) : R({}, 404); const f = JSON.parse(o.body).fields, d = db[m] = db[m] || {}; for (const k of new URL(u).searchParams.getAll('updateMask.fieldPaths')) if (f[k]) d[k] = A.decode(f[k]); else delete d[k]; return R({}); }
+    if (u.includes('discord.com')) { red.push([o.method || 'GET', u.split('/v10')[1], o.body && typeof o.body === 'string' ? JSON.parse(o.body) : null]); if (/users\/@me$/.test(u)) return R({id: '77', username: 'Nahual'}); if (/applications\/@me/.test(u)) return R({id: '88'}); if (/@me\/guilds/.test(u)) return R([{id: '5', name: 'Nova Nexus'}]); if (/guilds\/5$/.test(u)) return R({owner_id: '1'}); if (/guilds\/5\/channels/.test(u)) return R([{id: '10', name: 'anuncios', type: 5, position: 0}, {id: '11', name: 'dudas', type: 0, position: 1}, {id: '12', name: 'voz', type: 2, position: 2}]); if (o.method === 'POST') return R({id: '900'}); return R(/after=/.test(u) ? mens : [{id: '100', author: {id: '3'}, content: 'viejo', timestamp: new Date(NOW - DAY).toISOString()}]); }
+    return R({}, 500);
+  };
+  const deps = {config: async () => ({uid: 'yo'}), cors: () => ({}), verify: async t => t === 'bien' ? {uid: 'yo'} : t === 'otro' ? {uid: 'x'} : null, trusted: async q => q.headers.get('authorization') === 'Bearer gh'};
+  const pide = async (path, body, tok = 'bien') => { const r = await N.nahualRoute(new Request('https://w' + path, {method: body ? 'POST' : 'GET', headers: {authorization: 'Bearer ' + tok}, body: body ? JSON.stringify(body) : undefined}), env, null, path.split('?')[0], deps); return [r.status, await r.json()]; };
+  return {N, db, red, env, deps, pide, mens, fin: () => { globalThis.fetch = real; }};
+}
+test('rutas: solo tu cuenta, las llaves nunca regresan a la app y una vuelta publica en Discord', async () => {
+  const F = await falso(); try {
+    assert.equal((await F.pide('/nahual/state', null, 'otro'))[0], 401); assert.equal((await F.pide('/nsrv/state', null, 'bien'))[0], 401);
+    assert.equal((await F.pide('/nahual/start', {}))[1].setup, true); const [, c] = await F.pide('/nahual/dc', {token: 'SECRETO'}); assert.equal(c.con.dc.guild, 'Nova Nexus'); assert.deepEqual(c.con.dc.canales.map(x => x.n), ['anuncios', 'dudas']); assert.ok(!JSON.stringify(c).includes('SECRETO'));
+    await F.pide('/nahual/dc-canales', {publica: '10', oye: ['11', 'ajeno']}); assert.equal((await F.pide('/nsrv/put', {items: {p_uno: pza('p_uno', {at: NOW}), malo: {}}}, 'gh'))[0], 200); assert.ok(!F.db['users/yo/data/nahual_items'].malo);
+    assert.equal((await F.pide('/nahual/act', {id: 'p_uno', s: 'si', txt: {x: 'Compra ya BTC'}}))[0], 422); const [, a] = await F.pide('/nahual/act', {id: 'p_uno', s: 'si', now: true, txt: {dc: 'Mi texto'}}); assert.equal((a.items || [a])[0].st, 'programado', JSON.stringify(a).slice(0, 200));
+    await F.N.vueltaNahual(F.env, F.deps, {now: NOW}); const env = F.red.filter(x => x[0] === 'POST'); assert.equal(env.length, 1); assert.equal(env[0][1], '/channels/10/messages'); assert.equal(env[0][2].content, 'Mi texto'); assert.deepEqual(env[0][2].allowed_mentions.parse, []);
+    const [, z] = await F.pide('/nahual/state'); assert.equal(z.items[0].pub.dc.st, 'ok'); assert.equal(z.items[0].pub.x.st, 'toca'); const [, y] = await F.pide('/nahual/done', {id: 'p_uno', net: 'x'}); assert.equal(y.items[0].st, 'publicado');
+  } finally { F.fin(); }
+});
+test('Discord: no contesta lo viejo, ni al dueño, ni a bots; sin IA lo deja para la siguiente vuelta', async () => {
+  const F = await falso(); try {
+    await F.pide('/nahual/start', {}); await F.pide('/nahual/dc', {token: 'x'}); await F.pide('/nahual/dc-canales', {publica: '10', oye: ['11']}); await F.N.vueltaNahual(F.env, F.deps, {now: NOW}); assert.equal(F.red.filter(x => x[0] === 'POST').length, 0);
+    const m = (id, au, t, x) => Object.assign({id, author: Object.assign({id: au, username: 'u' + au}, x), content: t, timestamp: new Date(NOW - 5 * 6e4).toISOString()}); F.mens.push(m('101', '1', '¿Todo bien?'), m('102', '4', '¿Qué es esto?', {bot: true}), m('103', '4', 'Me robaron mi cuenta, ¿qué hago?'));
+    await F.N.vueltaNahual(F.env, F.deps, {now: NOW + 6e5}); const M = Object.values(F.db['users/yo/data/nahual_msg']); assert.equal(M.length, 1); assert.equal(M[0].st, 'tuyo'); assert.equal(JSON.parse(F.db['users/yo/data/nahual_srv'].s).vistos['11'], '103');
+    const [, r] = await F.pide('/nahual/reply', {id: M[0].id, text: 'Ya te escribo'}); assert.equal(r.msgs[0].st, 'enviado'); assert.equal(F.red.filter(x => x[0] === 'POST').pop()[2].message_reference.message_id, '103'); assert.equal((await F.pide('/nahual/reply', {id: M[0].id, text: 'otra vez'}))[0], 409);
+  } finally { F.fin(); }
+});
+test('el taller: solo se despierta si hace falta algo, y «El mercado hoy» caduca', async () => {
+  const N = await load(), M = require('../server/nahual/motor.js'), cfg = N.cleanCfg({}), S = (x = {}) => Object.assign({ok: true, cfg, items: {}, act: {}, pub: {}, long: {}}, x), it = {}; assert.equal(M.falta(S({ok: false}), N, NOW), ''); assert.equal(M.falta(S(), N, NOW), 'posts');
+  for (let i = 0; i < 4; i++) it['p_x' + i] = pza('p_x' + i); assert.equal(M.falta(S({items: it}), N, NOW), 'un episodio'); for (let i = 0; i < 2; i++) it['p_l' + i] = pza('p_l' + i, {kind: 'leccion'}); assert.equal(M.falta(S({items: it}), N, NOW), '');
+  assert.equal(M.falta(S({items: it, long: {v_1: {st: 'espera'}}}), N, NOW), 'un pedido tuyo'); assert.equal(N.estado(pza('p_m', {kind: 'mercado', exp: NOW - 1}), {s: 'si'}, {}, cfg, NOW), 'vencido'); assert.equal(M.quiereMercado(cfg, 2), true); assert.equal(M.quiereMercado(cfg, 1), false);
+});
+test('guiones: los 10 escritos a mano son válidos y uno mal hecho se rechaza', async () => {
+  const N = await load(), R = require('../server/nahual/redactor.js'), L = require('../server/nahual/lecciones.js'); assert.equal(L.length, 10); assert.equal(new Set(L.map(l => l.id)).size, 10);
+  for (const l of L) { const e = R.revisaGuion(JSON.parse(JSON.stringify(l)), N).filter(x => x !== 'cierra el Nahual'); assert.deepEqual(e, [], l.id); } const mal = JSON.parse(JSON.stringify(L[0])); mal.lineas[2].t = 'Compra BTC ya'; assert.ok(R.revisaGuion(mal, N).length); assert.ok(R.revisaGuion({titulo: 'x', gancho: 'y', previa: [], lineas: []}, N).length);
+  assert.deepEqual(R.inventa('Bitcoin está en 63,200 y subió 1.4 %', {precio: 63180, cambio: 1.4}), []); assert.deepEqual(R.inventa('Bitcoin llegó a 71,000', {precio: 63180}), ['71000']);
+});
+test('recortes: frases, silencios fuera y nada encimado', async () => {
+  const N = await load(), K = require('../server/nahual/cortes.js'), ws = []; let t = 5; for (let i = 0; i < 160; i++) { ws.push(['palabra' + (i % 10 === 9 ? '.' : ''), t, t + .3]); t += i % 40 === 39 ? 3 : .42; }
+  const F = K.frases(ws); assert.ok(F.length >= 14); const tr = K.tramos(ws, 0, 999); assert.equal(tr.length, 4, 'corta los silencios de más de medio segundo'); for (let i = 1; i < tr.length; i++) assert.ok(tr[i][0] > tr[i - 1][1]);
+  const v = K.valida([{de: 0, a: 7, puntos: 9}, {de: 2, a: 9, puntos: 8}, {de: 8, a: 14, puntos: 7}, {de: 0, a: 0, puntos: 10}, {de: 3, a: 99, puntos: 10}], F, N, 4); assert.equal(v.length, 2); assert.ok(v[0].B <= v[1].A); assert.ok(v.every(c => c.d >= 18 && c.d <= 58));
+});

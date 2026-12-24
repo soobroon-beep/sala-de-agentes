@@ -5,9 +5,9 @@ main = "entrada.mjs"
 compatibility_date = "2026-10-01"
 workers_dev = true
 
-# 9:17 UTC: renueva el permiso de Instagram (dura 60 días) · cada 10 min: el Vigía revisa que el equipo siga despierto
+# 9:17 UTC: renueva el permiso de Instagram (dura 60 días) · cada 5 min se turnan: en :00, :10… Zelda y el Vigía · en :05, :15… Cripto Nahual (publica y contesta)
 [triggers]
-crons = ["17 9 * * *", "*/10 * * * *"]
+crons = ["17 9 * * *", "*/5 * * * *"]
 
 # KV propio «sala-exito-media» (el flujo lo crea solo y cambia este id)
 [[kv_namespaces]]

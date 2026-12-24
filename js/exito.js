@@ -610,6 +610,13 @@
     const f = await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: (p.emoji || '') + ' ' + p.name, mimeType: 'application/vnd.google-apps.folder', parents: [root]})});
     p.folderId = f.id; await save(); return f.id;
   }
+  /* video largo de Cripto Nahual: va a su carpeta dentro de la del equipo (misma subida por pedazos que se reanuda sola) */
+  async function subeLargo(file, onp) {
+    if (!C.user()) throw new Error('Inicia sesión primero'); await driveToken(); if (!loaded) await load(); const root = await folder(); await shareFolder(root); let id = D.cfg.nahualFolder;
+    if (id) { try { const f = await gd(`https://www.googleapis.com/drive/v3/files/${id}?fields=id,trashed`); if (f.trashed) id = ''; } catch { id = ''; } }
+    if (!id) { id = (await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: 'Cripto Nahual (videos largos)', mimeType: 'application/vnd.google-apps.folder', parents: [root]})})).id; D.cfg.nahualFolder = id; await save(); }
+    return putFile({file}, id, onp);
+  }
   const savedRec = f => { const p = upl && projById(upl.pid); return f.saved && p && (p.files || []).find(x => x.driveId === f.saved.driveId); };
   async function send(pid) {
     if (!upl || upl.pid !== pid || upl.busy || !upl.files.some(f => !f.done) || !projById(pid)) return;
@@ -779,5 +786,5 @@
       <h2>Agentes del Éxito</h2><p>Tu equipo de Instagram y TikTok: edita y publica tus tatuajes, contesta a tus clientes hasta cotizar y audita qué funciona.</p>
       <div class="chips"><span class="on247">Funciona solo · 24/7</span><span>${TEAM.length} agentes</span><span>Instagram · TikTok</span></div><span class="btn pri">Entrar</span></a>`;
   }
-  window.SalaExito = {pushOn, pushKeep, team: TEAM, render, card, load, busy: () => !!(upl && upl.busy) || cloudBusy, signedIn: () => !!(C && C.user()), cloudAuth, cloudReel, cloudList, cloudDel, cloudRetry};
+  window.SalaExito = {subeLargo, pushOn, pushKeep, team: TEAM, render, card, load, busy: () => !!(upl && upl.busy) || cloudBusy, signedIn: () => !!(C && C.user()), cloudAuth, cloudReel, cloudList, cloudDel, cloudRetry};
 })();
