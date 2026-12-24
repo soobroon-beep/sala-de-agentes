@@ -1,4 +1,4 @@
-package app.zelda.oidos;
+package app.zelda.movil;
 
 import android.app.Notification;
 import android.content.ComponentName;
@@ -13,9 +13,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Lee avisos SOLO de las apps que elegiste. Los códigos de verificación se tiran aquí mismo y de los bancos sale solo el monto, el tipo y el comercio. */
-public final class Oidos extends NotificationListenerService {
+public final class Avisos extends NotificationListenerService {
     @Override public void onListenerConnected() { Envio.programa(this, false); Envio.HILO.execute(() -> Envio.manda(getApplicationContext())); }
-    @Override public void onListenerDisconnected() { requestRebind(new ComponentName(this, Oidos.class)); }
+    @Override public void onListenerDisconnected() { requestRebind(new ComponentName(this, Avisos.class)); }
 
     @Override public void onNotificationPosted(StatusBarNotification s) {
         String modo = modo(this, s.getPackageName()); Notification n = s.getNotification();

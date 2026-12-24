@@ -1,10 +1,10 @@
-/* NOVA AGENTS · «Mi día con Zelda» — la sala que revisa tus cosas 24/7 (corre dentro del Worker «sala-exito», cada 10 min).
-   · Nilo (mensajes): Instagram, correo y avisos de WhatsApp del celular → a quién le debes respuesta
-   · Cleo (agenda): citas de hoy y mañana, choques de horario, depósitos y diseños por mandar
-   · Tiago (proyectos): recordatorios, tareas y proyectos sin moverse de Nova Hub, y lo que tú le cuentas a Zelda
-   · Dora (dinero): pagos que vencen, cargos y depósitos
-   · Bruno (apps): fallas de tus apps y procesos que dejaron de correr
-   · Lupe (revisora): revisa a los otros cinco: quita repetidos y lo ya pasado, y dice qué fuente NO se pudo leer
+/* NOVA AGENTS · «Tareas y Pendientes» — la sala que revisa tus cosas 24/7 (corre dentro del Worker «sala-exito», cada 10 min).
+   · Juan (mensajes): Instagram, correo y avisos de WhatsApp del celular → a quién le debes respuesta
+   · Pedro (agenda): citas de hoy y mañana, choques de horario, depósitos y diseños por mandar
+   · Ernesto (proyectos): recordatorios, tareas y proyectos sin moverse de Nova Hub, y lo que tú le cuentas a Zelda
+   · Sofía (dinero): pagos que vencen, cargos y depósitos
+   · Nico (apps): fallas de tus apps y procesos que dejaron de correr
+   · Bere (revisora): revisa a los otros cinco: quita repetidos y lo ya pasado, y dice qué fuente NO se pudo leer
    · Zelda: escoge máximo 5 cosas y te escribe 3 veces al día; lo urgente, al momento.
    PRIVACIDAD: este repo es público, así que aquí no se escribe ningún dato en los registros. El dinero se procesa con reglas,
    nunca con IA. Los mensajes de WhatsApp solo pasan por la IA si tú tocas «Hazlo tú».
@@ -52,9 +52,9 @@ export function cleanCfg(c) {
 }
 const inQuiet = (cfg, now) => { const m = local(now).min, [a, b] = cfg.quiet.map(x => +x.slice(0, 2) * 60 + +x.slice(3)); return a <= b ? m >= a && m < b : m >= a || m < b; };
 
-/* ═════════ Nilo · mensajes ═════════ */
+/* ═════════ Juan · mensajes ═════════ */
 const IG_TOCA = {por_cotizar: ['Cotizar a', 78], por_confirmar: ['Confirmar el depósito de', 86], agendando: ['Darle fecha a', 74]};
-export function nilo({dm, mails, tri, notis}, now) {
+export function juan({dm, mails, tri, notis}, now) {
   const out = [];
   for (const [k, c] of Object.entries(dm || {})) {
     if (!/^c_/.test(k) || !c || typeof c !== 'object' || c.stage === 'no_cliente') continue;
@@ -63,21 +63,21 @@ export function nilo({dm, mails, tri, notis}, now) {
     const waits = !!last && last.f === 'c' && c.unread === true, toca = IG_TOCA[c.stage];
     if (!waits && !toca || c.stage === 'agendando' && !waits) continue;
     const who = c.user ? '@' + clip(c.user, 40) : clip(c.name || 'un cliente', 40), d = c.data || {}, det = [d.idea, d.zona, d.tamano].filter(Boolean).join(' · ');
-    out.push({id: safeId(`ig_${c.id || k.slice(2)}_${at}`), a: 'nilo', k: 'ig', t: `${toca ? toca[0] : 'Contestarle a'} ${who}`, n: clip(det || (waits ? last.t : ''), 140), p: (toca ? toca[1] : 66) + (now - at > DAY ? 4 : 0), at, src: 'ig',
+    out.push({id: safeId(`ig_${c.id || k.slice(2)}_${at}`), a: 'juan', k: 'ig', t: `${toca ? toca[0] : 'Contestarle a'} ${who}`, n: clip(det || (waits ? last.t : ''), 140), p: (toca ? toca[1] : 66) + (now - at > DAY ? 4 : 0), at, src: 'ig',
       ref: k, url: c.user ? 'https://ig.me/m/' + encodeURIComponent(c.user) : 'https://www.instagram.com/direct/inbox/', do: 'reply', stage: c.stage});
   }
   for (const m of arr(mails)) {
     const at = num(m.at); if (!/^[0-9a-f]{8,24}$/i.test(m.id || '') || !at || now - at > 14 * DAY) continue;
     const c = !m.bank && (tri || {})[m.id + '_' + at] || ruleMail(m); if (m.bank && c.tipo !== 'aviso') continue; if (c.tipo !== 'contestar' && c.tipo !== 'aviso') continue;
     const who = clip(m.from || m.dom || 'Alguien', 40), reply = c.tipo === 'contestar';
-    out.push({id: safeId(`mail_${m.id}_${at}`), a: 'nilo', k: 'mail', t: reply ? `Contestar el correo de ${who}` : clip(c.que || m.subject, 80), n: clip(reply ? c.que || m.subject : `Correo de ${who}. Entra desde la app o su página, no desde el enlace del correo.`, 160), p: reply ? 60 : 56, at, src: 'gmail',
+    out.push({id: safeId(`mail_${m.id}_${at}`), a: 'juan', k: 'mail', t: reply ? `Contestar el correo de ${who}` : clip(c.que || m.subject, 80), n: clip(reply ? c.que || m.subject : `Correo de ${who}. Entra desde la app o su página, no desde el enlace del correo.`, 160), p: reply ? 60 : 56, at, src: 'gmail',
       ref: m.id, url: 'https://mail.google.com/mail/u/0/#all/' + m.id, do: reply ? 'reply' : '', dom: clip(m.dom, 60)});
   }
   const talks = new Map(); // un pendiente por plática, aunque lleguen veinte mensajes
   for (const w of arr(notis)) { if (w.cat !== 'msg' || now - num(w.at) > 3 * DAY || isOTP(w.text || '')) continue; const k = w.app + '|' + w.who, o = talks.get(k); if (!o) talks.set(k, Object.assign({n: 1}, w)); else { const l = num(w.at) > num(o.at) ? w : o; talks.set(k, Object.assign({}, l, {n: o.n + 1})); } }
   for (const w of talks.values()) {
     if (w.gone && now - num(w.gone) > DAY) continue; // ya lo abriste hace más de un día
-    out.push({id: safeId(`wa_${hash(w.app + w.who)}_${w.at}`), a: 'nilo', k: 'wa', t: w.gone ? `¿Ya le contestaste a ${clip(w.who, 40)}?` : `${clip(w.who, 40)} te escribió por ${clip(w.app, 20)}`, n: clip(w.text, 140), p: w.gone ? 34 : 62 + (now - num(w.at) > 6 * H ? 6 : 0), at: num(w.at), src: 'phone', ref: hash(w.app + w.who), do: 'reply', url: /whatsapp/i.test(w.app) ? 'https://wa.me/' : ''});
+    out.push({id: safeId(`wa_${hash(w.app + w.who)}_${w.at}`), a: 'juan', k: 'wa', t: w.gone ? `¿Ya le contestaste a ${clip(w.who, 40)}?` : `${clip(w.who, 40)} te escribió por ${clip(w.app, 20)}`, n: clip(w.text, 140), p: w.gone ? 34 : 62 + (now - num(w.at) > 6 * H ? 6 : 0), at: num(w.at), src: 'phone', ref: hash(w.app + w.who), do: 'reply', url: /whatsapp/i.test(w.app) ? 'https://wa.me/' : ''});
   }
   return out;
 }
@@ -100,15 +100,15 @@ export async function triage(env, mails, tri, now, ai = groqJSON) {
   return out;
 }
 
-/* ═════════ Cleo · agenda ═════════ */
+/* ═════════ Pedro · agenda ═════════ */
 export function mergeEvents(a, b) {
   const seen = new Set(), out = [];
   for (const e of arr(a).concat(arr(b))) { const s = num(e.start), k1 = 'i' + String(e.id || '').split('@')[0] + s, k2 = 't' + clip(e.title, 60).toLowerCase() + s; if (!s || seen.has(k1) || seen.has(k2)) continue; seen.add(k1); seen.add(k2); out.push(e); }
   return out.sort((x, y) => x.start - y.start);
 }
-export function cleo(events, now) {
+export function pedro(events, now) {
   const out = [], hoy = local(now).day, man = addDays(hoy, 1), ev = arr(events).filter(e => num(e.end || e.start) > now - H && e.start < now + 15 * DAY), timed = ev.filter(e => !e.allDay);
-  const put = (e, kind, o) => out.push(Object.assign({id: safeId(`cal_${kind}_${hash(e.id || e.title)}_${e.start}`), a: 'cleo', k: 'cal', at: e.start, due: e.start, src: 'cal', url: /^https:\/\/(www|calendar)\.google\.com\//.test(e.link || '') ? e.link : 'https://calendar.google.com/calendar/r/day', do: ''}, o));
+  const put = (e, kind, o) => out.push(Object.assign({id: safeId(`cal_${kind}_${hash(e.id || e.title)}_${e.start}`), a: 'pedro', k: 'cal', at: e.start, due: e.start, src: 'cal', url: /^https:\/\/(www|calendar)\.google\.com\//.test(e.link || '') ? e.link : 'https://calendar.google.com/calendar/r/day', do: ''}, o));
   for (const e of ev) {
     const d = local(e.start).day, name = clip(mask(e.title) || 'Cita sin nombre', 70), l = local(e.start), left = e.start - now;
     if (!e.allDay && left > 0 && left <= 2 * H) put(e, 'ya', {t: `${name}, ${hora(e.start)}`, n: `Empieza en ${left >= H ? Math.floor(left / H) + ' h ' : ''}${Math.round(left % H / MIN)} min`, p: 95, now: true, exp: e.start});
@@ -123,28 +123,28 @@ export function cleo(events, now) {
   return out;
 }
 
-/* ═════════ Tiago · proyectos y pendientes ═════════ */
-export function tiago({hub, ctx, mine}, now) {
+/* ═════════ Ernesto · proyectos y pendientes ═════════ */
+export function ernesto({hub, ctx, mine}, now) {
   const out = [], hoy = local(now).day, lh = local(now);
-  for (const m of arr(mine)) { const due = num(m.due); out.push({id: safeId(m.id), a: 'tiago', k: 'mio', t: clip(m.t, 110), n: due ? (due < now ? 'Se pasó: era ' : 'Para ') + cuando(due, now) : 'Se lo contaste a Zelda', p: due ? (due < now ? 70 : due - now < DAY ? 66 : 36) : 38, at: num(m.at), due, src: 'mio', do: 'plan', now: !!due && due <= now && now - due < 2 * H}); }
+  for (const m of arr(mine)) { const due = num(m.due); out.push({id: safeId(m.id), a: 'ernesto', k: 'mio', t: clip(m.t, 110), n: due ? (due < now ? 'Se pasó: era ' : 'Para ') + cuando(due, now) : 'Se lo contaste a Zelda', p: due ? (due < now ? 70 : due - now < DAY ? 66 : 36) : 38, at: num(m.at), due, src: 'mio', do: 'plan', now: !!due && due <= now && now - due < 2 * H}); }
   if (hub && hub.read) {
     for (const r of arr(hub.rec)) { if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.f || '')) continue; const due = localMs(r.f.slice(0, 10), r.f.slice(11)); if (r.f.slice(0, 10) !== hoy && lh.h < 17) continue;
-      out.push({id: safeId(`rec_${hash(r.t)}_${due}`), a: 'tiago', k: 'rec', t: clip(r.t, 90), n: due < now ? `Era ${cuando(due, now)}` : `Recordatorio, ${cuando(due, now)}`, p: due < now ? 57 : 50, at: due, due, src: 'hub', url: HUB, do: ''}); }
+      out.push({id: safeId(`rec_${hash(r.t)}_${due}`), a: 'ernesto', k: 'rec', t: clip(r.t, 90), n: due < now ? `Era ${cuando(due, now)}` : `Recordatorio, ${cuando(due, now)}`, p: due < now ? 57 : 50, at: due, due, src: 'hub', url: HUB, do: ''}); }
     for (const p of arr(hub.proy)) { if (!/^\d{4}-\d{2}-\d{2}$/.test(p.due || '')) continue; const dd = Math.round((Date.parse(p.due) - Date.parse(hoy)) / DAY); if (dd > 3 || dd < -30) continue;
-      out.push({id: safeId(`pro_${hash(p.n)}_${p.due}`), a: 'tiago', k: 'pro', t: `${clip(p.n, 60)}: ${dd < 0 ? 'ya venció' : dd === 0 ? 'vence hoy' : dd === 1 ? 'vence mañana' : `vence en ${dd} días`}`, n: `${p.c} por hacer. Sigue: ${clip(p.t, 80)}`, p: dd <= 0 ? 63 : 55, at: Date.parse(p.due), src: 'hub', url: HUB, do: 'plan', ref: clip(p.n, 60)}); }
-    if (num(hub.bandeja) >= 5) out.push({id: 'bandeja_' + hoy.replace(/-/g, ''), a: 'tiago', k: 'ban', t: `Acomodar tu Bandeja de Nova Hub`, n: `Tienes ${hub.bandeja} cosas sin clasificar`, p: 24, at: now, src: 'hub', url: HUB, do: ''});
-    if (lh.h >= 18 && num(hub.habFaltan) > 0) out.push({id: 'hab_' + hoy.replace(/-/g, ''), a: 'tiago', k: 'hab', t: `Te ${hub.habFaltan === 1 ? 'falta 1 hábito' : `faltan ${hub.habFaltan} hábitos`} hoy`, n: clip((hub.hab || []).join(', '), 110), p: 26, at: now, src: 'hub', url: HUB, do: ''});
+      out.push({id: safeId(`pro_${hash(p.n)}_${p.due}`), a: 'ernesto', k: 'pro', t: `${clip(p.n, 60)}: ${dd < 0 ? 'ya venció' : dd === 0 ? 'vence hoy' : dd === 1 ? 'vence mañana' : `vence en ${dd} días`}`, n: `${p.c} por hacer. Sigue: ${clip(p.t, 80)}`, p: dd <= 0 ? 63 : 55, at: Date.parse(p.due), src: 'hub', url: HUB, do: 'plan', ref: clip(p.n, 60)}); }
+    if (num(hub.bandeja) >= 5) out.push({id: 'bandeja_' + hoy.replace(/-/g, ''), a: 'ernesto', k: 'ban', t: `Acomodar tu Bandeja de Nova Hub`, n: `Tienes ${hub.bandeja} cosas sin clasificar`, p: 24, at: now, src: 'hub', url: HUB, do: ''});
+    if (lh.h >= 18 && num(hub.habFaltan) > 0) out.push({id: 'hab_' + hoy.replace(/-/g, ''), a: 'ernesto', k: 'hab', t: `Te ${hub.habFaltan === 1 ? 'falta 1 hábito' : `faltan ${hub.habFaltan} hábitos`} hoy`, n: clip((hub.hab || []).join(', '), 110), p: 26, at: now, src: 'hub', url: HUB, do: ''});
   }
   if (ctx && now - num(ctx.at) < 3 * DAY) { // «sin moverse»: la copia de Nova Hub que se actualiza cuando abres la app
     const names = hub && hub.read ? new Set(arr(hub.proy).map(p => p.n)) : null;
     arr(ctx.projects).filter(p => p.pending > 0 && num(p.up) && now - p.up > 14 * DAY && (!names || names.size >= 12 || names.has(clip(p.name, 60)))).sort((a, b) => b.pending - a.pending).slice(0, 3)
-      .forEach(p => out.push({id: safeId(`est_${hash(p.name)}_${p.up}`), a: 'tiago', k: 'est', t: `${clip(p.name, 60)} lleva ${Math.floor((now - p.up) / DAY)} días sin moverse`, n: `${p.pending} por hacer. Sigue: ${clip((p.pendingList || [])[0], 80)}`, p: 30, at: p.up, src: 'hub', url: HUB, do: 'plan', ref: clip(p.name, 60)}));
+      .forEach(p => out.push({id: safeId(`est_${hash(p.name)}_${p.up}`), a: 'ernesto', k: 'est', t: `${clip(p.name, 60)} lleva ${Math.floor((now - p.up) / DAY)} días sin moverse`, n: `${p.pending} por hacer. Sigue: ${clip((p.pendingList || [])[0], 80)}`, p: 30, at: p.up, src: 'hub', url: HUB, do: 'plan', ref: clip(p.name, 60)}));
   }
   return out;
 }
 const HUB = 'https://soobroon-beep.github.io/Nova-HUB/';
 
-/* ═════════ Dora · dinero (solo reglas, nunca IA) ═════════ */
+/* ═════════ Sofía · dinero (solo reglas, nunca IA) ═════════ */
 export function parseMoney(text) { // «Compra por $1,250.00 en OXXO» → {kind, amt, who}
   const s = String(text || ''); if (isOTP(s) && !/\$/.test(s)) return null;
   const m = /(?:\$|MXN\s?|USD\s?)\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/i.exec(s) || /(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s?(?:pesos|MXN)/i.exec(s); if (!m) return null;
@@ -159,41 +159,41 @@ export function mergeMoney(list) { // el mismo movimiento llega por correo y por
   const out = []; for (const m of arr(list).filter(x => num(x.at) && num(x.amt)).sort((a, b) => a.at - b.at)) { const d = out.find(o => o.amt === m.amt && o.kind === m.kind && o.src !== m.src && !o.x2 && Math.abs(o.at - m.at) < 30 * MIN); if (d) { d.who = d.who || m.who; d.x2 = true; } else out.push(Object.assign({}, m)); }
   return out.sort((a, b) => b.at - a.at);
 }
-export function dora({money, pays, dm}, cfg, now) {
+export function sofia({money, pays, dm}, cfg, now) {
   const out = [], hoy = local(now).day, wait = Object.values(dm || {}).filter(c => c && ['espera_deposito', 'por_confirmar'].includes(c.stage) && now - num(c.updatedAt) < 10 * DAY);
   const vez = {}; // número de movimiento igual en el día: el id no cambia aunque luego llegue también el correo
   for (const m of arr(money).slice().sort((a, b) => a.at - b.at)) {
     const base = `mov_${m.kind}_${Math.round(m.amt * 100)}_${local(m.at).day.replace(/-/g, '')}`, id = safeId(base + '_' + (vez[base] = (vez[base] || 0) + 1)); if (now - m.at > 2 * DAY) continue; const lug = m.who ? ' en ' + m.who : '';
-    if (m.kind === 'rechazo') out.push({id, a: 'dora', k: 'mov', t: `Pago rechazado de ${mxn(m.amt)}${lug}`, n: `${clip(m.bank, 30)}, ${cuando(m.at, now)}`, p: 82, at: m.at, src: 'banco', do: '', now: true, money: true});
-    else if (m.kind === 'cargo' && m.amt >= cfg.cargo) out.push({id, a: 'dora', k: 'mov', t: `¿Reconoces este cargo de ${mxn(m.amt)}${lug}?`, n: `${clip(m.bank, 30)}, ${cuando(m.at, now)}`, p: 80, at: m.at, src: 'banco', do: '', now: true, money: true});
-    else if (m.kind === 'abono') { const c = wait.length === 1 ? wait[0] : null; out.push({id, a: 'dora', k: 'mov', t: `Te depositaron ${mxn(m.amt)}`, n: c ? `Puede ser el depósito de ${c.user ? '@' + c.user : 'tu cliente'}: confírmalo` : wait.length ? `Puede ser de uno de tus ${wait.length} clientes que esperan confirmación` : `${clip(m.bank, 30)}, ${cuando(m.at, now)}`, p: wait.length ? 79 : 46, at: m.at, src: 'banco', do: '', now: wait.length > 0, money: true}); }
+    if (m.kind === 'rechazo') out.push({id, a: 'sofia', k: 'mov', t: `Pago rechazado de ${mxn(m.amt)}${lug}`, n: `${clip(m.bank, 30)}, ${cuando(m.at, now)}`, p: 82, at: m.at, src: 'banco', do: '', now: true, money: true});
+    else if (m.kind === 'cargo' && m.amt >= cfg.cargo) out.push({id, a: 'sofia', k: 'mov', t: `¿Reconoces este cargo de ${mxn(m.amt)}${lug}?`, n: `${clip(m.bank, 30)}, ${cuando(m.at, now)}`, p: 80, at: m.at, src: 'banco', do: '', now: true, money: true});
+    else if (m.kind === 'abono') { const c = wait.length === 1 ? wait[0] : null; out.push({id, a: 'sofia', k: 'mov', t: `Te depositaron ${mxn(m.amt)}`, n: c ? `Puede ser el depósito de ${c.user ? '@' + c.user : 'tu cliente'}: confírmalo` : wait.length ? `Puede ser de uno de tus ${wait.length} clientes que esperan confirmación` : `${clip(m.bank, 30)}, ${cuando(m.at, now)}`, p: wait.length ? 79 : 46, at: m.at, src: 'banco', do: '', now: wait.length > 0, money: true}); }
   }
   for (const p of arr(pays)) {
     const [Y, M] = hoy.split('-').map(Number);
     for (const o of [-1, 0, 1]) { // el del mes pasado (si no lo marcaste), el de este y el que viene
       const f = new Date(Date.UTC(Y, M - 1 + o, 1)), last = new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + 1, 0)).getUTCDate(), ym = f.toISOString().slice(0, 7), due = `${ym}-${String(Math.min(p.day, last)).padStart(2, '0')}`, dd = Math.round((Date.parse(due) - Date.parse(hoy)) / DAY);
       if (dd > 3 || dd < -10 || (p.at && localMs(due, '23:59') < p.at)) continue;
-      out.push({id: safeId(`pay_${p.id}_${ym}`), a: 'dora', k: 'pay', t: `${dd < 0 ? 'Pago atrasado' : 'Pagar'}: ${p.name}${p.amt ? ', ' + mxn(p.amt) : ''}`, n: dd < 0 ? `Venció hace ${-dd} ${dd === -1 ? 'día' : 'días'}` : dd === 0 ? 'Vence hoy' : dd === 1 ? 'Vence mañana' : `Vence en ${dd} días, el ${fecha(due)}`, p: dd < 0 ? 92 : dd === 0 ? 90 : dd === 1 ? 73 : 48, at: localMs(due, '12:00'), src: 'pagos', do: '', now: dd === 0, money: true});
+      out.push({id: safeId(`pay_${p.id}_${ym}`), a: 'sofia', k: 'pay', t: `${dd < 0 ? 'Pago atrasado' : 'Pagar'}: ${p.name}${p.amt ? ', ' + mxn(p.amt) : ''}`, n: dd < 0 ? `Venció hace ${-dd} ${dd === -1 ? 'día' : 'días'}` : dd === 0 ? 'Vence hoy' : dd === 1 ? 'Vence mañana' : `Vence en ${dd} días, el ${fecha(due)}`, p: dd < 0 ? 92 : dd === 0 ? 90 : dd === 1 ? 73 : 48, at: localMs(due, '12:00'), src: 'pagos', do: '', now: dd === 0, money: true});
     }
   }
   return out;
 }
 
-/* ═════════ Bruno · tus apps ═════════ */
-export function bruno({rev, radar}, now) {
+/* ═════════ Nico · tus apps ═════════ */
+export function nico({rev, radar}, now) {
   const out = [], by = {};
   for (const i of arr(rev && rev.issues)) if (i.status !== 'resuelta') (by[i.app] = by[i.app] || []).push(i);
   for (const [app, L] of Object.entries(by)) { const alta = L.filter(i => i.sev === 'alta'), name = ((rev.apps || {})[app] || {}).name || app, first = Math.min(...L.map(i => num(i.first) || now)); if (!alta.length && !L.some(i => i.sev === 'media')) continue;
-    out.push({id: safeId(`app_${app}_${hash(L.map(i => i.id).sort().join())}`), a: 'bruno', k: 'app', t: `${clip(name, 40)}: ${L.length === 1 ? clip(L[0].title, 70) : L.length + ' fallas abiertas'}`, n: L.length === 1 ? `Desde ${cuando(first, now)}` : clip(L.slice(0, 3).map(i => i.title).join('. '), 140), p: alta.length ? 68 : 35, at: first, src: 'apps', url: '#/revision', do: '', now: alta.some(i => /no abre|en blanco|se apagó/i.test(i.title) && num(i.seen) >= 2)}); }
-  const old = (d, h, id, t) => { if (d && num(d.at) && now - d.at > h * H) out.push({id: safeId(`dorm_${id}_${local(now).day.replace(/-/g, '')}`), a: 'bruno', k: 'app', t, n: `Última señal: ${cuando(d.at, now)}`, p: 58, at: d.at, src: 'apps', url: '#/', do: ''}); };
+    out.push({id: safeId(`app_${app}_${hash(L.map(i => i.id).sort().join())}`), a: 'nico', k: 'app', t: `${clip(name, 40)}: ${L.length === 1 ? clip(L[0].title, 70) : L.length + ' fallas abiertas'}`, n: L.length === 1 ? `Desde ${cuando(first, now)}` : clip(L.slice(0, 3).map(i => i.title).join('. '), 140), p: alta.length ? 68 : 35, at: first, src: 'apps', url: '#/revision', do: '', now: alta.some(i => /no abre|en blanco|se apagó/i.test(i.title) && num(i.seen) >= 2)}); }
+  const old = (d, h, id, t) => { if (d && num(d.at) && now - d.at > h * H) out.push({id: safeId(`dorm_${id}_${local(now).day.replace(/-/g, '')}`), a: 'nico', k: 'app', t, n: `Última señal: ${cuando(d.at, now)}`, p: 58, at: d.at, src: 'apps', url: '#/', do: ''}); };
   old(rev, 9, 'rev', 'La Revisión de apps dejó de correr'); old(radar, 4, 'radar', 'Ojos de Dios dejó de correr');
   return out;
 }
 
-/* ═════════ Lupe · revisa el trabajo de los demás ═════════ */
+/* ═════════ Bere · revisa el trabajo de los demás ═════════ */
 const FRESH = {gmail: 90 * MIN, phone: 26 * H, ig: 15 * MIN, cal: 15 * MIN, hub: 15 * MIN, apps: 9 * H};
 export const SRC = {ig: 'Instagram', gmail: 'Correo y calendarios', phone: 'WhatsApp y banco del celular', cal: 'Agenda de tatuajes', hub: 'Nova Hub', apps: 'Tus apps'};
-export function lupe(items, sources, acts, now) {
+export function bere(items, sources, acts, now) {
   const checks = [], start = items.length;
   let L = items.filter(i => i && i.id && i.t && isFinite(i.p) && i.a); const rotos = start - L.length;
   const pas = L.length; L = L.filter(i => !i.exp || i.exp > now); const pasados = pas - L.length;
@@ -256,9 +256,9 @@ export async function vuelta(env, deps, {now = Date.now(), quiet = false} = {}) 
   const G = J(inn.gmail), GC = J(inn.gcal), notis = Object.entries(inn).filter(([k]) => /^w_/.test(k)).map(([, v]) => v), mon = Object.entries(inn).filter(([k]) => /^m_/.test(k)).map(([, v]) => v), mine = Object.entries(inn).filter(([k]) => /^mio_/.test(k)).map(([, v]) => v);
   sources.gmail = {on: !!num(inn.beat_gmail), at: num(inn.beat_gmail)}; sources.phone = {on: !!num(inn.beat_phone), at: num(inn.beat_phone)};
   const mails = arr(G.items), tri = cfg.mailAI ? await triage(env, mails, old.tri, now) : {}, money = mergeMoney(mon).slice(0, 80);
-  const run = {nilo: () => nilo({dm, mails, tri, notis}, now), cleo: () => cleo(mergeEvents(cal, GC.items), now), tiago: () => tiago({hub, ctx: ctx && ctx.novahub, mine}, now), dora: () => dora({money, pays: cfg.pays, dm}, cfg, now), bruno: () => bruno({rev, radar}, now)};
+  const run = {juan: () => juan({dm, mails, tri, notis}, now), pedro: () => pedro(mergeEvents(cal, GC.items), now), ernesto: () => ernesto({hub, ctx: ctx && ctx.novahub, mine}, now), sofia: () => sofia({money, pays: cfg.pays, dm}, cfg, now), nico: () => nico({rev, radar}, now)};
   const got = {}, raw = [], rotas = []; for (const [k, f] of Object.entries(run)) { try { got[k] = f(); raw.push(...got[k]); } catch { got[k] = null; rotas.push(k); } } // si un agente truena, los demás siguen
-  const R = lupe(raw, sources, acts, now); if (rotas.length) R.checks.unshift({t: 'Los cinco agentes terminaron', ok: false, n: 'Falló: ' + rotas.join(', ')}); else R.checks.unshift({t: 'Los cinco agentes terminaron', ok: true, n: ''});
+  const R = bere(raw, sources, acts, now); if (rotas.length) R.checks.unshift({t: 'Los cinco agentes terminaron', ok: false, n: 'Falló: ' + rotas.map(k => ({juan: 'Juan', pedro: 'Pedro', ernesto: 'Ernesto', sofia: 'Sofía', nico: 'Nico'})[k]).join(', ')}); else R.checks.unshift({t: 'Los cinco agentes terminaron', ok: true, n: ''});
   const open = R.items.filter(i => isOpen(i, acts, now)), sent = Object.fromEntries(Object.entries(old.sent || {}).filter(([, t]) => now - num(t) < 4 * DAY)); let digest = old.digest || null, hist = arr(old.hist), push = old.push || {};
   if (cfg.on && !quiet) {
     if (cfg.urgent && !inQuiet(cfg, now)) { // lo urgente, al momento y una sola vez

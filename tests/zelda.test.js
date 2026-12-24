@@ -1,4 +1,4 @@
-/* «Mi día con Zelda»: reglas de cada agente y una vuelta completa del servidor con todo simulado (sin red, datos inventados) */
+/* «Tareas y Pendientes»: reglas de cada agente y una vuelta completa del servidor con todo simulado (sin red, datos inventados) */
 const test = require('node:test'), assert = require('node:assert'), crypto = require('node:crypto');
 const load = () => import('../worker/zelda.mjs');
 const H = 36e5, DAY = 864e5, NOW = Date.parse('2027-01-13T21:05:00Z'); // miércoles 13 de enero, 3:05 p. m. en México
@@ -11,7 +11,7 @@ test('los códigos de verificación nunca pasan, los mensajes normales sí', asy
   for (const t of ['Quiero pintar algo de 1500', 'Hola, ¿cuánto por 15 cm?', 'Opino que 2027 pinta bien', 'nos vemos a las 4', 'código postal 94300']) assert.ok(!Z.isOTP(t), t);
   assert.ok(!/\d{4}/.test(Z.mask('CLABE 0121 8000 1234 5678 90 y tel 272 123 4567')));
 });
-test('Dora entiende cargos, depósitos y rechazos, y no confunde publicidad', async () => {
+test('Sofía entiende cargos, depósitos y rechazos, y no confunde publicidad', async () => {
   const Z = await load();
   assert.deepEqual(Z.parseMoney('Compra por $1,250.50 en OXXO Centro con tu tarjeta'), {kind: 'cargo', amt: 1250.5, who: 'OXXO Centro'});
   assert.equal(Z.parseMoney('Recibiste una transferencia de $300.00').kind, 'abono'); assert.equal(Z.parseMoney('Tu compra de $899.00 fue rechazada').kind, 'rechazo');
@@ -22,25 +22,25 @@ test('el mismo movimiento por correo y por notificación cuenta una vez; dos com
   assert.equal(Z.mergeMoney([m(NOW, 'gmail'), m(NOW + 60e3, 'phone')]).length, 1); assert.equal(Z.mergeMoney([m(NOW, 'phone'), m(NOW + 60e3, 'phone')]).length, 2);
 });
 test('pagos: avisa antes, el día y después, también a fin de mes corto y al cambiar de año', async () => {
-  const Z = await load(), f = (day, now, at = 0) => Z.dora({money: [], pays: [{id: 'p1', name: 'Renta', day, amt: 100, at}], dm: {}}, Z.DEFAULTS, now);
+  const Z = await load(), f = (day, now, at = 0) => Z.sofia({money: [], pays: [{id: 'p1', name: 'Renta', day, amt: 100, at}], dm: {}}, Z.DEFAULTS, now);
   assert.match(f(13, NOW)[0].n, /Vence hoy/); assert.ok(f(13, NOW)[0].now); assert.match(f(15, NOW)[0].n, /2 días/); assert.match(f(10, NOW)[0].n, /Venció hace 3 días/); assert.equal(f(20, NOW).length, 0);
   assert.match(f(31, Date.parse('2027-02-28T18:00:00Z'))[0].n, /Vence hoy/); assert.equal(f(1, Date.parse('2026-12-31T18:00:00Z'))[0].id, 'pay_p1_2027_01'.replace('2027_01', '202701'));
   assert.equal(f(10, NOW, NOW).length, 0, 'un pago recién agregado no nace atrasado');
 });
-test('Cleo: diseño un día antes, cita en 2 h, choques y horas raras', async () => {
+test('Pedro: diseño un día antes, cita en 2 h, choques y horas raras', async () => {
   const Z = await load(), e = (id, title, start, h = 2, x = {}) => Object.assign({id, title, start, end: start + h * H, tattoo: true, cal: 'Tatuajes'}, x), man = Z.localMs('2027-01-14', '16:00');
-  const r = Z.cleo([e('a', 'Cita con Ana', NOW + H), e('b', 'Cita con Beto', man), e('c', 'Cita con Caro', man + H), e('d', 'Cita con Dan', Z.localMs('2027-01-16', '23:30'))], NOW), t = r.map(x => x.t).join('|');
+  const r = Z.pedro([e('a', 'Cita con Ana', NOW + H), e('b', 'Cita con Beto', man), e('c', 'Cita con Caro', man + H), e('d', 'Cita con Dan', Z.localMs('2027-01-16', '23:30'))], NOW), t = r.map(x => x.t).join('|');
   assert.match(t, /Mandar diseño y ubicación: Cita con Beto/); assert.match(t, /Se enciman: Cita con Beto y Cita con Caro/); assert.match(t, /Revisa la hora de Cita con Dan/); assert.ok(r.find(x => /Ana/.test(x.t)).now);
   assert.equal(Z.mergeEvents([e('x@google.com', 'Uno', NOW)], [e('x', 'Uno (copia)', NOW)]).length, 1);
 });
-test('Nilo: quién espera, un pendiente por plática, y si ya contestaste desaparece', async () => {
+test('Juan: quién espera, un pendiente por plática, y si ya contestaste desaparece', async () => {
   const Z = await load(), dm = {c_1: {id: '1', user: 'ana', stage: 'por_cotizar', data: {idea: 'koi'}, msgs: [{f: 'c', t: 'hola', at: NOW - H}], unread: true}, c_2: {id: '2', user: 'beto', stage: 'cotizado', msgs: [{f: 'p', t: 'va', at: NOW - H}], unread: false}, c_3: {id: '3', user: 'spam', stage: 'no_cliente', msgs: [{f: 'c', t: 'x', at: NOW}], unread: true}};
-  const notis = [1, 2, 3].map(i => ({cat: 'msg', app: 'WhatsApp', who: 'Mamá', text: 'msg ' + i, at: NOW - i * 60e3})), r = Z.nilo({dm, mails: [], tri: {}, notis}, NOW);
+  const notis = [1, 2, 3].map(i => ({cat: 'msg', app: 'WhatsApp', who: 'Mamá', text: 'msg ' + i, at: NOW - i * 60e3})), r = Z.juan({dm, mails: [], tri: {}, notis}, NOW);
   assert.deepEqual(r.map(x => x.t).sort(), ['Cotizar a @ana', 'Mamá te escribió por WhatsApp']); assert.equal(r.find(x => x.k === 'wa').n, 'msg 1');
 });
-test('Lupe quita repetidos y vencidos, y confiesa lo que no se pudo leer', async () => {
-  const Z = await load(), i = (id, t, p, x = {}) => Object.assign({id, t, p, a: 'cleo', at: NOW}, x);
-  const r = Z.lupe([i('a', 'Pagar luz', 50), i('b', 'pagar  LUZ', 60), i('c', 'Ya pasó', 90, {exp: NOW - 1}), {id: 'd'}], {gmail: {on: true, at: NOW - 5 * H}, ig: {on: true, at: NOW}, phone: {on: false}, cal: {on: true, at: NOW, err: true}}, {}, NOW);
+test('Bere quita repetidos y vencidos, y confiesa lo que no se pudo leer', async () => {
+  const Z = await load(), i = (id, t, p, x = {}) => Object.assign({id, t, p, a: 'pedro', at: NOW}, x);
+  const r = Z.bere([i('a', 'Pagar luz', 50), i('b', 'pagar  LUZ', 60), i('c', 'Ya pasó', 90, {exp: NOW - 1}), {id: 'd'}], {gmail: {on: true, at: NOW - 5 * H}, ig: {on: true, at: NOW}, phone: {on: false}, cal: {on: true, at: NOW, err: true}}, {}, NOW);
   assert.deepEqual(r.items.map(x => x.id), ['b']); assert.deepEqual(r.falla.sort(), ['cal', 'gmail']); assert.equal(r.checks[0].ok, false);
   assert.match(Z.plantilla([], 0, r.falla, NOW), /En lo que sí pude revisar.*no pude leer/s);
 });

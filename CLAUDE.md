@@ -25,7 +25,7 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 - Aspecto actual: noche azul con las 20 criaturas espaciales en 3D como protagonistas; verde lima solo para lo que se toca o está encendido. Todo muy fácil de entender: poco texto, resultados claros.
 - Los agentes hacen trabajo real; no agregar salas de adorno. La revisión de apps nunca ataca ni cambia nada: solo reporta.
 - Ojos de Dios: BTC, cripto, S&P y Nasdaq en 4 h, solo fuentes gratis y pocas alertas, solo cuando hay confluencia fuerte.
-- Mi día con Zelda: máximo 5 cosas por aviso; el dinero se procesa con reglas, nunca con IA; nada se envía solo (solo borradores); si una fuente no contestó, se dice.
+- Tareas y Pendientes: máximo 5 cosas por aviso; el dinero se procesa con reglas, nunca con IA; nada se envía solo (solo borradores); si una fuente no contestó, se dice.
 - Su agente personal se llama Zelda (antes Arqui), el mismo personaje 3D de Nova Hub, Mi IA y Neural Brain. No cambiar personaje ni nombre.
 
 ## Agentes del Éxito (contenido)
@@ -43,6 +43,6 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 - `js/app.js` (interfaz) · `js/engine.js`, `js/rooms.js`, `js/tools.js` (salas) · `js/exito.js` (Taller de Éxito) · `js/arqui.js` (Zelda, arma salas) · `zelda/` (personaje 3D, igual en las cuatro apps: si se cambia aquí, copiarlo a las demás) · `css/`
 - Criaturas 3D: `js/criaturas.js` (`<nova-bot>`, a mano) · `js/criaturas-3d.js` (generado: no editar; se cambia en `src/criaturas/` y se arma con `build.mjs`) · retratos en `icons/nova/` · escenario en `js/scene.js` y `css/espacio.css`. `icons/bots/` son los iconos que entiende Nova Bot Lab de VORTEX: no tocarlos.
 - Servidor en GitHub Actions: `server/` (`exito.js`, `crew.js`, `radar.js`, `revision.js`, `taller.js`, `tts.js`) · Cloudflare: `worker/exito.mjs`
-- Mi día con Zelda (`#/zelda`): `js/dia.js`, `css/dia.css` · servidor `worker/zelda.mjs` (dentro de `sala-exito`, cada 10 min) · correo `conectores/zelda-correo.gs` · celular `android/`. `parseMoney` e `isOTP` viven en los tres y `tests/zelda-conectores.test.js` revisa que digan lo mismo.
+- Tareas y Pendientes (`#/zelda`): `js/dia.js`, `css/dia.css` · servidor `worker/zelda.mjs` (dentro de `sala-exito`, cada 10 min) · correo `conectores/zelda-correo.gs` · celular `android/`. `parseMoney` e `isOTP` viven en los tres y `tests/zelda-conectores.test.js` revisa que digan lo mismo.
 - `vortex/` es copia del motor de VORTEX: no editar aquí. `tests/sim/` simula clientes para probar a Sofi.
 - Icono de la app: los cuatro agentes (4 morado, predeterminado; 5 negro); originales en `icons/src/`, se regeneran con `scripts/app_icons.py`. En PC va sin fondo, en celular con fondo.

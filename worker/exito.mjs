@@ -671,7 +671,7 @@ export default {
         const subs = (await env.KV.get('push:subs', 'json').catch(() => null)) || [];
         return new Response(JSON.stringify({ok: true, sa: sa ? sa.client_email : '', ig: {connected: !!cfg.igToken, username: cfg.igUsername || '', exp: cfg.igExp || 0}, secret: !!env.IG_APP_SECRET, ai: !!env.GROQ_KEY, owner: !!cfg.uid, calendar: !!cfg.calendarId, push: subs.length}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
-      if (path.startsWith('/personal/')) return personalRoute(req, env, ctx, path, {config, cors, gToken}); // «Mi día con Zelda»
+      if (path.startsWith('/personal/')) return personalRoute(req, env, ctx, path, {config, cors, gToken}); // «Tareas y Pendientes»
       if (path === '/widget/clientes') return widgetClientes(req, env);
       if (path.startsWith('/srv/')) return srv(req, env, path);
       if (path === '/up/open' && req.method === 'POST') return upOpen(req, env);

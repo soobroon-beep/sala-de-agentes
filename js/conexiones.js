@@ -39,7 +39,7 @@
     if (busy || !C().user()) return last; try { const cur = await state(); if (!force && cur && Date.now() - cur.at < 20 * 6e4) return cur;
       const a = await nh(); await new Promise(ok => { const off = a.auth().onAuthStateChanged(() => { off(); ok(); }); }); if (!a.auth().currentUser) return cur; return await pull(a); } catch (e) { console.warn('Nova Hub:', e.message); return last; }
   }
-  /* «Mi día con Zelda»: deja que el servidor lea tus pendientes de Nova Hub en vivo (solo lectura y agregar a la Bandeja) */
+  /* «Tareas y Pendientes»: deja que el servidor lea tus pendientes de Nova Hub en vivo (solo lectura y agregar a la Bandeja) */
   async function link(id) {
     const a = await nh(); if (!a.auth().currentUser) await connect(); const t = await a.auth().currentUser.getIdToken();
     const r = await fetch('https://nova-hub-push.soobroon.workers.dev/widget/link', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + t}, body: JSON.stringify({id, read: true})});
