@@ -39,3 +39,21 @@ test('lib.ai: si Groq tampoco puede, espera el «Retry after» de VORTEX y le vu
   const r = await L.ai([{role: 'user', content: 'x'}]); // sin GROQ_KEY
   assert.equal(r.text, 'ya'); assert.equal(calls, 2);
 });
+
+test('groqJSON: si Groq se queda sin cupo contesta el respaldo de Nova Hub (enlace interno del Worker)', async () => {
+  const G = await import('../worker/groq.mjs'), realFetch = global.fetch; let got;
+  global.fetch = async url => /models$/.test(url) ? models(['openai/gpt-oss-120b']) : res(429, {error: 'requests per day (RPD)'}, {'retry-after': '9000'});
+  G.setBackup({fetch: async (url, o) => { got = JSON.parse(o.body); return res(200, {model: 'gemma-4 · Cloudflare', used: 'gemma', choices: [{message: {content: '{"ok":true}'}}]}); }});
+  try { assert.deepEqual(await G.groqJSON('k4', 'sis', 'usr', {maxWaitMs: 1000}), {ok: true}); assert.equal(got.task, 'json'); assert.equal(got.messages.length, 2); }
+  finally { global.fetch = realFetch; G.setBackup(null); }
+});
+
+test('lib.ai: usa primero la IA elegida y, si nada más contesta, la de respaldo', async () => {
+  const L = require('../server/lib.js'), realFetch = global.fetch; let body, vx = 0;
+  globalThis.CCTLLM = {chat: async () => { vx++; throw new Error('caída'); }};
+  global.fetch = async (url, o) => { body = JSON.parse(o.body); return res(200, {model: 'x', choices: [{message: {content: 'listo'}}]}); };
+  try {
+    L.setPick('llama'); assert.equal((await L.ai([{role: 'user', content: 'x'}])).text, 'listo'); assert.equal(body.pick, 'llama'); assert.equal(vx, 0);
+    L.setPick(''); assert.equal((await L.ai([{role: 'user', content: 'x'}])).text, 'listo'); assert.equal(body.pick, undefined); assert.equal(vx, 1);
+  } finally { global.fetch = realFetch; L.setPick(''); }
+});

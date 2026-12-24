@@ -68,6 +68,7 @@ async function salaState() { const d = await getDoc('sala'); try { return d && d
    «Retry after» de VORTEX y se le vuelve a preguntar una vez. */
 let groqMod = null;
 const sleepMs = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(ok, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); no(new Error('cancelado')); }, {once: true}); });
+let pick = ''; const setPick = v => { pick = String(v || ''); }; // la IA que elegiste en Configuración → IA de tus agentes
 async function ai(messages, o = {}) {
   const L = globalThis.CCTLLM;
   try { L.ownSave && L.ownSave(null); } catch {}
@@ -76,6 +77,8 @@ async function ai(messages, o = {}) {
     const r = await L.chat(messages, {purpose: 'text', noOwn: true, maxTokens: spec ? 1800 : json ? 1600 : 1100, temperature: spec ? .3 : json ? .2 : .5, signal: o.signal});
     const text = String(r.text || '').trim(); if (!text) throw new Error('respuesta vacía'); return {text, model: String(r.model || '')};
   };
+  const nova = async () => { groqMod = groqMod || await import('../worker/groq.mjs'); return groqMod.openBackup(messages, {json, pick, max: spec ? 1800 : json ? 1600 : 1100, temperature: spec ? .3 : json ? .2 : .5}); };
+  if (pick) { try { return await nova(); } catch (e) { errs.push('Nova Hub: ' + clip(e.message, 60)); } }
   let retryAfter = 0;
   try { return await vortex(); } catch (e) { errs.push('VORTEX: ' + clip(e.message, 80)); const m = /retry after (\d+)\s*s/i.exec(e.message); if (m) retryAfter = +m[1]; }
   if (o.signal && o.signal.aborted) throw new Error('cancelado');
@@ -89,6 +92,7 @@ async function ai(messages, o = {}) {
   if (retryAfter && retryAfter <= 60) { // el límite de VORTEX ya pasó mientras se intentaba Groq, o falta poco
     try { await sleepMs((retryAfter + 2) * 1000, o.signal); return await vortex(); } catch (e) { if (o.signal && o.signal.aborted) throw e; errs.push('VORTEX (2.º intento): ' + clip(e.message, 60)); }
   }
+  if (!pick) { try { return await nova(); } catch (e) { errs.push('Nova Hub: ' + clip(e.message, 60)); } } // otras IAs abiertas (Cloudflare)
   throw new Error('Ninguna IA respondió (' + errs.join(' · ') + ')');
 }
 
@@ -112,4 +116,4 @@ function keepEvent(e) {
 /* Recorta una lista de sesiones para que el documento quepa (Firestore: 1 MiB) */
 function fit(list, max = 850000) { const out = list.slice(); while (out.length > 3 && JSON.stringify(out).length > max) out.pop(); return out; }
 
-module.exports = {SALA_DIR, VORTEX_DIR, log, clip, loadAll, account, getDoc, setDoc, salaState, ai, push, keepEvent, fit};
+module.exports = {SALA_DIR, VORTEX_DIR, log, clip, loadAll, account, getDoc, setDoc, salaState, ai, setPick, push, keepEvent, fit};

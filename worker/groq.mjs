@@ -6,6 +6,18 @@ const PREF = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'moonshotai/kimi
 const SKIP = /allam|whisper|guard|tts|orpheus|playai|compound|prompt-guard|distil|embed/i;
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
 let cache = {at: 0, list: null};
+/* RESPALDO: si Groq se queda sin cupo o se cae, contesta el servidor de Nova Hub con sus otras IAs abiertas y gratis
+   (Cloudflare: Llama, Gemma, GLM, Mistral, Nemotron…). En el Worker se llega por el enlace interno NOVA (setBackup en exito.mjs);
+   en GitHub Actions, por internet. Las pruebas pasan su propio fetchFn y no lo usan. */
+const NOVA_AI = 'https://nova-hub-push.soobroon.workers.dev/ai';
+let nova = null; export function setBackup(service) { nova = service || null; }
+export async function openBackup(messages, {json = false, max = 1400, temperature = .5, pick = '', signal, ms = nova ? 25e3 : 90e3} = {}) {
+  const init = {method: 'POST', headers: {'content-type': 'application/json', origin: 'https://soobroon-beep.github.io'}, signal: signal || AbortSignal.timeout(ms),
+    body: JSON.stringify(Object.assign({messages, max_tokens: max, temperature, task: json ? 'json' : 'chat'}, pick ? {pick} : {}))};
+  const r = await (nova ? nova.fetch(NOVA_AI, init) : fetch(NOVA_AI, init)); if (!r.ok) throw new Error('respaldo ' + r.status);
+  const j = await r.json(), text = String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').trim();
+  if (!text) throw new Error('respaldo vacío'); return {text, model: String(j.model || 'respaldo'), used: j.used || ''};
+}
 export async function groqModels(key, fetchFn = fetch, now = Date.now()) {
   if (cache.list && now - cache.at < 3600e3) return cache.list;
   let list = PREF;
@@ -49,7 +61,15 @@ export function parseJSON(t) {
   const m = t.match(/\{[\s\S]*\}/); if (m) { try { return JSON.parse(m[0]); } catch {} }
   throw new Error('la respuesta no traía JSON');
 }
-export async function groqJSON(key, system, user, {temperature = .5, max = 2500, fetchFn = fetch, maxWaitMs = 60e3, effort = 'low', prefer = ''} = {}) {
+export async function groqJSON(key, system, user, o = {}) {
+  try { return await groqJSON0(key, system, user, o); }
+  catch (e) {
+    if (o.fetchFn && o.fetchFn !== fetch) throw e;
+    try { return parseJSON((await openBackup([{role: 'system', content: system}, {role: 'user', content: user}], {json: true, max: o.max || 2500, temperature: o.temperature})).text); }
+    catch (e2) { throw new Error(e.message + ' · ' + e2.message); }
+  }
+}
+async function groqJSON0(key, system, user, {temperature = .5, max = 2500, fetchFn = fetch, maxWaitMs = 60e3, effort = 'low', prefer = ''} = {}) {
   if (!key) throw new Error('Falta la llave de la IA (GROQ_KEY)');
   let list = await groqModels(key, fetchFn); const t0 = Date.now(); let last = '';
   if (prefer) { const see = prefer === 'qwen' ? await groqVision(key, fetchFn) : [prefer]; list = [...see.slice(0, 1), ...list.filter(m => !see.includes(m))]; }

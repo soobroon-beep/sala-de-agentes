@@ -30,12 +30,13 @@
     const old = $('link[rel="manifest"]'); if (old) { const n = old.cloneNode(); n.href = (window.__salaPC ? 'manifest-pc.webmanifest' : 'manifest.webmanifest') + '?v=3&i=' + cur; old.replaceWith(n); }
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
   }
+  async function savePrefs(o) { try { await C.set('sala_prefs', Object.assign({}, await C.get('sala_prefs'), o, {updatedAt: Date.now()})); } catch {} } // sin pisar los demás ajustes
   function choose(v, fromCloud) {
     if (!valid(v)) return;
     const changed = v !== cur; cur = v;
     try { localStorage.setItem(KEY, v); } catch {}
     apply(v); saveForSW(v).then(() => { if (changed) refreshManifest(); });
-    if (!fromCloud && C && C.user()) C.set('sala_prefs', {icon2: v, updatedAt: Date.now()}).catch(() => {});
+    if (!fromCloud && C && C.user()) savePrefs({icon2: v});
     paint();
   }
 
@@ -58,9 +59,14 @@
         <section><h3>Icono de la app</h3>
           <div class="ic-grid">${ICONS.map(i => `<button type="button" class="ic-opt" data-v="${i.id}"><img src="icons/app${i.id}-192.png?v=3" alt="" width="72" height="72"><b>${i.name}</b><small>${i.note}</small></button>`).join('')}</div>
           <p class="cfg-msg" aria-live="polite"></p></section>
+        <section><h3>IA de tus agentes</h3>
+          <select class="cfg-sel" id="cfgAI" aria-label="IA de tus agentes"><option value="">Automática (recomendada)</option>${window.SalaAI.MODELS.map(m => `<option value="${m[0]}">${m[1]}</option>`).join('')}</select>
+          <p class="cfg-note">Todas son gratis. Si una falla, sigue otra sola.</p></section>
         <section><h3>Cuenta</h3><div class="cfg-acct"></div></section>
       </div>`;
     document.body.append(bg, sh); paint();
+    const sel = sh.querySelector('#cfgAI'); sel.value = window.SalaAI.pick();
+    sel.onchange = () => { window.SalaAI.setPick(sel.value); if (C && C.user()) savePrefs({aiModel: window.SalaAI.pick()}); };
     bg.onclick = hide;
     sh.onclick = async e => {
       const o = e.target.closest('.ic-opt'); if (o) { choose(o.dataset.v); sh.querySelector('.cfg-msg').textContent = MSG; return; }
@@ -76,6 +82,6 @@
 
   apply(cur); saveForSW(cur);
   const g = $('#cfg'); if (g) g.onclick = show;
-  if (C) C.init().then(ok => { if (!ok) return; C.on(async u => { paint(); if (!u) return; try { const p = await C.get('sala_prefs'); if (p && valid(p.icon2) && p.icon2 !== cur) choose(p.icon2, true); } catch {} }); });
+  if (C) C.init().then(ok => { if (!ok) return; C.on(async u => { paint(); if (!u) return; try { const p = await C.get('sala_prefs'); if (p && valid(p.icon2) && p.icon2 !== cur) choose(p.icon2, true); if (p && p.aiModel != null) { window.SalaAI.setPick(p.aiModel); const s = $('#cfgAI'); if (s) s.value = window.SalaAI.pick(); } } catch {} }); });
   window.SalaAjustes = {open: show, icon: () => cur};
 })();

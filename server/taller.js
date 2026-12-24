@@ -51,6 +51,7 @@ function whyFailed(ctx) {
 
 async function main() {
   L.loadAll(); const {uid} = await L.account(); L.log('Cuenta encontrada. Modo automático de la Sala.');
+  L.setPick(((await L.getDoc('sala_prefs').catch(() => null)) || {}).aiModel);
   const S = await L.salaState(); globalThis.__salaMem = S.roomMem || {}; const cfgAll = S.auto || {}; const cfg = Object.assign({on: true, perRun: 2}, cfgAll.taller || {});
   const st = (await L.getDoc('sala_auto')) || {}, runs = Array.isArray(st.runs) ? st.runs : [], tried = Array.isArray(st.tried) ? st.tried : [], last = st.rooms || {};
   const status = {at: Date.now(), taller: '', rooms: [], next: Date.now() + 3 * 36e5};

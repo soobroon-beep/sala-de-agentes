@@ -324,6 +324,8 @@ a.rv-app{text-decoration:none;color:inherit}
 .ic-opt:hover{transform:translateY(-2px)}.ic-opt img{width:72px;height:72px;border-radius:17px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .ic-opt b{font-size:13px;font-weight:600}.ic-opt small{font-size:11px;color:var(--mut)}
 .ic-opt.on{border-color:rgba(34,211,238,.7);background:rgba(34,211,238,.08);box-shadow:0 0 0 1px rgba(34,211,238,.35) inset}
+.cfg-sel{width:100%;height:46px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--glass2);color:var(--txt);font:500 15px var(--f)}.cfg-sel option{background:#141a2e;color:#fff}
+.cfg-note{font-size:13px;color:var(--mut);margin:8px 2px 0;line-height:1.4}
 .cfg-msg{font-size:12px;color:var(--ok);margin:10px 2px 0;line-height:1.4}.cfg-msg:empty{display:none}
 .cfg-acct{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--glass2)}
 .cfg-u{flex:1;display:flex;align-items:center;gap:10px;min-width:0}.cfg-u img{width:36px;height:36px;border-radius:999px}.cfg-u span{min-width:0}.cfg-u b{display:block;font-size:14px}.cfg-u small{display:block;color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis}

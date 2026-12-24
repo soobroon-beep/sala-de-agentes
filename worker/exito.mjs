@@ -12,7 +12,7 @@
 import {verifyIdToken, saOf, fsGet, fsMerge, b64u, accessToken, encode, decode} from './fbauth.mjs';
 import {pushAll, addSub, vapidKeys} from './webpush.mjs';
 import {verifyGitHub} from './ghoidc.mjs';
-import {groqJSON} from './groq.mjs';
+import {groqJSON, setBackup} from './groq.mjs';
 import {personalRoute, vuelta} from './zelda.mjs';
 
 export const SALA = 'https://soobroon-beep.github.io/sala-de-agentes/';
@@ -656,6 +656,7 @@ export async function upPart(req, env, rest, ctx) {
 function cors(req) { const o = req.headers.get('origin') || ''; return {'access-control-allow-origin': o === 'https://soobroon-beep.github.io' ? o : 'https://soobroon-beep.github.io', 'access-control-allow-headers': 'content-type,authorization', 'access-control-allow-methods': 'GET,POST,OPTIONS', vary: 'origin'}; }
 export default {
   async fetch(req, env, ctx) {
+    setBackup(env.NOVA); // si Groq falla, contestan las otras IAs gratis
     const url = new URL(req.url), path = url.pathname;
     try {
       if (path === '/ig/webhook' && req.method === 'GET') { // verificación de Meta (el token de verificación no es secreto: la firma del cuerpo sí lo es)
@@ -700,6 +701,7 @@ export default {
     } catch (e) { console.warn(path, e.message); return new Response('Error: ' + clip(e.message, 200), {status: 500}); }
   },
   async scheduled(ev, env, ctx) {
+    setBackup(env.NOVA);
     if (ev.cron === '17 9 * * *') ctx.waitUntil(refreshToken(env).catch(e => console.warn('token', e.message)));
     else ctx.waitUntil(vuelta(env, {config, gToken}).catch(e => console.warn('zelda', clip(e.message, 80))).then(() => vigia(env)).catch(e => console.warn('vigía', e.message)));
   }

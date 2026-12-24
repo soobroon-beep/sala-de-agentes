@@ -1,7 +1,7 @@
 /* SALA DE AGENTES · ZELDA (antes Arqui): el agente que arma salas por ti.
    Le dices qué sala quieres (para qué sirve, qué agentes, cada cuánto) y él llena TODO el formulario: nombre, pregunta, icono y color,
    y crea los agentes uno por uno con sus instrucciones, quién revisa a quién y si funciona sola. Tú solo revisas y guardas.
-   IA propia y 100 % gratis: el modelo abierto anónimo de Pollinations (sin clave, sin créditos, aparte de la IA de VORTEX).
+   IA 100 % gratis: el servidor de Nova Hub (la IA elegida en Configuración y sus respaldos) y, si no contesta, el modelo abierto anónimo de Pollinations.
    Si prefieres, puede usar «Tu IA». Si ninguna responde, arma la sala con las plantillas y papeles de la app (nunca te deja sin sala). */
 (function () {
   'use strict';
@@ -35,6 +35,7 @@
   async function ask(messages, json) { try { const r = await ask0(messages, json); use(messages, r); return r; } catch (e) { use(messages, '', true); throw e; } }
   async function ask0(messages, json) {
     if (st.own && window.SalaAI) { try { const r = await window.SalaAI.chat(messages, {purpose: json ? 'spec' : 'text'}); if (r.text) return r.text; } catch {} }
+    if (window.SalaAI && window.SalaAI.nova) { try { return (await window.SalaAI.nova(messages, {json, maxTokens: 2400, temperature: .6})).text; } catch {} }
     return free(messages, json);
   }
   const parseJson = t => { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; } };
