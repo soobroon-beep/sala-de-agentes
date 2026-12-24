@@ -47,7 +47,7 @@ test('Bere quita repetidos y vencidos, y confiesa lo que no se pudo leer', async
 test('Zelda: la IA no puede inventar cifras y el dinero no se le manda', async () => {
   const Z = await load(), top = [{t: 'Pago de $987', n: '', money: true, k: 'mov'}, {t: 'Cotizar a @ana', n: ''}]; let seen = '';
   const good = await Z.escribe({GROQ_KEY: 'x'}, top, 2, [], NOW, async (k, s, u) => { seen = u; return {texto: 'Empieza por el movimiento de dinero y luego cotízale a Ana, que lleva rato esperando.'}; }); assert.match(good, /cotízale/); assert.ok(!/987/.test(seen));
-  assert.match(await Z.escribe({GROQ_KEY: 'x'}, top, 2, [], NOW, async () => ({texto: 'Tienes 14 pagos vencidos por 5000 pesos, corre a pagarlos.'})), /Tienes 2 pendientes/);
+  assert.match(await Z.escribe({GROQ_KEY: 'x'}, top, 2, [], NOW, async () => ({texto: 'Tienes 14 pagos vencidos por 5000 pesos, corre a pagarlos.'})), /Empieza por lo primero de la lista/);
   assert.match(await Z.escribe({GROQ_KEY: 'x'}, top, 2, ['gmail'], NOW, async () => { throw new Error('caída'); }), /no pude leer/);
 });
 test('horario de avisos: a su hora, con margen, sin repetir', async () => {
@@ -87,6 +87,11 @@ test('vuelta completa: avisa lo urgente una vez, manda el resumen una vez y resp
     await m.Z.vuelta(m.env, m.deps); assert.equal(m.pushes.length, 2, 'no repite');
     const id = (await m.api('state')).j.day.items.find(i => i.k === 'ig').id; await m.api('act', {id, s: 'done'}); assert.equal((await m.api('state')).j.day.items.find(i => i.id === id).st, 'done');
     await m.api('act', {id, s: 'snooze', u: NOW + H}); assert.equal((await m.api('state')).j.day.items.find(i => i.id === id).st, 'snooze');
+  } finally { m.fin(); }
+});
+test('el saludo no se queda viejo cuando cambian los pendientes', async t => {
+  reloj(t, Date.parse('2027-01-13T13:00:00Z')); const m = await mundo({groq: false}); try {
+    await m.api('start', {}); assert.equal((await m.api('state')).j.day.digest.n, 1); await m.api('add', {text: 'Comprar guantes'}); const d = (await m.api('state')).j.day; assert.equal(d.digest.n, d.items.filter(i => i.st === 'open').length); assert.match(d.digest.text, /Empieza por lo primero/);
   } finally { m.fin(); }
 });
 test('si el celular no recibe el aviso, lo vuelve a intentar y lo dice', async t => {

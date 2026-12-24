@@ -215,7 +215,7 @@ export function pick(items, n = 5) { const by = {}, out = []; for (const i of it
 /* ═════════ Zelda · escribe ═════════ */
 export function plantilla(top, total, falla, now) {
   const h = local(now).h, hi = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
-  let s = !top.length ? `${hi}. ${falla.length ? 'En lo que sí pude revisar no hay nada pendiente.' : 'Revisé todo lo que tengo conectado y no hay nada pendiente.'}` : `${hi}. ${total === 1 ? 'Solo tienes una cosa pendiente.' : `Tienes ${total} pendientes; empieza por el primero de la lista.`}`;
+  let s = !top.length ? `${hi}. ${falla.length ? 'En lo que sí pude revisar no hay nada pendiente.' : 'Revisé todo lo que tengo conectado y no hay nada pendiente.'}` : `${hi}. ${total === 1 ? 'Solo tienes una cosa pendiente.' : 'Empieza por lo primero de la lista; está en orden de importancia.'}`;
   if (falla.length) s += ` Ojo: no pude leer ${falla.map(k => SRC[k].toLowerCase()).join(' ni ')}.`; return s;
 }
 /* La IA solo le da voz; no puede traer cifras que no estén en la lista ni callarse una fuente caída */
@@ -272,7 +272,8 @@ export async function vuelta(env, deps, {now = Date.now(), quiet = false} = {}) 
       push = {at: now, ok: n > 0}; if (n) { sent[slot] = now; hist = [{at: now, text, n: open.length}].concat(hist).slice(0, 20); }
     }
   }
-  if (!digest || local(digest.at).day !== local(now).day) digest = {at: now, text: plantilla(pick(open), open.length, R.falla, now), ids: pick(open).map(i => i.id), n: open.length};
+  /* el saludo automático se rehace en cada vuelta; el que ya te mandó se queda mientras siga siendo cierto */
+  if (!digest || digest.auto || local(digest.at).day !== local(now).day || !digest.n !== !open.length || digest.n === 1 && open.length > 1) digest = {auto: true, at: now, text: plantilla(pick(open), open.length, R.falla, now), ids: pick(open).map(i => i.id), n: open.length};
   R.checks.push({t: 'Los avisos llegaron a tu celular', ok: push.ok !== false, n: push.ok === false ? 'Ningún celular los recibió: actívalos en Conexiones' : push.at ? '' : 'Todavía no toca ninguno'});
   const agents = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, {ok: !!v, n: v ? v.filter(i => open.some(o => o.id === i.id)).length : 0}]));
   const doc = {at: now, items: R.items, digest, hist, checks: R.checks, st: R.st, src: Object.fromEntries(Object.entries(sources).map(([k, s]) => [k, num(s.at)])), agents, money: money.slice(0, 30), tri, sent, push};
