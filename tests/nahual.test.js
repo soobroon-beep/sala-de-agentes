@@ -114,7 +114,12 @@ test('banco escrito a mano: seguro, cabe en X, no suena a anuncio y no se repite
 });
 test('redactor: usa el banco sin IA, y lo que la IA invente se rechaza', async () => {
   const N = await load(), R = require('../server/nahual/redactor.js'), base = {reglas: N, dia: '2027-01-14', temas: ['la paciencia'], hoy: 'hoy', recientes: []}; let n = 0;
-  const L = await R.posts({...base, dia: '2027-01-15', n: 2, ai: async () => { n++; throw new Error('sin IA'); }}); assert.equal(L.length, 2); assert.equal(n, 0); assert.ok(L.every(p => p.banco));
+  const red = globalThis.fetch, ai = async () => { n++; throw new Error('sin IA'); };
+  try { // sábado: todo del banco · viernes: toca noticia, sin red o con la IA caída entra uno del banco
+    const L = await R.posts({...base, dia: '2027-01-16', n: 2, ai}); assert.equal(L.length, 2); assert.equal(n, 0); assert.ok(L.every(p => p.banco));
+    globalThis.fetch = async () => { throw new Error('sin red'); }; const V = await R.posts({...base, dia: '2027-01-15', n: 2, ai}); assert.equal(V.length, 2); assert.equal(n, 0);
+    globalThis.fetch = async u => ({ok: true, json: async () => /news/.test(String(u)) ? {items: [{t: Date.now(), title: 'Bitcoin: predicción de precio'}, {t: Date.now(), title: 'Un ETF de Bitcoin recibe entradas'}]} : []}); const C = await R.posts({...base, dia: '2027-01-15', n: 2, ai}); assert.equal(C.length, 2); assert.ok(C.every(p => p.banco)); assert.ok(n > 0, 'sí le preguntó a la IA'); assert.deepEqual((await R.mercado()).noticias, ['Un ETF de Bitcoin recibe entradas']);
+  } finally { globalThis.fetch = red; }
   const mala = await R.posts({...base, n: 1, pedido: true, ai: async () => ({titulo: 'x', x: 'Si la posición baja 3 % en 5 minutos, apaga la app y no te quedes pegado.', dc: 'Lo mismo pero más largo, ¿qué opinan?'})}); assert.equal(mala.length, 0);
   let k = 0; const bien = await R.posts({...base, n: 1, pedido: true, ai: async s => /editor/.test(s) ? {ok: ++k > 0} : {titulo: 'Paciencia', x: 'La mayoría de los días no hay nada que hacer y está bien.', dc: 'Esperar también es parte del trabajo. ¿Cuánto esperan ustedes?'}}); assert.equal(bien.length, 1);
 });
