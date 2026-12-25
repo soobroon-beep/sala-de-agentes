@@ -10,4 +10,7 @@ const scenes = [S('Esta es una prueba del editor nuevo.', [3], ''), S('Aquí el 
 const plan = {story: true, scenes, hook: 'Una *prueba* del editor', lines: [], narration: scenes.map(s => s.voz).join(' '), question: '', caption: '', hashtags: [], day: '', time: '', audioTip: '', endText: 'Agenda por DM', tools: [], title: '', hookType: 'reto', hours: 0};
 const out = path.join(dir, 'reel.mp4'), t = Date.now(), r = await renderWithInkBot({clips, story: {plan, voice: true, ctx: '', hook: plan.hook}, desc: 'prueba', about: '', outFile: out, style: process.env.LOOK || 'japones', T: 28, log: console.log});
 console.log(`\nEDITOR: ${r.editor} · ${Math.round(r.T)} s · voz ${r.voiceEngine} · tardó ${Math.round((Date.now() - t) / 1000)} s`);
+// revisión automática: duración, negros, congelados y una hoja de cuadros chiquita en el registro (todo es inventado, no hay datos suyos)
+const rev = execFileSync('sh', ['-c', `ffmpeg -hide_banner -i '${out}' -vf blackdetect=d=0.1,freezedetect=n=-60dB:d=0.8 -af volumedetect -f null - 2>&1 | grep -E 'Duration|black_start|freeze_|mean_volume' || true`]).toString(); console.log(rev);
+ff(['-i', out, '-vf', `fps=12/${Math.round(r.T)},scale=150:-1,tile=6x2`, '-frames:v', '1', '-q:v', '9', path.join(dir, 'hoja.jpg')]); console.log('HOJA ' + fs.readFileSync(path.join(dir, 'hoja.jpg')).toString('base64'));
 if (r.editor !== 'pro') { console.error('El Editor Pro no terminó: salió con el clásico'); process.exit(1); } process.exit(0);
