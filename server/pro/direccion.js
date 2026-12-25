@@ -46,7 +46,7 @@ TRES PUNTOS DE PARTIDA de tu equipo: ${ops.map((o, i) => `[${i + 1}] ${B.dice(o)
 Parte del que mejor sirva a ESTA historia y cambia lo que haga falta.
 JSON: {"idea": "la idea visual en 1 frase concreta de este video", "partida": 1, "look": "", "apertura": "", "gancho": "", "rotulo": "", "cambios": "", "camara": "", "ritmo": "", "montajes": ["2 o 3"], "cierre": "", "por": "por qué esta y no otra, 1 frase"}`, {max: 1300, temperature: .85});
     r = Object.assign({}, ops[cl((+j.partida || 1) - 1, 0, 2)], B.limpia(j), fijo); idea = clip(j.idea, 200); por = clip(j.por, 200); conIA = true;
-    for (const p of Object.keys(Z)) if (no(p, r[p])) r[p] = ops.map(o => o[p]).find(k => !no(p, k)) || Object.keys(B.BANCO[p]).find(k => !no(p, k)) || r[p];
+    for (const p of [...new Set(Object.keys(Z).concat('apertura'))]) if (no(p, r[p])) r[p] = ops.map(o => o[p]).find(k => !no(p, k)) || Object.keys(B.BANCO[p]).find(k => !no(p, k)) || r[p];
     if (!fijo.musica) r.musica = B.receta({H, G, rnd, texto, calmado, fijo: Object.assign({}, r, {musica: ''})}).musica; // la música va con el look que quedó
     // la IA tiende a lo mismo: si calcó el último reel en casi todo, se cambian las partes repetidas
     if (H[0]) { const igual = B.PARTES.filter(p => p !== 'montajes' && !fijo[p] && H[0].r[p] === r[p]); if (igual.length > 3) for (const p of igual.slice(3)) r[p] = ops.map(o => o[p]).find(v => v !== H[0].r[p]) || r[p]; }

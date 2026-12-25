@@ -16,7 +16,7 @@ jobs:
         with: {node-version: 22}
       - if: inputs.ideas != ''
         run: node tests/sim/ideas.mjs ${N}
-        env: {N: '${{ inputs.ideas }}', GROQ_KEY: '${{ secrets.GROQ_KEY }}'}
+        env: {N: '${{ inputs.ideas }}', GROQ_KEY: '${{ secrets.GROQ_KEY }}', GH_API_TOKEN: '${{ github.token }}'}
       - if: inputs.ideas == ''
         run: npm install --no-save --no-audit --no-fund playwright-core@1 msedge-tts@2 >/dev/null 2>&1
       - if: inputs.ideas == ''
@@ -26,7 +26,7 @@ jobs:
         run: which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null)
       - if: inputs.ideas == ''
         run: node tests/sim/pro.mjs prueba-pro
-        env: {LOOK: '${{ inputs.look }}', GROQ_KEY: '${{ secrets.GROQ_KEY }}'}
+        env: {LOOK: '${{ inputs.look }}', GROQ_KEY: '${{ secrets.GROQ_KEY }}', GH_API_TOKEN: '${{ github.token }}'}
       - uses: actions/upload-artifact@v4
         if: always() && inputs.ideas == ''
         with: {name: reel-de-prueba, path: prueba-pro/reel.mp4, retention-days: 3}

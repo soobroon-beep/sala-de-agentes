@@ -40,6 +40,7 @@ jobs:
           ELEVEN_KEY: ${{ secrets.ELEVEN_KEY }}
           ELEVEN_VOICE: ${{ secrets.ELEVEN_VOICE }}
           CALENDARIO: ${{ inputs.calendario }}
+          GH_API_TOKEN: ${{ github.token }} # solo para preguntar cuál es la última versión de llama.cpp (respaldo sin cupo)
           REHACER: ${{ inputs.rehacer }}
           PRUEBA: ${{ inputs.prueba }}
       - name: Despierta al taller de Cripto Nahual (cada media hora; el horario de GitHub se salta horas)

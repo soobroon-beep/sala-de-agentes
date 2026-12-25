@@ -30,16 +30,30 @@ async function prende(log) {
 const pide = (body, ms) => new Promise((ok, mal) => { const b = JSON.stringify(body), r = http.request({host: '127.0.0.1', port: PUERTO, path: '/v1/chat/completions', method: 'POST', headers: {'content-type': 'application/json', 'content-length': Buffer.byteLength(b)}}, s => { let t = ''; s.setEncoding('utf8'); s.on('data', d => { t += d; }); s.on('end', () => s.statusCode === 200 ? ok(JSON.parse(t)) : mal(new Error('IA del taller ' + s.statusCode + ' ' + t.slice(0, 120)))); }); r.setTimeout(ms, () => r.destroy(new Error('IA del taller tardó demasiado'))); r.on('error', mal); r.end(b); });
 function apaga() { if (proc) { proc.kill('SIGKILL'); proc = null; } }
 process.on('exit', apaga);
+/* una pregunta a la IA del taller (la prende si hace falta) */
+async function taller(G, log, s, u, o = {}) {
+  if (!process.env.GITHUB_ACTIONS) throw new Error('solo corre en el taller'); if (muerta) throw new Error('no prendió: ' + muerta);
+  try {
+    if (!proc) { prendiendo = prendiendo || prende(log).finally(() => { prendiendo = null; }); await prendiendo; }
+    const t0 = Date.now(), j = await pide({messages: [{role: 'system', content: s}, {role: 'user', content: u}], temperature: o.temperature ?? .8, top_p: .95, top_k: 64, max_tokens: o.max || 2500, response_format: {type: 'json_object'}, chat_template_kwargs: {enable_thinking: false}}, 14 * 6e4), k = j.usage || {};
+    log(`  escribió ${k.completion_tokens || '?'} de ${k.prompt_tokens || '?'} en ${Math.round((Date.now() - t0) / 1000)} s`); return G.parseJSON(j.choices[0].message.content);
+  } catch (e) { if (!proc) muerta = e.message; throw e; }
+}
 /* ai(sistema, usuario, opciones) → objeto. Primero la del taller; si no puede, la de siempre. */
 function crea(G, log) {
   const otra = (s, u, o) => G.groqJSON(process.env.GROQ_KEY, s, u, Object.assign({temperature: .75, max: 3200, maxWaitMs: 90e3}, o));
   return async (s, u, o = {}) => {
-    if (process.env.GITHUB_ACTIONS && !muerta) try {
-      if (!proc) { prendiendo = prendiendo || prende(log).finally(() => { prendiendo = null; }); await prendiendo; }
-      const t0 = Date.now(), j = await pide({messages: [{role: 'system', content: s}, {role: 'user', content: u}], temperature: o.temperature ?? .8, top_p: .95, top_k: 64, max_tokens: o.max || 2500, response_format: {type: 'json_object'}, chat_template_kwargs: {enable_thinking: false}}, 14 * 6e4), k = j.usage || {};
-      log(`  escribió ${k.completion_tokens || '?'} de ${k.prompt_tokens || '?'} en ${Math.round((Date.now() - t0) / 1000)} s`); return G.parseJSON(j.choices[0].message.content);
-    } catch (e) { log('  IA del taller: ' + String(e.message).slice(0, 300)); if (!proc) muerta = e.message; }
+    if (process.env.GITHUB_ACTIONS && !muerta) try { return await taller(G, log, s, u, o); } catch (e) { log('  IA del taller: ' + String(e.message).slice(0, 300)); }
     return otra(s, u, o);
   };
 }
-module.exports = {crea, apaga};
+/* al revés, para los editores de video: primero la de siempre (contesta en segundos) y, si se acabó el cupo del día, la del taller (tarda unos minutos) */
+function respaldo(G, log) {
+  let sinCupo = false;
+  return async (s, u, o = {}) => {
+    let e1 = null; if (!sinCupo) try { return await G.groqJSON(process.env.GROQ_KEY, s, u, o); } catch (e) { e1 = e; sinCupo = /límite gratuito/.test(e.message); }
+    if (!process.env.GITHUB_ACTIONS || muerta) throw e1 || new Error('sin cupo'); log('  sin cupo de la IA rápida: contesta la del taller');
+    return taller(G, log, s, u, {temperature: o.temperature, max: Math.min(o.max || 2000, 2000)});
+  };
+}
+module.exports = {crea, respaldo, apaga};

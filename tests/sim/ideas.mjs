@@ -9,10 +9,10 @@ const CASOS = [
   ['Cover de un nombre con una carpa koi', 'Debajo hay un *nombre*', ['Aquí decía otra cosa.', 'La tinta vieja no se borra, se esconde.', 'La escama más oscura va justo encima.', 'Ya no se lee.']],
   ['Calavera con flores, línea gruesa', 'Una sola *línea*', ['No levanté la mano.', 'Si tiemblas se nota.', 'Luego el negro.', 'Listo.']],
   ['Mariposa pequeña en la muñeca', 'El más chico *también* cuesta', ['Mide cuatro centímetros.', 'Aquí un milímetro es mucho.', 'Trabajé con lupa.', 'Así quedó.']]];
-const ia = (sis, u, o) => g.groqJSON(process.env.GROQ_KEY, sis, u, {temperature: o.temperature, max: o.max + 900, maxWaitMs: 170e3, effort: 'medium', prefer: 'openai/gpt-oss-120b'}), hist = [], n = Math.min(CASOS.length, +process.argv[2] || 6); let con = 0;
+const R = require('../../server/nahual/ia.js').respaldo(g, console.log), ia = (sis, u, o) => R(sis, u, {temperature: o.temperature, max: o.max + 900, maxWaitMs: 170e3, effort: 'medium', prefer: 'openai/gpt-oss-120b'}), hist = [], n = Math.min(CASOS.length, +process.argv[2] || 6); let con = 0;
 for (let i = 0; i < n; i++) { const [desc, gancho, voz] = CASOS[i];
   const d = {desc, about: '', gancho, T: 40, voz: true, clips: [1, 2, 3, 4, 5].map(k => ({n: k, tipo: k < 5 ? 'video' : 'foto', dur: k < 5 ? 12 : 0, tag: k === 1 ? 'diseno' : ''})), escenas: voz.map((v, k) => ({voz: v, fin: k === 3})), hist};
   const c = await D.concepto(d, {ia, srv: null, log: console.log}); if (c.ia) con++; hist.unshift({id: 'x' + i, date: Date.now() - (n - i) * 6e4, rating: 0, receta: c.receta, style: c.receta.look});
   console.log(`\n${desc}${c.ia ? '' : '  [SIN IA]'}\n  idea: ${c.idea}\n  ${B.dice(c.receta)}\n  por qué: ${c.por}`); }
 console.log('\nVARIEDAD (opciones distintas en ' + n + ' reels):'); for (const p of B.PARTES) console.log(`  ${p}: ${new Set(hist.flatMap(h => [].concat(h.receta[p]))).size} de ${Object.keys(B.BANCO[p]).length}`);
-console.log(`\nCon IA: ${con} de ${n}`); if (con < n / 2) process.exit(1);
+console.log(`\nCon IA: ${con} de ${n}`); process.exit(con < n / 2 ? 1 : 0);

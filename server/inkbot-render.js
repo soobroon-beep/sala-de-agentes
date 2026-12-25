@@ -10,9 +10,11 @@ const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt
 
 // La voz natural del servidor (ElevenLabs / Gemini / Edge + tiempos de Whisper) disponible dentro de InkBot
 // La IA de textos del servidor (Groq, gratis, con espera de límites) para el guion por escenas del modo Historia
+/* La IA de los que escriben y editan: la rápida (Groq) y, sin cupo, la abierta que corre aquí mismo. Se apaga antes de filmar para dejar memoria. */
+let IA_ = null; const pregunta = async (log, s, u, o) => { const G = await import('../worker/groq.mjs'); IA_ = IA_ || require('./nahual/ia').respaldo(G, log); return IA_(s, u, o); };
 async function exposeAI(page, log) {
   await page.exposeFunction('__AIJSON', async (prompt, o) => {
-    try { const g = await import('../worker/groq.mjs'); return {data: await g.groqJSON(process.env.GROQ_KEY, 'Eres un guionista mexicano de documentales cortos. Escribes como se habla. Respondes solo JSON válido.', prompt, {temperature: (o && o.temperature) || .7, max: 2000, maxWaitMs: 230e3, effort: 'medium', prefer: 'qwen'})}; }
+    try { return {data: await pregunta(log, 'Eres un guionista mexicano de documentales cortos. Escribes como se habla. Respondes solo JSON válido.', prompt, {temperature: (o && o.temperature) || .7, max: 2000, maxWaitMs: 230e3, effort: 'medium', prefer: 'qwen'})}; }
     catch (e) { log('  guion: ' + String(e.message).slice(0, 140)); return {err: String(e.message)}; }
   });
 }
@@ -31,7 +33,7 @@ async function exposeVoice(page, dir, log, mood) {
 async function exposePro(page, clips, dir, log) {
   if (process.env.EDITOR_PRO === '0') return; const listos = new Map(); let n = 0;
   await page.route('**/__pro/*.mp4', rt => { const f = listos.get(rt.request().url().split('/').pop()); return f ? rt.fulfill({path: f, contentType: 'video/mp4'}) : rt.abort(); });
-  await page.exposeFunction('__HF_RENDER', async ({edl, wav}) => {
+  await page.exposeFunction('__HF_RENDER', async ({edl, wav}) => { require('./nahual/ia').apaga();
     const id = `pro-${Date.now().toString(36)}-${n++}`, w = path.join(dir, id + '.wav');
     try {
       if (wav) fs.writeFileSync(w, Buffer.from(wav, 'base64'));
@@ -46,7 +48,7 @@ async function exposePro(page, clips, dir, log) {
    antes de cortar y ya con las tomas. srv = historial del Taller para aprender de lo que aprobó o descartó. Deja la bitácora en «nota». */
 async function exposeDirector(page, {srv, log, nota = {}} = {}) {
   if (process.env.EDITOR_PRO === '0') return; const D = require('./pro/direccion'), M = new Map(); let n = 0;
-  const ia = process.env.GROQ_KEY ? async (sis, u, o) => { const g = await import('../worker/groq.mjs'); return g.groqJSON(process.env.GROQ_KEY, sis, u, {temperature: o.temperature, max: o.max + 900, maxWaitMs: 170e3, effort: 'medium', prefer: 'openai/gpt-oss-120b'}); } : null;
+  const ia = process.env.GROQ_KEY ? (sis, u, o) => pregunta(log, sis, u, {temperature: o.temperature, max: o.max + 900, maxWaitMs: 170e3, effort: 'medium', prefer: 'openai/gpt-oss-120b'}) : null;
   await page.exposeFunction('__DIRECTOR', async q => {
     try {
       if (q.fase === 'concepto') { const id = 'd' + n++, c = await D.concepto(q.d, {ia, srv, log}); M.set(id, {d: Object.assign({}, q.d, {idea: c.idea}), c}); log(`  Ciro${c.ia ? '' : ' (banco de ideas)'}: ${require('./pro/banco').dice(c.receta)}`); return {id, receta: c.receta, idea: c.idea, ritmos: D.ritmos(q.d.escenas || [], c.receta.ritmo), edit: D.EDIT[c.receta.ritmo]}; }
