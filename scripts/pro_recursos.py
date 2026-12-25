@@ -32,6 +32,7 @@ band = np.clip(((yy + wob + (xx - FW / 2) * .16) / FH * B).astype(int), 0, B - 1
 T = band * .62 + np.where(band % 2 == 0, X, 1 - X) + (br - .5) * .75; sprite('brocha', T, .02)
 r = np.random.default_rng(8); sprite('humo', noise(FH, FW, 110, r, 5) * 1.5 + (1 - yy / FH) * .55, .16)
 r = np.random.default_rng(2); g = r.random((16, 9)).astype(np.float32); gy, gx = np.mgrid[0:16, 0:9]; g += np.hypot((gx - 4) / 4, (gy - 7.5) / 8) * .9; sprite('mosaico', cv2.resize(g, (FW, FH), interpolation=cv2.INTER_NEAREST), .03)
+n_ = 7; tira = np.floor((xx + (yy - FH / 2) * .1) / FW * n_).clip(0, n_ - 1); den = ((xx + (yy - FH / 2) * .1) / FW * n_) % 1; sprite('persiana', tira * .11 + den * .55, .012)  # persianas inclinadas
 # brochazo que va detrás de una palabra
 r = np.random.default_rng(21); h, w = 220, 1000; y, x = np.mgrid[0:h, 0:w].astype(np.float32); e = noise(h, w, 40, r, 4, 9, .25); top = 22 + 20 * noise(1, w, 160, r, 3)[0]; bot = h - 24 - 22 * noise(1, w, 130, r, 3)[0]
 a = np.clip((y - top) / 5, 0, 1) * np.clip((bot - y) / 5, 0, 1); L = 30 + 70 * e[:, :1]; R_ = w - 40 - 190 * noise(h, w, 18, r, 3, 3, .3)[:, :1]; a *= np.clip((x - L) / 14, 0, 1) * np.clip((R_ - x) / 26, 0, 1); dry = np.clip((x / w - .45) * 1.7, 0, 1); a *= 1 - dry * (e > .56) * .85

@@ -24,6 +24,38 @@ test('todos los stickers caben en la escena', () => {
   d.overlays.push({type: 'loc', text: 'Orizaba', sub: 'x', from: 4, to: 6}, {type: 'comment', text: '¿?', from: 0, to: 3}, {type: 'question', text: '¿?', from: 21, to: 25}, {type: 'circle', from: 21, to: 24}, {type: 'countdown', from: 18.5, to: 20}, {type: 'part', text: 'PARTE 1', from: 1, to: 27}, {type: 'counter', hours: 3, a: 3, b: 20, from: 3, to: 21}, {type: 'slider', src: {file: 'a.mp4', t: 1}, from: 20, to: 22.3}, {type: 'title', text: 'Dragón', sub: 'x', from: 21, to: 24}, {type: 'big', text: '¿A o *B*?', from: 21, to: 24}, {type: 'pill', text: 'algo largo que ocupa más de un renglón', from: 5, to: 7}, {type: 'progress', from: 0, to: 30}, {type: 'logo', from: 1, to: 30}, {type: 'ablabel', text: 'A', from: 1, to: 2}, {type: 'split', srcA: {file: 'a.mp4', t: 1}, srcB: {file: 'f.jpg', t: null}, q: '¿A o B?', from: 4, to: 6});
   const E = arma(d, dims); assert.ok(!/NaN|undefined/.test(E.html));
 });
+const B = require('../server/pro/banco'), D = require('../server/pro/direccion');
+const grande = () => { const d = base(); d.shots[0].tag = 'antes'; d.shots.splice(5, 1, Object.assign({}, d.shots[5], {outEnd: 25, outDur: 5}), Object.assign({}, d.shots[5], {outStart: 25, outDur: 5, scene: 6, tr: 'dissolve', flash: false})); d.scenes = [{voz: 'a'}, {voz: 'b', texto: 'Uno'}, {voz: 'c', efecto: 'golpe', texto: 'Dos'}, {voz: 'd', texto: 'Tres'}, {voz: 'e', texto: 'Cuatro'}, {voz: 'f', fin: true, texto: 'Cinco'}, {voz: 'g', fin: true, texto: 'Seis'}]; return d; };
+test('cada opción del banco existe en el editor y arma una escena sana', () => {
+  for (const p of B.PARTES) for (const v of Object.keys(B.BANCO[p])) {
+    const d = grande(); d.receta = B.receta({rnd: B.azar(v.length + p.length)}); d.receta[p] = p === 'montajes' ? [v] : v; d.sty.key = d.receta.look; d.sty.hook.font = LOOK[d.receta.look].tit; d.overlays[2].from = 8.2; if (p === 'montajes') d.scenes.forEach((s, i) => { s.montaje = i === 3 || i === 5 ? v : ''; });
+    d.shots.forEach((s, i) => { s.cam = D.CAMARAS[i % D.CAMARAS.length]; }); const E = arma(d, dims); if (p === 'montajes') assert.ok(E.bloques.some(b => b.m === v), v);
+    assert.ok(!/NaN|undefined|Infinity/.test(E.html), p + ' ' + v); const ids = [...E.html.matchAll(/ id="([^"]+)"/g)].map(x => x[1]); assert.strictEqual(new Set(ids).size, ids.length, p + ' ' + v);
+    for (const o of ops(E.html)) { const id = o[0].match(/^#([\w]+)/); assert.ok(id && ids.includes(id[1]), `${p} ${v} anima ${o[0]}`); assert.ok(o[3] >= 0 && o[3] <= 30.01); }
+  }
+  for (const [k, t] of Object.entries(D.CORTES)) { const d = grande(); d.shots[2].tr = t; assert.ok(!/NaN|undefined/.test(arma(d, dims).html), k); }
+});
+test('las reglas del oficio corrigen a la IA', () => {
+  for (let n = 0; n < 60; n++) {
+    const e = grande(), r = B.receta({rnd: B.azar(n + 1)}), loca = {}, esc = {}; e.shots.forEach((s, i) => { loca[i] = {tr: 'whip', cam: 'empujon'}; }); e.scenes.forEach((s, i) => { esc[i] = {montaje: 'duo', texto: 'Texto ' + i}; });
+    const m = D.revisa(e, r, n % 2 ? loca : {}, n % 2 ? esc : {}, B.azar(n)), T = m.tomas; assert.strictEqual(T.length, e.shots.length); assert.strictEqual(T[T.length - 1].cam, 'descubre');
+    T.forEach((t, i) => { if (i > 1) assert.ok(!(t.cam === T[i - 1].cam && t.cam === T[i - 2].cam), 'tres cámaras iguales'); if (i > 1 && t.tr && t.tr !== 'punch') assert.notStrictEqual(t.tr, T[i - 1].tr); });
+    const mo = m.escenas.map(x => x.montaje); assert.ok(mo.filter(Boolean).length <= 3 && !mo[0] && !mo[mo.length - 1]); assert.ok(m.escenas.filter(x => x.texto).length <= 4 && !m.escenas[0].texto); assert.ok(T[5].tr, 'el resultado entra con algo');
+  }
+});
+test('Ciro, Remi y Dara: usa lo que dice la IA, ignora inventos y sin IA también sale', async () => {
+  const d = {desc: 'dragón', about: '', gancho: 'Un *dragón* que no cabía', T: 30, voz: true, clips: [{n: 1, tipo: 'video', dur: 9, tag: 'antes', que: ''}, {n: 2, tipo: 'video', dur: 9, tag: '', que: ''}, {n: 3, tipo: 'video', dur: 9, tag: '', que: ''}, {n: 4, tipo: 'foto', dur: 0, tag: '', que: ''}], escenas: [], fijo: {look: 'cine'}, hist: []};
+  const ia = async (sis, u) => /CIRO, director/.test(sis) ? {idea: 'Todo pegado a la aguja', partida: 2, look: 'neon', gancho: 'mascara', cambios: 'inventado', montajes: ['lupa', 'holograma']} : /REMI/.test(sis) ? {tomas: [{n: 2, entra: 'humo', camara: 'panea'}, {n: 99, entra: 'x'}]} : {escenas: [{n: 3, montaje: 'lupa', texto: 'Tinta vieja'}, {n: 4, montaje: '', texto: '¡5 horas increíbles!'}]};
+  const c = await D.concepto(d, {ia, srv: {items: {}}, rnd: B.azar(3)}); assert.strictEqual(c.receta.look, 'cine'); assert.strictEqual(c.receta.gancho, 'mascara'); assert.ok(B.BANCO.cambios[c.receta.cambios]); assert.ok(c.receta.montajes.includes('lupa') && c.receta.montajes.every(m => B.BANCO.montajes[m]));
+  const m = await D.montaje(grande(), c.receta, Object.assign({idea: c.idea}, d), {ia, rnd: B.azar(4)}); assert.strictEqual(m.tomas[2].cam, 'panea'); assert.strictEqual(m.escenas[2].texto, 'Tinta vieja'); assert.strictEqual(m.escenas[3].texto, ''); assert.strictEqual(m.escenas[2].montaje, 'lupa');
+  const roto = async () => { throw new Error('sin cupo'); }, c2 = await D.concepto(d, {ia: roto, srv: null, rnd: B.azar(5)}), m2 = await D.montaje(grande(), c2.receta, d, {ia: roto}); assert.ok(c2.receta.gancho && m2.tomas.length); D.resumen(c2, m2, grande()).forEach(x => assert.ok(x.t.length > 10));
+});
+test('aprende: lo que no le gusta sale menos, lo que le gusta más, y no se repite', () => {
+  const now = Date.now(), H = []; for (let i = 0; i < 5; i++) H.push({date: now - (i + 6) * 864e5, receta: {look: 'cine', cambios: 'golpe'}, rating: -1, gusto: {cambios: -1}}, {date: now - (i + 6) * 864e5, receta: {look: 'lujo', cambios: 'brocha'}, rating: 2});
+  const h = B.historial(null, H, now), G = B.gustos(h, now), c = {}, rnd = B.azar(9); assert.ok(B.gusto(G, 'cambios', 'brocha') > .5 && B.gusto(G, 'cambios', 'golpe') < -.5); assert.ok(B.gusto(G, 'look', 'cine') > -.3, 'culpa solo a lo que él dijo');
+  for (let i = 0; i < 1500; i++) { const x = B.receta({G, rnd}).cambios; c[x] = (c[x] || 0) + 1; } assert.ok(c.brocha > (c.golpe || 0) * 2); assert.match(B.sabe(G).texto, /LE GUSTA.*brocha.*NO LE GUSTA.*golpe/s);
+  const S = new Set(); let R = []; for (let i = 0; i < 40; i++) { const x = B.receta({H: R, rnd, material: {clips: 4, fotos: 1}}); S.add(JSON.stringify(x)); if (R[0]) assert.ok(B.PARTES.filter(p => p !== 'montajes' && x[p] === R[0].r[p]).length <= 6); R.unshift({at: now, r: x, nota: 0, gusto: {}}); } assert.ok(S.size === 40); assert.ok(B.cuantas() > 1e6);
+});
 test('composiciones: pocas, nunca seguidas, nunca en el gancho ni en el final', () => {
   const d = base(); d.scenes.forEach(s => { s.montaje = 'duo'; }); const m = M.elige(d).map(e => e.m); assert.strictEqual(m[0], ''); assert.strictEqual(m[m.length - 1], ''); assert.ok(m.filter(Boolean).length <= M.MAXIMO); m.forEach((x, i) => assert.ok(!(x && m[i + 1])));
   const e = base(); e.exact = true; assert.ok(M.elige(e).every(x => !x.m)); // viral clonado: sus cortes tal cual

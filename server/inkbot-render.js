@@ -42,8 +42,22 @@ async function exposePro(page, clips, dir, log) {
   });
 }
 
+/* 🎬 EL EQUIPO DE EDICIÓN dirige cada reel: Ciro (idea), Remi (cortes y cámara) y Dara (composición y texto). InkBot les pregunta dos veces:
+   antes de cortar y ya con las tomas. srv = historial del Taller para aprender de lo que aprobó o descartó. Deja la bitácora en «nota». */
+async function exposeDirector(page, {srv, log, nota = {}} = {}) {
+  if (process.env.EDITOR_PRO === '0') return; const D = require('./pro/direccion'), M = new Map(); let n = 0;
+  const ia = process.env.GROQ_KEY ? async (sis, u, o) => { const g = await import('../worker/groq.mjs'); return g.groqJSON(process.env.GROQ_KEY, sis, u, {temperature: o.temperature, max: o.max + 900, maxWaitMs: 170e3, effort: 'medium', prefer: 'openai/gpt-oss-120b'}); } : null;
+  await page.exposeFunction('__DIRECTOR', async q => {
+    try {
+      if (q.fase === 'concepto') { const id = 'd' + n++, c = await D.concepto(q.d, {ia, srv, log}); M.set(id, {d: Object.assign({}, q.d, {idea: c.idea}), c}); log(`  Ciro${c.ia ? '' : ' (banco de ideas)'}: ${require('./pro/banco').dice(c.receta)}`); return {id, receta: c.receta, idea: c.idea, ritmos: D.ritmos(q.d.escenas || [], c.receta.ritmo), edit: D.EDIT[c.receta.ritmo]}; }
+      const x = M.get(q.id); if (!x) return {err: 'sin concepto'}; const m = await D.montaje(q.edl, x.c.receta, x.d, {ia, log}); nota.receta = x.c.receta; nota.idea = x.c.idea; nota.trail = D.resumen(x.c, m, q.edl);
+      log(`  Remi y Dara${m.ia ? '' : ' (reglas del oficio)'}: ${m.tomas.filter(t => t.tr === '').length} cortes secos · ${m.escenas.map(e => e.montaje).filter(Boolean).join(', ') || 'pantalla completa'}`); return {tomas: m.tomas, escenas: m.escenas};
+    } catch (e) { log('  dirección: ' + String(e.message).slice(0, 160)); return {err: String(e.message).slice(0, 160)}; }
+  });
+}
+
 /* clips: [{file, name, type, note, city}] · plan: formato de InkBot {hook, lines, narration, caption, hashtags, day, time, audioTip, endText} */
-async function renderWithInkBot({clips, editor, plan, tpl, about, desc, outFile, voice, music = 'beat', beatStyle, hookMode, style, lookPatch, ref, T: secs, story, genero, log = console.log, timeoutMs = 45 * 60e3}) {
+async function renderWithInkBot({clips, editor, srv, receta, idea, pedido, plan, tpl, about, desc, outFile, voice, music = 'beat', beatStyle, hookMode, style, lookPatch, ref, T: secs, story, genero, log = console.log, timeoutMs = 45 * 60e3}) {
   if (!CHROME) throw new Error('No hay Google Chrome en este servidor');
   const {chromium} = require('playwright-core');
   const browser = await chromium.launch({executablePath: CHROME, headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--enable-features=VaapiVideoEncoder', '--disable-dev-shm-usage']});
@@ -55,7 +69,7 @@ async function renderWithInkBot({clips, editor, plan, tpl, about, desc, outFile,
     if (process.env.GROQ_KEY || process.env.GEMINI_KEY) await ctx.addInitScript(k => { window.__VISION_KEYS = k; }, {groq: process.env.GROQ_KEY || '', gemini: process.env.GEMINI_KEY || ''});
     const page = await ctx.newPage();
     page.on('console', m => { if (m.type() === 'error') log('  InkBot: ' + m.text().slice(0, 160)); });
-    if (editor !== 'clasico') await exposePro(page, clips, path.dirname(outFile), log);
+    const nota = {}; if (editor !== 'clasico') { await exposePro(page, clips, path.dirname(outFile), log); await exposeDirector(page, {srv, log, nota}); }
     await page.goto(INKBOT, {waitUntil: 'load', timeout: 90e3});
     await page.waitForFunction(() => window.REELS && window.REELS._t && window.REELS._t.createOne, null, {timeout: 60e3});
     // tus clips entran como archivos reales (igual que cuando los eliges en el celular), en tu orden
@@ -73,7 +87,7 @@ async function renderWithInkBot({clips, editor, plan, tpl, about, desc, outFile,
       await page.setInputFiles('#exito-ref', ref.file); hasRef = true;
     }
     const dl = page.waitForEvent('download', {timeout: timeoutMs}); dl.catch(() => {}); // si InkBot falla antes, el error que cuenta es el de abajo
-    const res = await page.evaluate(async ({info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote, secs, story}) => {
+    const res = await page.evaluate(async ({info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote, secs, story, receta, idea, pedido}) => {
       const R = window.REELS, T = R._t; R.open();
       try { await document.fonts.load('150px "Bebas Neue"'); await document.fonts.load('900 70px Montserrat'); await document.fonts.load('800 50px Montserrat'); if (T.loadFonts) await T.loadFonts(); } catch {}
       T.S.clips.forEach((c, i) => { c.city = info[i] && info[i].city; c.note = info[i] && info[i].note; });
@@ -86,14 +100,14 @@ async function renderWithInkBot({clips, editor, plan, tpl, about, desc, outFile,
       if (hasRef) { try { const f = document.getElementById('exito-ref').files[0], c = await T.cloneFromVideo(f, '', refNote || '', () => {}); c.hasAudio = false; c.name = 'Ritmo del viral de referencia'; const LSK = 'reels-tpl-v1', cur = JSON.parse(localStorage.getItem(LSK) || '[]'); cur.push(c); localStorage.setItem(LSK, JSON.stringify(cur)); key2 = c.id; cloneInfo = {cuts: c.cuts.length, dur: c.dur}; } catch (e) { cloneInfo = {err: String(e && e.message || e)}; } }
       let voice = null; // voz narrada (hecha en el servidor) con el tiempo de cada palabra → subtítulos karaoke
       if (vb) { try { const bin = Uint8Array.from(atob(vb.b64), ch => ch.charCodeAt(0)), buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bin.buffer); voice = {buffer: buf, words: vb.words && vb.words.length ? vb.words : null, engine: 'edge', dur: buf.duration}; if (!voice.words) { if (T.alignWhole && T.refineWords) voice.words = T.refineWords(buf, T.alignWhole(buf, plan.narration || '')); else { const ws = String(plan.narration || '').split(/\s+/).filter(Boolean), d = buf.duration / Math.max(1, ws.length); voice.words = ws.map((w, i) => ({w, start: i * d, end: (i + 1) * d - .03})); } } } catch (e) { voice = null; } }
-      const extra = {beatStyle: beatStyle || undefined, hookMode: hookMode || undefined, T: secs || undefined, style: style || undefined, lookPatch: lookPatch || undefined}; // look de la edición que eligió Dara
+      const extra = {receta: receta || undefined, idea: idea || undefined, pedido: pedido || undefined, beatStyle: beatStyle || undefined, hookMode: hookMode || undefined, T: secs || undefined, style: style || undefined, lookPatch: lookPatch || undefined}; // look de la edición que eligió Dara
       const r = await T.createOne(key2, 0, () => {}, story && key2 === 'historia' ? Object.assign(extra, {storyCtx: story.ctx, storyHook: story.hook, storyStrict: story.strict, plan: story.plan || undefined}, story.voice ? {voiceOn: true} : {voiceOff: true}) : Object.assign(extra, voice ? {plan: plan || undefined, voiceOn: true, voice} : {plan: plan || undefined, voiceOff: true}));
       const a = document.createElement('a'); a.href = r.url; a.download = 'reel.mp4'; document.body.appendChild(a); a.click();
       return {editor: r.editor || 'clasico', hookMode: r.look && r.look.hookMode || '', clone: cloneInfo, beatStyle: r.beatStyle || '', voice: !!r.voice, voiceEngine: r.voice || '', audioMode: T.S.audio, tpl: cloneInfo && !cloneInfo.err ? key : key, tplName: r.tplName, style: r.style || '', styleName: r.styleName || '', seen: r.seen || '', seenWarn: r.seenWarn || [], seenBy: r.seenBy || '', tools: r.tools || [], T: r.T, hook: r.hook, warn: r.warn || '', plan: r.plan, look: r.look || null, visionErr: r.visionErr || '', vision: T.S.vision ? JSON.parse(JSON.stringify(Object.assign({}, T.S.vision, {refs: undefined}))) : null, clips: report, edl: T.lastEDL || null};
-    }, {info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote: ref && ref.note, secs, story: story ? {ctx: story.ctx || '', hook: story.hook || '', plan: story.plan || null, vision: story.vision || null, voice: story.voice !== false, strict: !!story.strict} : null});
+    }, {receta: receta || null, idea: idea || '', pedido: pedido || '', info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote: ref && ref.note, secs, story: story ? {ctx: story.ctx || '', hook: story.hook || '', plan: story.plan || null, vision: story.vision || null, voice: story.voice !== false, strict: !!story.strict} : null});
     const d = await dl; await d.saveAs(outFile);
     if (!fs.existsSync(outFile) || fs.statSync(outFile).size < 50e3) throw new Error('InkBot entregó un video vacío');
-    return res;
+    return Object.assign(res, nota);
   } finally { await browser.close().catch(() => {}); }
 }
 
@@ -101,7 +115,7 @@ async function renderWithInkBot({clips, editor, plan, tpl, about, desc, outFile,
 /* ☁️ Reels en la nube: arma el reel EXACTAMENTE como lo pediste en el Creador de Reels del celular.
    snap = {S: tus elecciones (plantilla, estilo, audio, gancho, versiones…), ls: tus ajustes guardados de Reels, clips: [{city}], audio}
    Corre el mismo «Crear reel» del celular (createAll) y descarga cada versión. */
-async function renderCloud({clips, audio, snap, outDir, log = console.log, timeoutMs = 70 * 60e3}) {
+async function renderCloud({clips, audio, snap, srv, outDir, log = console.log, timeoutMs = 70 * 60e3}) {
   if (!CHROME) throw new Error('No hay Google Chrome en este servidor');
   const {chromium} = require('playwright-core');
   const browser = await chromium.launch({executablePath: CHROME, headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--enable-features=VaapiVideoEncoder', '--disable-dev-shm-usage']});
@@ -111,7 +125,7 @@ async function renderCloud({clips, audio, snap, outDir, log = console.log, timeo
     if (process.env.GROQ_KEY || process.env.GEMINI_KEY) await ctx.addInitScript(k => { window.__VISION_KEYS = k; }, {groq: process.env.GROQ_KEY || '', gemini: process.env.GEMINI_KEY || ''});
     const page = await ctx.newPage();
     page.on('console', m => { if (m.type() === 'error') log('  InkBot: ' + m.text().slice(0, 160)); });
-    await exposeVoice(page, outDir, log); if (process.env.GROQ_KEY) await exposeAI(page, log); await exposePro(page, clips, outDir, log);
+    await exposeVoice(page, outDir, log); if (process.env.GROQ_KEY) await exposeAI(page, log); await exposePro(page, clips, outDir, log); await exposeDirector(page, {srv, log});
     await page.goto(INKBOT, {waitUntil: 'load', timeout: 90e3});
     await page.waitForFunction(() => window.REELS && window.REELS._t && window.REELS._t.createAll, null, {timeout: 60e3});
     await page.evaluate(() => { window.REELS.open(); window.REELS._t.S.clips = []; });
@@ -133,7 +147,7 @@ async function renderCloud({clips, audio, snap, outDir, log = console.log, timeo
       await T.createAll();
       if (!S.results.length) { const e = document.querySelector('#rv-results .rv-err'); throw new Error(e ? e.textContent.replace(/^⚠\s*/, '') : 'InkBot no terminó el video'); }
       let hist = []; try { const ids = S.results.map(r => r.id); hist = (JSON.parse(localStorage.getItem('reels-hist-v1') || '[]') || []).filter(h => ids.includes(h.id)); } catch {}
-      return {hist, res: S.results.map(r => ({editor: r.editor || 'clasico', type: r.blob && r.blob.type || '', tplName: r.tplName || '', styleName: r.styleName || '', T: r.T, warn: r.warn || '', trendTip: r.trendTip || '', seen: r.seen || '',
+      return {hist, res: S.results.map(r => ({hid: r.id, idea: r.idea || '', editor: r.editor || 'clasico', type: r.blob && r.blob.type || '', tplName: r.tplName || '', styleName: r.styleName || '', T: r.T, warn: r.warn || '', trendTip: r.trendTip || '', seen: r.seen || '',
         plan: {hook: r.plan.hook || '', caption: r.plan.caption || '', hashtags: r.plan.hashtags || [], day: r.plan.day || '', time: r.plan.time || '', audioTip: r.plan.audioTip || ''}}))};
     }, {snap, info: snap.clips || [], hasAudio: !!audio});
     let tmo; const out = await Promise.race([work, new Promise((_, ko) => { tmo = setTimeout(() => ko(new Error('Tardó demasiado en armarse')), timeoutMs); })]).finally(() => clearTimeout(tmo));
@@ -149,4 +163,4 @@ async function renderCloud({clips, audio, snap, outDir, log = console.log, timeo
   } finally { await browser.close().catch(() => {}); }
 }
 
-module.exports = {renderWithInkBot, renderCloud, exposePro, CHROME};
+module.exports = {renderWithInkBot, renderCloud, exposePro, exposeDirector, CHROME};

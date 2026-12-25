@@ -71,12 +71,12 @@ async function runCloud({app, srv, save, driveGet, driveList, putMedia, push, tm
       const af = j.files.find(f => f.role === 'audio'); let audio = null;
       if (af) { try { audio = await getFile(af, path.join(dir, 'audio' + ((String(af.name).match(/\.[a-z0-9]+$/i) || [''])[0] || '.bin')), driveGet); } catch (e) { log('  ☁️ sin tu audio: ' + clip(e.message, 80)); } }
       log(`  ☁️ «${clip(j.title, 40)}»: ${clips.length} clip(s)${audio ? ' + audio' : ''} · plantilla ${(snap.S || {}).tpl || 'auto'} · ${(snap.S || {}).versions || 1} versión(es)`);
-      const r = await renderCloud({clips, audio, snap, outDir: dir, log});
+      const r = await renderCloud({clips, audio, snap, srv, outDir: dir, log});
       const media = [];
       for (const [i, v] of r.files.entries()) {
         const out = finalMp4(v.file, path.join(dir, `final-${i}.mp4`)), th = thumbOf(out, path.join(dir, `th-${i}.jpg`)), tag = Date.now().toString(36);
         media.push({url: dry ? 'dry' : await putMedia(`nube-${j.id}-${i}-${tag}.mp4`, out, 'video/mp4'), thumb: dry ? '' : await putMedia(`nube-${j.id}-${i}-${tag}.jpg`, th, 'image/jpeg'), secs: Math.round(dur(out)),
-          tplName: v.tplName, styleName: v.styleName, hook: String(v.plan.hook || '').replace(/\*/g, ''), caption: v.plan.caption, hashtags: v.plan.hashtags, day: v.plan.day, time: v.plan.time, warn: v.warn, trendTip: v.trendTip});
+          hid: v.hid || '', idea: v.idea || '', tplName: v.tplName, styleName: v.styleName, hook: String(v.plan.hook || '').replace(/\*/g, ''), caption: v.plan.caption, hashtags: v.plan.hashtags, day: v.plan.day, time: v.plan.time, warn: v.warn, trendTip: v.trendTip});
       }
       Object.assign(st, {status: 'listo', doneAt: Date.now(), mins: Math.round((Date.now() - t0) / 6e4), media, hist: (r.hist || []).slice(0, 3), err: ''});
       n++; log(`  ☁️ listo en ${st.mins} min: ${media.length} video(s) · editor ${r.files.map(f => f.editor || 'clasico').join(', ')}`);

@@ -297,12 +297,12 @@ function dara(srv, {tpl, item, prev}) {
   const pub = Object.values(srv.items || {}).filter(s => s.ig && s.metrics && s.plan && s.plan.estilo), by = {};
   pub.forEach(s => { const v = +(s.metrics.views || s.metrics.reach || 0); by[s.plan.estilo] = by[s.plan.estilo] || {n: 0, v: 0}; by[s.plan.estilo].n++; by[s.plan.estilo].v += v; });
   const best = Object.entries(by).filter(([, o]) => o.n >= 2).sort((a, b) => b[1].v / b[1].n - a[1].v / a[1].n)[0];
-  if (best && !recent.includes(best[0]) && Math.random() < .5) return {style: best[0], patch, why: `${LOOKS[best[0]].name}: es el look que mejor te ha rendido (${Math.round(best[1].v / best[1].n)} reproducciones promedio)`};
+  if (best && !recent.includes(best[0]) && Math.random() < .5) return {libre: true, style: best[0], patch, why: `${LOOKS[best[0]].name}: es el look que mejor te ha rendido (${Math.round(best[1].v / best[1].n)} reproducciones promedio)`};
   const calm = ['narrado', 'significado', 'asmr', 'marca', 'cuidados', 'cliente', 'local'].includes(tpl), txt = String((item && item.about) || '');
   const jp = /jap|koi|carpa|hannya|drag[oó]n|oni|samur|geisha|tigre|kitsune|f[eé]nix|peon[ií]a|sakura|cerezo|irezumi/i.test(txt);
   const w = keys.map(k => { let x = 1; if (recent.includes(k)) x *= .3; if (calm && ['cine', 'minimal', 'japones'].includes(k)) x += .6; if (!calm && ['viral', 'oscuro', 'neon'].includes(k)) x += .5; if (jp && k === 'japones') x += .9; return x; });
   let r = Math.random() * w.reduce((a, b) => a + b, 0), k = keys[0]; for (let i = 0; i < keys.length; i++) { r -= w[i]; if (r <= 0) { k = keys[i]; break; } }
-  return {style: k, patch, why: `${LOOKS[k].name}${jp && k === 'japones' ? ' (le queda al diseño japonés)' : calm ? ' (video calmado)' : ' (video con energía)'}, distinto a los últimos`};
+  return {libre: true, style: k, patch, why: `${LOOKS[k].name}${jp && k === 'japones' ? ' (le queda al diseño japonés)' : calm ? ' (video calmado)' : ' (video con energía)'}, distinto a los últimos`};
 }
 function beto(srv, tpl, look) {
   if (look && LOOKS[look] && Math.random() < .75) { const m = LOOKS[look].music, s = m[Math.floor(Math.random() * m.length)]; return {style: s, why: `${BEAT_STYLES[s]}: va con el look ${LOOKS[look].name}`}; }
@@ -329,6 +329,7 @@ function irisFrames(video, dur, reveal, dir) {
 async function iris({video, dur, reveal, plan, dir, key = process.env.GROQ_KEY, round = 0}) {
   if (!key) throw new Error('sin GROQ_KEY');
   const fr = irisFrames(video, dur, reveal || 0, dir); if (fr.length < 3) throw new Error('no pude sacar cuadros del reel');
+  let medio = ''; if (dur > 14) try { const ts = [.18, .34, .5, .66].map(k => dur * k).concat([dur - .9]), fs5 = ts.map((t, i) => { const f = `${dir}-medio${i}.jpg`; execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-vf', 'scale=324:576', '-q:v', '5', f]); return f; }); medio = dir + '-medio.jpg'; execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...fs5.flatMap(f => ['-i', f]), '-filter_complex', fs5.map((_, i) => `[${i}:v]`).join('') + 'hstack=inputs=5', '-frames:v', '1', '-q:v', '5', medio]); } catch { medio = ''; }
   const prompt = `Eres Iris, editora y crítica de Reels virales de tatuaje (la cuenta es de un tatuador japonés/neo-japonés de Orizaba). Te paso una tira con ${fr.length} cuadros del Reel YA EDITADO, de izquierda a derecha: ${fr.map((f, i) => `cuadro ${i + 1} = segundo ${f.t.toFixed(1)}`).join(', ')}${reveal ? ` (el resultado entra en el segundo ${reveal.toFixed(1)})` : ''}. Dura ${Math.round(dur)} s.
 Gancho escrito: «${String(plan.hook || '').replace(/\*/g, '')}». Voz: «${String(plan.narration || '').slice(0, 300)}».
 Juzga como alguien que desliza Instagram con el pulgar:
@@ -337,14 +338,15 @@ Juzga como alguien que desliza Instagram con el pulgar:
 3) COHERENCIA: ¿el texto en pantalla tiene que ver con lo que se ve?
 4) RESULTADO: ¿el tatuaje terminado se luce (nítido, buena luz, sin cosas encima)?
 5) Se ve PROFESIONAL y bonito, no amateur ni saturado.
+${require('./pro/oficio').IRIS}${medio ? ' La SEGUNDA imagen son 5 cuadros repartidos por el resto del video: úsala para juzgar variedad, composición y cierre.' : ''}
 No inventes lo que no se ve. Sé exigente: 8 o más solo si de verdad pararías a verlo.
-Responde SOLO JSON: {"nota": 1-10, "primer_segundo": 1-10, "bien": "lo mejor en 1 frase", "problemas": ["máx 3, concretos"], "arreglos": [elige de 0 a 3 EXACTAMENTE de esta lista: ${IRIS_FIXES.map(x => '«' + x + '»').join(', ')}]}`;
+Responde SOLO JSON: {"nota": 1-10, "primer_segundo": 1-10, "bien": "lo mejor en 1 frase", "edicion": 1-10, "problemas": ["máx 3, concretos: qué parte y por qué"], "arreglos": [elige de 0 a 3 EXACTAMENTE de esta lista: ${IRIS_FIXES.map(x => '«' + x + '»').join(', ')}]}`;
   const sheet = dir + '-iris-hoja.jpg'; // los cuadros en una sola tira: el modelo gratis acepta pocas imágenes por minuto
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...fr.flatMap(f => ['-i', f.file]), '-filter_complex', fr.map((_, i) => `[${i}:v]`).join('') + `hstack=inputs=${fr.length}`, '-frames:v', '1', '-q:v', '4', sheet]);
   const {groqSee} = await import('../worker/groq.mjs');
-  const {data: d, model} = await groqSee(key, prompt, ['data:image/jpeg;base64,' + fs.readFileSync(sheet).toString('base64')], {max: 900});
+  const {data: d, model} = await groqSee(key, prompt, [sheet, medio].filter(Boolean).map(f => 'data:image/jpeg;base64,' + fs.readFileSync(f).toString('base64')), {max: 900});
   const fixes = (Array.isArray(d.arreglos) ? d.arreglos : []).map(x => String(x).replace(/[«»"]/g, '').trim().toLowerCase()).filter(x => IRIS_FIXES.includes(x)).slice(0, 3);
-  return {nota: Math.max(1, Math.min(10, +d.nota || 5)), primer: Math.max(1, Math.min(10, +d.primer_segundo || +d.nota || 5)), bien: String(d.bien || '').slice(0, 160), problemas: (Array.isArray(d.problemas) ? d.problemas : []).map(x => String(x).slice(0, 140)).slice(0, 3), fixes, model};
+  return {edicion: Math.max(1, Math.min(10, +d.edicion || +d.nota || 5)), nota: Math.max(1, Math.min(10, +d.nota || 5)), primer: Math.max(1, Math.min(10, +d.primer_segundo || +d.nota || 5)), bien: String(d.bien || '').slice(0, 160), problemas: (Array.isArray(d.problemas) ? d.problemas : []).map(x => String(x).slice(0, 140)).slice(0, 3), fixes, model};
 }
 // los arreglos de Iris → opciones del editor (modo de apertura + cambios de look que entiende lookAsk)
 function irisPatch(res, cur) {
