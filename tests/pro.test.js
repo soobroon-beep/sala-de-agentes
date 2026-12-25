@@ -67,3 +67,13 @@ test('la rampa de velocidad cae en el segundo exacto', () => {
   k.forEach(([src, out]) => assert.ok(Math.abs(ev(src + .5) - (out - k[0][1])) < .01, `${src} → ${ev(src + .5)} ≠ ${out - k[0][1]}`));
 });
 test('los títulos nunca se salen del ancho', () => { for (const f of Object.keys(L.F)) for (const t of ['Sí', 'Este dragón estaba hecho para otra persona', 'Otorrinolaringológicamente *imposible*']) { const F = L.acomoda(L.palabras(t, f), f, {w: 900, max: 200, min: 40, lineas: 3}); F.L.forEach(l => assert.ok(L.ancho(l.map(x => x.w).join(' '), f, F.px) <= 905, f + ' ' + t)); } });
+test('lo muy visto descansa y un homenaje no lleva música agresiva', async () => {
+  const D = require('../server/pro/direccion'), B = require('../server/pro/banco'), terca = async () => ({idea: 'x', partida: 1, look: 'cine', gancho: 'editorial', cambios: 'tinta', rotulo: 'subrayado', cierre: 'mancha', montajes: ['lupa', 'marco']}), hist = [], C = [1, 2, 3, 4].map(n => ({n, tipo: 'video', dur: 9, tag: ''}));
+  for (let i = 0; i < 6; i++) { const c = await D.concepto({desc: 'Retrato de su abuela, homenaje', gancho: 'Lo que cantaba', T: 40, clips: C, escenas: [], hist}, {ia: terca, rnd: B.azar(i + 1)}); assert.ok(!['phonk', 'drill', 'trap', 'dembow'].includes(c.receta.musica), c.receta.musica); if (hist[0]) for (const p of ['look', 'gancho', 'cambios', 'rotulo', 'cierre']) assert.notStrictEqual(c.receta[p], hist[0].receta[p], p); hist.unshift({date: Date.now() - (9 - i) * 1e4, receta: c.receta}); }
+  const f = await D.concepto({desc: 'x', gancho: 'y', T: 40, clips: C, escenas: [], hist, fijo: {look: hist[0].receta.look, musica: 'phonk'}}, {ia: terca}); assert.strictEqual(f.receta.look, hist[0].receta.look); assert.strictEqual(f.receta.musica, 'phonk');
+});
+test('los rótulos dicen lo mismo que la voz', async () => {
+  const D = require('../server/pro/direccion'), B = require('../server/pro/banco'), e = base(); e.scenes = [{voz: 'Hola'}, {voz: 'Aquí todavía es una idea', texto: 'Diseño'}, {voz: 'Primero va la línea despacio', texto: 'Línea'}, {voz: 'La sombra tarda', texto: 'Sombra'}, {voz: 'El color'}, {voz: 'Fin', fin: true}];
+  const ia = async sis => /REMI/.test(sis) ? {tomas: []} : {escenas: [{n: 2, texto: 'Tinta'}, {n: 3, texto: 'Detalle'}, {n: 4, texto: 'Sombra lenta'}, {n: 5, texto: 'Sorpresa'}]};
+  const m = await D.montaje(e, B.receta({rnd: B.azar(2)}), {desc: 'x', gancho: 'y', T: 30, clips: []}, {ia, rnd: B.azar(1)}); assert.deepStrictEqual(m.escenas.map(x => x.texto), ['', 'Diseño', 'Línea', 'Sombra lenta', '', '']);
+});

@@ -63,6 +63,14 @@ function gustos(H, now = Date.now()) {
 }
 const gusto = (G, p, v) => { const g = (G[p] || {})[v]; return g ? g.s / (g.n + 1.5) : 0; }; // de −2 a 2; con pocas opiniones se queda cerca de 0
 const reciente = (H, p, v) => { const i = H.slice(0, 5).findIndex(h => lista(h.r[p]).includes(v)); return i < 0 ? 1 : [.12, .3, .5, .7, .85][i]; };
+/* opciones que hoy descansan: la del último reel y la que salió 2 veces en los últimos 4 (si le encanta, solo descansa un reel) */
+function descansan(H, G) {
+  const D = {}; for (const p of ['look', 'gancho', 'rotulo', 'cambios', 'camara', 'ritmo', 'cierre']) { const U = H.slice(0, 4).map(h => lista(h.r[p])[0]).filter(Boolean), max = Object.keys(BANCO[p]).length - 3;
+    D[p] = [...new Set(U)].filter((v, i) => i === 0 && v === U[0] || U.filter(x => x === v).length > 1 && gusto(G, p, v) < .6).slice(0, Math.max(1, max)); }
+  return D;
+}
+/* un homenaje o un recuerdo no lleva música ni efectos agresivos */
+const SERENO = {musica: {phonk: 0, drill: 0, trap: 0, dembow: 0}, cambios: {golpe: 0}, ritmo: {golpes: 0}, camara: {mano: .3}};
 /* lo que ya sabe el equipo, en palabras */
 function sabe(G) {
   const si = [], no = []; for (const p of PARTES) for (const v of Object.keys(G[p])) { const x = gusto(G, p, v); if (x > .45) si.push([x, `${NOMBRES[p]} «${v}»`]); else if (x < -.35) no.push([x, `${NOMBRES[p]} «${v}»`]); }
@@ -74,9 +82,9 @@ function receta({H = [], G = gustos(H), rnd = Math.random, fijo = {}, texto = ''
     let x = 1; const a = p !== 'look' && AFIN[R.look] && AFIN[R.look][p]; if (a) x *= a.includes(k) ? 3 : .55; x *= Math.pow(2.1, gusto(G, p, k)); x *= reciente(H, p, k); if (evita.some(e => lista(e[p]).includes(k))) x *= .15; if ((extra || {})[k] != null) x *= extra[k]; return Math.max(1e-4, x); });
     let r = rnd() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < ks.length; i++) { r -= w[i]; if (r <= 0) return ks[i]; } return ks[0]; };
   R.look = BANCO.look[fijo.look] ? fijo.look : saca('look', Object.assign({manga: .7}, jp ? {japones: 2.4} : {japones: .8}, calmado ? {cine: 1.6, minimal: 1.5, lujo: 1.3, oscuro: .6, manga: .4} : {}));
-  for (const p of PARTES) { if (R[p] || p === 'montajes') continue; R[p] = BANCO[p][fijo[p]] ? fijo[p] : saca(p, p === 'apertura' && material.sinFinal ? {resultado: 0} : null); }
+  for (const p of PARTES) { if (R[p] || p === 'montajes') continue; R[p] = BANCO[p][fijo[p]] ? fijo[p] : saca(p, p === 'apertura' && material.sinFinal ? {resultado: 0} : calmado ? SERENO[p] : null); }
   const ex = {pasos: material.clips >= 3 ? 1.1 : 0, comparar: material.antes ? 1.5 : 0, marco: material.fotos ? 1.2 : .5, mosaico: material.clips >= 3 ? .9 : 0}, m = new Set(lista(fijo.montajes).filter(k => BANCO.montajes[k])); for (let i = 0; i < 12 && m.size < 2; i++) m.add(saca('montajes', ex)); R.montajes = [...m];
   return R;
 }
 const dice = r => PARTES.filter(p => r[p]).map(p => `${NOMBRES[p]}: ${lista(r[p]).join(' y ')}`).join(' · ');
-module.exports = {BANCO, PARTES, NOMBRES, AFIN, JAPON, limpia, historial, gustos, gusto, sabe, receta, dice, cuantas, azar, lista};
+module.exports = {BANCO, PARTES, NOMBRES, AFIN, JAPON, limpia, historial, gustos, gusto, sabe, descansan, SERENO, receta, dice, cuantas, azar, lista};

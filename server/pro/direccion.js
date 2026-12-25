@@ -34,9 +34,9 @@ async function concepto(d, {ia, srv, log = () => {}, rnd = Math.random, now = Da
     return {receta: r, idea, por: 'Conservé la edición y cambié lo que pediste.', ia: conIA, sabe: S, cambio: B.PARTES.filter(p => JSON.stringify(antes[p]) !== JSON.stringify(r[p]))};
   }
   const ops = []; for (let i = 0; i < 3; i++) ops.push(B.receta({H: ops.map(r => ({r})).concat(H), G, rnd, fijo, texto, calmado, evita: ops, material: mat}));
-  let r = ops[0], idea = '', por = '', conIA = false;
+  let r = ops[0], idea = '', por = '', conIA = false; const Z = d.pedido ? {} : B.descansan(H, G), no = (p, k) => !fijo[p] && ((Z[p] || []).includes(k) || calmado && (B.SERENO[p] || {})[k] === 0); // lo muy visto descansa: ni se le ofrece
   if (ia) try {
-    const menu = B.PARTES.filter(p => p !== 'musica').map(p => `${p}: ${Object.entries(B.BANCO[p]).map(([k, v]) => k + ' (' + v + ')').join('; ')}`).join('\n');
+    const menu = B.PARTES.filter(p => p !== 'musica').map(p => `${p}: ${Object.entries(B.BANCO[p]).filter(([k]) => !no(p, k)).map(([k, v]) => k + ' (' + v + ')').join('; ')}`).join('\n');
     const j = await ia(O.CIRO, `TATUAJE: ${clip(d.desc, 160)}\n${d.about ? 'LO QUE CUENTA EL TATUADOR: ' + clip(d.about, 420) + '\n' : ''}TÍTULO: «${clip(d.gancho, 90)}» · dura ${Math.round(d.T)} s${d.voz ? ' · con voz' : ' · sin voz'}
 MATERIAL: ${C.map(c => `${c.n}. ${c.tipo}${c.dur ? ' ' + Math.round(c.dur) + 's' : ''}${c.que ? ' — ' + clip(c.que, 70) : ''}`).join(' | ')}
 ${(d.escenas || []).length ? 'HISTORIA: ' + d.escenas.map((e, i) => `${i + 1}) ${clip(e.voz, 90)}`).join(' ') + '\n' : ''}${S.texto ? 'GUSTOS COMPROBADOS DEL TATUADOR: ' + S.texto + '\n' : ''}${d.notas ? 'REGLAS QUE ÉL DIO: ' + clip(d.notas, 300) + '\n' : ''}${d.pedido ? 'AHORA PIDIÓ (manda sobre todo): ' + clip(d.pedido, 240) + '\n' : ''}${H.length ? 'LO MÁS RECIENTE (no lo repitas): ' + H.slice(0, 3).map(h => B.dice(h.r)).join(' /// ') + '\n' : ''}${Object.keys(fijo).length ? 'YA DECIDIDO, no se cambia: ' + B.dice(fijo) + '\n' : ''}
@@ -46,6 +46,8 @@ TRES PUNTOS DE PARTIDA de tu equipo: ${ops.map((o, i) => `[${i + 1}] ${B.dice(o)
 Parte del que mejor sirva a ESTA historia y cambia lo que haga falta.
 JSON: {"idea": "la idea visual en 1 frase concreta de este video", "partida": 1, "look": "", "apertura": "", "gancho": "", "rotulo": "", "cambios": "", "camara": "", "ritmo": "", "montajes": ["2 o 3"], "cierre": "", "por": "por qué esta y no otra, 1 frase"}`, {max: 1300, temperature: .85});
     r = Object.assign({}, ops[cl((+j.partida || 1) - 1, 0, 2)], B.limpia(j), fijo); idea = clip(j.idea, 200); por = clip(j.por, 200); conIA = true;
+    for (const p of Object.keys(Z)) if (no(p, r[p])) r[p] = ops.map(o => o[p]).find(k => !no(p, k)) || Object.keys(B.BANCO[p]).find(k => !no(p, k)) || r[p];
+    if (!fijo.musica) r.musica = B.receta({H, G, rnd, texto, calmado, fijo: Object.assign({}, r, {musica: ''})}).musica; // la música va con el look que quedó
     // la IA tiende a lo mismo: si calcó el último reel en casi todo, se cambian las partes repetidas
     if (H[0]) { const igual = B.PARTES.filter(p => p !== 'montajes' && !fijo[p] && H[0].r[p] === r[p]); if (igual.length > 3) for (const p of igual.slice(3)) r[p] = ops.map(o => o[p]).find(v => v !== H[0].r[p]) || r[p]; }
     if (r.montajes.length < 2) r.montajes = [...new Set(r.montajes.concat(ops[0].montajes))].slice(0, 2);
@@ -55,6 +57,10 @@ JSON: {"idea": "la idea visual en 1 frase concreta de este video", "partida": 1,
 }
 /* ritmo de cada escena (InkBot decide con esto cuántas tomas y a qué velocidad) */
 function ritmos(escenas, k) { const n = escenas.length, p = RITMO[k]; return escenas.map((e, i) => e.fin ? 'lento' : i === 0 ? 'normal' : p ? p[(i - 1) % p.length] : i / n < .4 ? 'normal' : 'rapido'); }
+
+/* un rótulo solo sirve si nombra algo que se está diciendo en esa parte; si no, queda el del guion */
+const raiz = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9ñ]{3,}/g) || [];
+const pega = (t, voz) => { const V = raiz(voz).map(w => w.slice(0, 5)); return !V.length || raiz(t).some(w => w.length > 3 && V.includes(w.slice(0, 5))); };
 
 /* ── 2) MONTAJE ───────────────────────────────────────────────────────── */
 /* cambios que se dirigen: todos menos el rebobinado */
@@ -79,7 +85,7 @@ ESCENAS (n | seg | tomas | qué se ve | voz)
 ${S.map((s, i) => { const T = edl.shots.filter(x => x.scene === i); return `${i + 1} | ${T.reduce((a, x) => a + x.outDur, 0).toFixed(1)}s | ${T.length} | ${[...new Set(T.map(que).filter(Boolean))].slice(0, 2).join('; ')}${s.fin ? ' (RESULTADO)' : ''} | «${clip(s.voz, 110)}»`; }).join('\n')}
 COMPOSICIONES: ${Object.entries(B.BANCO.montajes).map(([k, v]) => k + ' (' + v + ')').join('; ')}. "" = pantalla completa.
 JSON: {"escenas": [{"n": 1, "montaje": "", "texto": ""}, … una por escena]}`, {max: 1100, temperature: .6});
-      for (const e of [].concat(j.escenas || [])) { const i = +e.n - 1; if (!S[i]) continue; const m = String(e.montaje || '').toLowerCase(), t = clip(String(e.texto || '').replace(/[¡!«»"]|\p{Extended_Pictographic}/gu, ''), 30); esc[i] = {montaje: B.BANCO.montajes[m] ? m : '', texto: e.texto == null ? null : t && t.split(' ').length <= 4 && !VACIO.test(t) && !/payi/i.test(t) ? t : ''}; n++; }
+      for (const e of [].concat(j.escenas || [])) { const i = +e.n - 1; if (!S[i]) continue; const m = String(e.montaje || '').toLowerCase(), t = clip(String(e.texto || '').replace(/[¡!«»"]|\p{Extended_Pictographic}/gu, ''), 30); esc[i] = {montaje: B.BANCO.montajes[m] ? m : '', texto: e.texto == null ? null : t && t.split(' ').length <= 4 && !VACIO.test(t) ? (pega(t, S[i].voz) ? t : S[i].texto || '') : ''}; n++; }
     } catch (e) { log('  Dara sin IA (' + clip(e.message, 90) + '): compone con la receta'); }
   }
   return Object.assign(revisa(edl, r, pide, esc, rnd), {receta: r, ia: n > 0});
