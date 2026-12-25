@@ -42,7 +42,6 @@ jobs:
           CALENDARIO: ${{ inputs.calendario }}
           REHACER: ${{ inputs.rehacer }}
           PRUEBA: ${{ inputs.prueba }}
-          EDITOR_PRO: '0' # se enciende al pasar «Probar Editor Pro»
       - name: Despierta al taller de Cripto Nahual (cada media hora; el horario de GitHub se salta horas)
         if: ${{ !cancelled() }}
         continue-on-error: true
