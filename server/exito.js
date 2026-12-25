@@ -316,7 +316,7 @@ async function main() {
     const files = (pr.files || []).filter(f => f && f.driveId && !f.deleted && !f.ref), fresh = files.filter(f => !sp.used.includes(f.driveId));
     const busy = Object.values(srv.items).some(x => x.projectId === pr.id && ['nuevo', 'editando'].includes(x.status));
     const more = pr.more && pr.more !== sp.moreDone;
-    const settle = fresh.length && Date.now() - Math.max(...fresh.map(f => f.at || 0)) > 10 * 6e4; // espera 10 min por si sigues subiendo
+    const settle = fresh.length && Date.now() - Math.max(pr.aboutAt || 0, ...fresh.map(f => Math.max(f.at || 0, f.noteAt || 0))) > 10 * 6e4; // espera 10 min por si sigues subiendo o escribiendo qué es cada archivo
     if (busy || !(more || settle)) continue;
     const base = more ? files : fresh;
     const pieces = await director(pr, base, sp.ideas.slice(-8), more);

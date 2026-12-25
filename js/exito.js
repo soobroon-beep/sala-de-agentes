@@ -65,10 +65,60 @@
     try { if (s && s.s) SRV = Object.assign({items: {}}, JSON.parse(s.s)); } catch {}
     DM = d || {};
     calienta(); if (!hello) { hello = 1; fbAuth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {}); }
-    if (!INFO) fetch(W + '/info').then(r => r.json()).then(j => { INFO = j; if (view && sub === 'ajustes') paint(); }).catch(() => { INFO = {ok: false}; });
+    if (!INFO) fetch(W + '/info').then(r => r.json()).then(j => { INFO = j; if (view && sub === 'ajustes') suave(paint); }).catch(() => { INFO = {ok: false}; });
   }
   async function save() { D.at = Date.now(); await C.set('exito', {s: JSON.stringify(D), at: Date.now()}); }
   const convs = () => Object.keys(DM).filter(k => /^c_/.test(k) && DM[k] && DM[k].id).map(k => DM[k]).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+  /* ───────── Borrador: lo que escribes nunca se pierde ─────────
+     Cada letra se guarda al momento en este celular y, segundo y medio después de la última, en tu cuenta. Si la app se recarga
+     o Android la cierra, al volver a abrir el proyecto regresan la lista de archivos, las descripciones y la historia. */
+  const BKEY = () => 'exito-borrador-' + ((C && C.user() || {}).uid || '');
+  const borr = k => { try { return (JSON.parse(localStorage.getItem(BKEY()) || '{}') || {})[k]; } catch { return null; } };
+  const borrSet = (k, v) => { try { const b = JSON.parse(localStorage.getItem(BKEY()) || '{}') || {}; if (v) b[k] = v; else delete b[k]; localStorage.setItem(BKEY(), JSON.stringify(b)); } catch {} };
+  const falta = f => !f.done && !f.ghost; // ghost: lo describiste pero la app se cerró antes de subirlo; hay que volver a elegirlo
+  const guardaLista = () => { if (upl) borrSet(upl.pid, upl.files.length ? {at: Date.now(), files: upl.files.map(f => ({n: f.file.name, s: f.file.size, t: f.file.type, note: f.note || '', ref: !!f.ref, id: f.saved ? f.saved.driveId : ''}))} : null); };
+  let notas = new Set(), notaT = 0, histT = 0, histPid = '';
+  async function guardaNotas() {
+    clearTimeout(notaT); const fs = [...notas]; notas.clear(); let ch = false;
+    fs.forEach(f => { const r = savedRec(f); if (r && ((r.note || '') !== (f.note || '') || !!r.ref !== !!f.ref)) { r.note = f.note || ''; r.ref = !!f.ref; r.noteAt = Date.now(); ch = true; } });
+    if (ch) await save(); return ch;
+  }
+  function anota(f) { guardaLista(); if (!f.done) return; notas.add(f); clearTimeout(notaT); notaT = setTimeout(() => guardaNotas().catch(() => {}), 1500); }
+  const HK = pid => 'h:' + pid;
+  async function guardaHistoria() {
+    clearTimeout(histT); const pid = histPid, b = pid && borr(HK(pid)), p = b && projById(pid); histPid = ''; if (!p) return false;
+    const t = b.t.trim().slice(0, 2000), ch = t !== (p.about || ''); if (ch) { p.about = t; p.aboutAt = Date.now(); await save(); }
+    const n = borr(HK(pid)); if (n && n.t === b.t) borrSet(HK(pid), null); return ch;
+  }
+  /* descripción de un archivo ya subido, desde «Material subido» */
+  let matT = 0;
+  async function guardaMat() {
+    clearTimeout(matT); let all = {}, ch = false; try { all = JSON.parse(localStorage.getItem(BKEY()) || '{}') || {}; } catch {}
+    const ks = Object.keys(all).filter(k => /^n:/.test(k)); if (!ks.length) return false;
+    ks.forEach(k => { const id = k.slice(2), b = all[k]; projs().forEach(p => (p.files || []).filter(f => f.driveId === id && (f.noteAt || 0) <= b.at && (f.note || '') !== b.t).forEach(f => { f.note = b.t; f.noteAt = Date.now(); ch = true; })); });
+    if (ch) await save();
+    ks.forEach(k => { const n = borr(k); if (n && n.t === all[k].t) borrSet(k, null); }); return ch;
+  }
+  function rescata(id) {
+    const p = projById(id); if (!p || !loaded) return; if (!escribe()) guardaMat().catch(() => {});
+    const h = borr(HK(id)); if (h && !histPid) { if ((p.aboutAt || 0) > h.at) borrSet(HK(id), null); else { histPid = id; guardaHistoria().catch(() => {}); } }
+    if (upl && (upl.pid === id || upl.busy || upl.files.some(falta))) return;
+    const b = borr(id); if (!b || !b.files) return; const old = Date.now() - b.at > 864e5;
+    const files = b.files.map(x => {
+      const r = (p.files || []).find(y => !y.deleted && (x.id ? y.driveId === x.id : y.name === x.n && y.size === x.s)); if (x.id && !r) return null;
+      const nube = r && (r.noteAt || 0) > b.at; // lo cambiaste después desde otro aparato
+      return {file: {name: x.n, size: x.s, type: x.t || ''}, url: '', note: nube ? r.note || '' : x.note, ref: nube ? !!r.ref : !!x.ref, done: !!r, ghost: !r, saved: r || null, p: r ? 1 : 0};
+    }).filter(f => f && (!old || (f.ghost && f.note))); // pasado un día ya solo se recuerda lo que faltó subir
+    if (!files.length) return;
+    upl = {files, pid: id}; files.filter(f => f.done).forEach(f => notas.add(f)); guardaNotas().catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { guardaNotas().catch(() => {}); guardaHistoria().catch(() => {}); guardaMat().catch(() => {}); } });
+  /* Mientras escribes no se redibuja la pantalla (se cerraba el teclado): espera a que salgas del cuadro */
+  const escribe = () => { const a = document.activeElement; return !!(a && view && view.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/checkbox|radio|file|button/.test(a.type)))); };
+  let luego = [];
+  function suave(fn) { if (!escribe()) return fn(); if (!luego.includes(fn)) luego.push(fn); }
+  document.addEventListener('focusout', () => setTimeout(() => { if (!luego.length || escribe()) return; const l = luego; luego = []; l.forEach(f => f()); }, 400));
 
   /* ───────── Google Drive (tu cuenta, permiso solo para lo que crea la Sala) ───────── */
   /* El permiso de Drive dura ~1 hora: se guarda en este celular para no pedir la ventana de Google cada vez
@@ -340,39 +390,41 @@
     const ps = projs().sort((a, b) => (b.at || 0) - (a.at || 0));
     const line = p => { const pc = pieces().filter(x => x.s.projectId === p.id), rev = pc.filter(needsYou).length, pub = pc.filter(x => x.s.status === 'publicado').length, wk = pc.filter(x => ['nuevo', 'editando'].includes(x.s.status)).length, nf = (p.files || []).filter(f => !f.deleted).length;
       return `<a class="ex-proj" href="#/exito/proyectos/${p.id}"><span class="ex-pe">${p.emoji || '📁'}</span><div><b>${esc(p.name)}</b><small>${[nf ? nf + (nf === 1 ? ' archivo' : ' archivos') : 'Sin material', wk ? 'editando…' : '', pub ? pub + (pub === 1 ? ' publicado' : ' publicados') : ''].filter(Boolean).join(' · ')}</small>${rev ? `<small><em>${rev} por revisar</em></small>` : ''}</div><span>›</span></a>`; };
-    const form = `<label class="x-f"><span>Nombre</span><input class="in" data-a="exPName" placeholder="Ej. Koi en antebrazo"></label>
-      <label class="x-f"><span>¿Cuál es la historia?</span><small>Quién es, por qué se lo hizo y cuál fue el reto.</small><textarea class="in" rows="4" data-a="exPAbout" placeholder="Ej. Llevaba años haciéndose tatuajes chiquitos y por fin se animó a una pieza grande."></textarea></label>
+    const nv = borr('nuevo') || {}, form = `<label class="x-f"><span>Nombre</span><input class="in" data-a="exPName" placeholder="Ej. Koi en antebrazo" value="${esc(nv.n || '')}"></label>
+      <label class="x-f"><span>¿Cuál es la historia?</span><small>Quién es, por qué se lo hizo y cuál fue el reto.</small><textarea class="in" rows="4" data-a="exPAbout" placeholder="Ej. Llevaba años haciéndose tatuajes chiquitos y por fin se animó a una pieza grande.">${esc(nv.t || '')}</textarea></label>
       <button class="btn pri" data-a="exPNew">Crear proyecto</button>`;
     return ps.length ? `<div class="x-solo">${fold('nuevo', '➕', 'Nuevo proyecto', '', form)}</div><h3 class="x-h">Mis proyectos</h3>${ps.map(line).join('')}`
       : `<div class="x-card"><h3 class="x-t">Crea tu primer proyecto</h3><p class="x-m">Uno por tatuaje, cliente o tema. El material de cada uno no se revuelve con otro.</p>${form}</div>`;
   }
   function upStatus(u) {
-    const n = u.files.length, d = u.files.filter(f => f.done).length;
+    const g = u.files.filter(f => f.ghost).length, n = u.files.length - g, d = u.files.filter(f => f.done).length;
     if (u.err && !u.busy) return `⚠ ${esc(u.err)}`;
-    if (!u.busy) return d === n ? `✅ Listo: ${n} archivo(s) en tu Drive. Si quieres, escribe qué es cada uno (tienes 10 min antes de que el equipo empiece).` : `${n - d} archivo(s) por subir.`;
-    const bytes = u.files.reduce((a, f) => a + f.file.size, 0) || 1, up = u.files.reduce((a, f) => a + f.file.size * (f.done ? 1 : f.p || 0), 0);
+    if (!u.busy && g && d === n) return `📝 Lo que escribiste está guardado. ${g === 1 ? 'Falta 1 archivo' : `Faltan ${g} archivos`} por subir: ${g === 1 ? 'vuelve a elegirlo y conserva su descripción' : 'vuelve a elegirlos y conservan su descripción'}.`;
+    if (!u.busy) return d === n ? `✅ Listo: ${n} archivo(s) en tu Drive. Escribe con calma qué es cada uno, se guarda solo: el equipo empieza 10 min después de lo último que escribas.` : `${n - d} archivo(s) por subir.`;
+    const fs = u.files.filter(f => !f.ghost), bytes = fs.reduce((a, f) => a + f.file.size, 0) || 1, up = fs.reduce((a, f) => a + f.file.size * (f.done ? 1 : f.p || 0), 0);
     return `⬆️ Subiendo ${Math.min(n, d + 1)} de ${n} · <b>${Math.floor(up / bytes * 100)}%</b><br><small class="x-m">${u.note ? esc(u.note) : 'Puedes salir de la app o bloquear el celular: si Android la pausa, sigue sola desde donde se quedó al volver a abrirla.'}</small>`;
   }
   function paintUp() { if (!upl) return; const el = $('.ex-upst'); if (el) el.innerHTML = upStatus(upl); upl.files.forEach((f, i) => { const b = $(`.ex-bar i[data-bi="${i}"]`); if (b) b.style.width = Math.round((f.done ? 1 : f.p || 0) * 100) + '%'; }); }
   function vProyecto(id) {
     const p = projById(id); if (!p || p.deleted) return '<p class="x-card">Ese proyecto ya no existe. <a href="#/exito/proyectos">Ver proyectos</a></p>';
+    rescata(id); const hb = borr(HK(id));
     const u = upl && upl.pid === id ? upl : {files: [], pid: id}, files = (p.files || []).filter(f => !f.deleted), pc = pieces().filter(x => x.s.projectId === id);
-    const left = u.files.filter(f => !f.done).length, vid = f => /^video/.test(f.file.type);
+    const left = u.files.filter(falta).length, ghosts = u.files.some(f => f.ghost), vid = f => /^video/.test(f.file.type) || /\.(mp4|mov|m4v|webm|3gp)$/i.test(f.file.name);
     return `<div class="x-card"><div class="x-ph"><button class="ex-pe" data-a="exPEmoji" data-id="${id}" aria-label="Cambiar ícono">${p.emoji || '📁'}</button><div><h3 class="x-t">${esc(p.name)}</h3><p class="x-m">${files.length} ${files.length === 1 ? 'archivo' : 'archivos'} · ${pc.length} ${pc.length === 1 ? 'pieza' : 'piezas'}</p></div></div>
-      <label class="x-f"><span>¿Cuál es la historia?</span><small>¿Quién es el cliente, por qué se lo hizo y cuál fue el reto? Entre más cuentes, mejor queda el video.</small><textarea class="in" rows="4" data-pa="${id}" placeholder="Ej. Llevaba años haciéndose tatuajes chiquitos y por fin se animó a una pieza grande: vamos a cubrirlos todos con una catrina.">${esc(p.about || '')}</textarea></label></div>
+      <label class="x-f"><span>¿Cuál es la historia?</span><small>¿Quién es el cliente, por qué se lo hizo y cuál fue el reto? Entre más cuentes, mejor queda el video.</small><textarea class="in" rows="4" data-pa="${id}" placeholder="Ej. Llevaba años haciéndose tatuajes chiquitos y por fin se animó a una pieza grande: vamos a cubrirlos todos con una catrina.">${esc(hb ? hb.t : p.about || '')}</textarea></label></div>
       <div class="x-card"><h3 class="x-t">Subir material</h3><p class="x-m">Súbelos en el orden en que pasó. Todo se usa en un solo Reel que cuenta la historia.</p>
       <div class="x-two"><button class="btn ${u.files.length ? '' : 'pri'} ex-pick" data-a="exPick" data-t="video" data-pid="${id}">🎬 Videos</button><button class="btn ${u.files.length ? '' : 'pri'} ex-pick-f" data-a="exPick" data-t="image" data-pid="${id}">📷 Fotos</button></div>
       ${u.files.length ? `<div class="ex-upst ex-alert">${upStatus(u)}</div>
         ${!u.busy && left ? `<button class="btn pri" data-a="exSend" data-pid="${id}">${hasDrive() ? '🚀 Subir ' : '🔑 Dar permiso de Drive y subir '}${left} ${left === 1 ? 'archivo' : 'archivos'}</button>` : ''}` : ''}
-      <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file"><div class="x-th">${vid(f) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span>${f.done ? '✅' : i + 1}</span></div>
-        <div><b>${esc(f.file.name)}</b><small>${(f.file.size / 1048576).toFixed(1)} MB${f.done ? ' · subido' : ''}</small></div><button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button>
+      <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file"><div class="x-th">${!f.url ? (vid(f) ? '🎬' : '📷') : vid(f) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span>${f.done ? '✅' : i + 1}</span></div>
+        <div><b>${esc(f.file.name)}</b><small>${(f.file.size / 1048576).toFixed(1)} MB${f.done ? ' · subido' : f.ghost ? ' · falta subirlo: vuelve a elegirlo' : ''}</small></div><button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button>
         <div class="x-wide"><div class="ex-bar"><i data-bi="${i}" style="width:${Math.round((f.done ? 1 : f.p || 0) * 100)}%"></i></div><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué es? Ej. plantilla, sombras…" value="${esc(f.note || '')}">
         ${vid(f) ? `<label class="x-sw"><span>Es un Reel viral de otra cuenta<small>No se publica: solo copiamos su ritmo</small></span><input type="checkbox" data-a="exRefCk" data-i="${i}" ${f.ref ? 'checked' : ''}></label>` : ''}</div></div>`).join('')}</div>
-      ${u.files.length && !u.busy && !left ? `<button class="btn" data-a="exClr">✓ Listo, limpiar lista</button>` : ''}</div>
+      ${u.files.length && !u.busy && !left && !ghosts ? `<button class="btn" data-a="exClr">✓ Listo, limpiar lista</button>` : ''}</div>
       ${u.busy ? '' : makingCard(p)}
       <h3 class="x-h">Contenido</h3>${pc.length ? sortP(pc).map(x => piece(x.id)).join('') : empty('Aún no hay nada. Sube material y en unos 30–60 minutos el equipo arma tus Reels y publicaciones.')}
       ${files.length ? `<button class="btn" data-a="exMore" data-id="${id}">✨ Crear más contenido con este material</button>
-      <div class="x-solo" style="margin-top:12px">${fold('mat', '🗂️', 'Material subido', files.length, `<p class="x-m">Este es el orden de la historia. Muévelo con las flechas.</p><ul class="x-mat">${files.map((f, i) => `<li><span>${f.ref ? '🔥' : /^video/.test(f.type) ? '🎬' : '🖼️'}</span><div>${esc(f.name)}${f.ref || f.note ? `<small>${[f.ref ? 'Viral de referencia' : '', esc(f.note || '')].filter(Boolean).join(' · ')}</small>` : ''}</div><button class="ib" data-a="exMove" data-d="-1" data-pid="${id}" data-id="${esc(f.driveId)}" aria-label="Subir" ${i ? '' : 'disabled'}>↑</button><button class="ib" data-a="exMove" data-d="1" data-pid="${id}" data-id="${esc(f.driveId)}" aria-label="Bajar" ${i < files.length - 1 ? '' : 'disabled'}>↓</button></li>`).join('')}</ul>`)}</div>` : ''}
+      <div class="x-solo" style="margin-top:12px">${fold('mat', '🗂️', 'Material subido', files.length, `<p class="x-m">Este es el orden de la historia: muévelo con las flechas. Escribe qué es cada uno; se guarda solo.</p><ul class="x-mat">${files.map((f, i) => `<li><span>${f.ref ? '🔥' : /^video/.test(f.type) ? '🎬' : '🖼️'}</span><div>${esc(f.name)}${f.ref ? '<small>Viral de referencia</small>' : ''}<input class="in" style="margin-top:6px" data-mn="${esc(f.driveId)}" placeholder="¿Qué es? Ej. plantilla, sombras…" value="${esc((borr('n:' + f.driveId) || {t: f.note || ''}).t)}"></div><button class="ib" data-a="exMove" data-d="-1" data-pid="${id}" data-id="${esc(f.driveId)}" aria-label="Subir" ${i ? '' : 'disabled'}>↑</button><button class="ib" data-a="exMove" data-d="1" data-pid="${id}" data-id="${esc(f.driveId)}" aria-label="Bajar" ${i < files.length - 1 ? '' : 'disabled'}>↓</button></li>`).join('')}</ul>`)}</div>` : ''}
       <button class="btn quiet" data-a="exPDel" data-id="${id}">🗑️ Borrar proyecto</button>`;
   }
 
@@ -521,8 +573,8 @@
   }
   async function render(el, parts) {
     view = el; sub = ((parts || [])[0] || '').split('?')[0]; sub2 = ((parts || [])[1] || '').split('?')[0]; paint();
-    clearInterval(timer); timer = setInterval(() => { if (!location.hash.startsWith('#/exito')) return clearInterval(timer); if (upl && (upl.busy || upl.files.some(f => !f.done))) return; if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.closest('.ex')) return; if ($$('.ex video').some(v => !v.paused)) return; load(true).then(paint); }, 60e3);
-    if (C) { await C.init(); await load(); paint(); if (C.user()) pushKeep(); }
+    clearInterval(timer); timer = setInterval(() => { if (!location.hash.startsWith('#/exito')) return clearInterval(timer); if (upl && (upl.busy || upl.files.some(falta))) return; if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.closest('.ex')) return; if ($$('.ex video').some(v => !v.paused)) return; load(true).then(() => suave(paint)); }, 60e3);
+    if (C) { await C.init(); await load(); suave(paint); if (C.user()) pushKeep(); }
   }
 
   /* ───────── acciones ───────── */
@@ -533,9 +585,9 @@
         const i = +b.dataset.i, f = upl && upl.files[i]; if (!f) return;
         if (upl.busy && !f.done && upl.files.find(x => !x.done) === f) return toast('Ese archivo se está subiendo; espera a que termine');
         if (f.done && f.saved) { const r = savedRec(f); if (r) { r.deleted = Date.now(); await save(); } }
-        URL.revokeObjectURL(f.url); upl.files.splice(i, 1); if (!upl.files.length && !upl.busy) upl = null; paint();
+        URL.revokeObjectURL(f.url); upl.files.splice(i, 1); guardaLista(); if (!upl.files.length && !upl.busy) upl = null; paint();
       }
-      else if (a === 'exClr') { if (upl && !upl.busy) { upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; } paint(); }
+      else if (a === 'exClr') { if (upl && !upl.busy) { await guardaNotas(); borrSet(upl.pid, null); upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; } paint(); }
       else if (a === 'exPick') pick(b.dataset.pid, b.dataset.t);
       else if (a === 'exMove') { // cambiar el orden del material: así se cuenta la historia
         const p = projById(b.dataset.pid), vis = p.files.filter(f => !f.deleted), i = vis.findIndex(f => f.driveId === id), o = vis[i + +b.dataset.d]; if (!o) return;
@@ -544,8 +596,8 @@
       else if (a === 'exSend') await send(b.dataset.pid);
       else if (a === 'exPNew') {
         const n = ($('[data-a="exPName"]').value || '').trim(); if (!n) return toast('Ponle nombre al proyecto');
-        const pid = 'p' + uid(); D.projects.push({id: pid, name: n.slice(0, 60), about: ($('[data-a="exPAbout"]').value || '').trim().slice(0, 800), emoji: EMOJIS[D.projects.length % EMOJIS.length], files: [], at: Date.now()});
-        await save(); location.hash = '#/exito/proyectos/' + pid;
+        const pid = 'p' + uid(); D.projects.push({id: pid, name: n.slice(0, 60), about: ($('[data-a="exPAbout"]').value || '').trim().slice(0, 2000), emoji: EMOJIS[D.projects.length % EMOJIS.length], files: [], at: Date.now()});
+        await save(); borrSet('nuevo', null); location.hash = '#/exito/proyectos/' + pid;
       }
       else if (a === 'exPEmoji') { const p = projById(id), k = EMOJIS.indexOf(p.emoji); p.emoji = EMOJIS[(k + 1) % EMOJIS.length]; await save(); paint(); }
       else if (a === 'exMore') { projById(id).more = Date.now(); await save(); toast('✨ Listo: en la siguiente vuelta (máx. 1 hora) el equipo saca más contenido con ángulos nuevos.'); }
@@ -584,14 +636,24 @@
     const t = e.target; if (!t.closest || !t.closest('.ex')) return;
     if ((t.dataset.a === 'exRefCk' || t.dataset.a === 'exNote') && upl) { // también se puede cambiar después de subirlo
       const f = upl.files[+t.dataset.i]; if (!f) return; if (t.dataset.a === 'exRefCk') f.ref = t.checked; else f.note = t.value;
-      const r = f.done && savedRec(f); if (r) { r.note = f.note || ''; r.ref = !!f.ref; await save().then(() => toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
+      guardaLista(); if (f.done) { notas.add(f); await guardaNotas().then(ch => ch && toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
       return;
     }
     if (t.dataset.a === 'exWhen' && t.value) { setDec(t.dataset.id, {when: Date.parse(t.value + ':00-06:00')}); await save(); toast('📅 Fecha cambiada'); }
-    else if (t.dataset.pa) { projById(t.dataset.pa).about = t.value.trim().slice(0, 800); await save(); toast('Guardado'); }
+    else if (t.dataset.mn) await guardaMat().then(ch => ch && toast('Guardado')).catch(err => toast('⚠ ' + err.message));
+    else if (t.dataset.pa) { histPid = t.dataset.pa; borrSet(HK(histPid), {t: t.value, at: Date.now()}); await guardaHistoria().then(ch => ch && toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
     else if (t.dataset.c) { const k = t.dataset.c; D.cfg[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? +t.value : t.value.trim(); await save().then(() => toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
   });
-  document.addEventListener('input', e => { const t = e.target; if (!t.closest || !t.closest('.ex') || !upl) return; if (t.dataset.a === 'exNote') upl.files[+t.dataset.i].note = t.value; });
+  document.addEventListener('input', e => {
+    const t = e.target; if (!t.closest || !t.closest('.ex')) return;
+    if (t.dataset.a === 'exNote') { const f = upl && upl.files[+t.dataset.i]; if (f) { f.note = t.value; anota(f); } }
+    else if (t.dataset.mn) {
+      borrSet('n:' + t.dataset.mn, {t: t.value, at: Date.now()}); clearTimeout(matT); matT = setTimeout(() => guardaMat().catch(() => {}), 1500);
+      const f = upl && upl.files.find(x => x.saved && x.saved.driveId === t.dataset.mn); if (f) { f.note = t.value; guardaLista(); }
+    }
+    else if (t.dataset.pa) { histPid = t.dataset.pa; borrSet(HK(histPid), {t: t.value, at: Date.now()}); clearTimeout(histT); histT = setTimeout(() => guardaHistoria().catch(() => {}), 1500); }
+    else if (t.dataset.a === 'exPName' || t.dataset.a === 'exPAbout') borrSet('nuevo', {n: $('[data-a="exPName"]').value, t: $('[data-a="exPAbout"]').value});
+  });
 
   /* El selector de archivos vive FUERA de la pantalla que se redibuja: si paint() lo reemplaza mientras eliges
      (proyecto recién creado, recarga de cada minuto), el navegador entrega los archivos a un input que ya no existe y se pierden. */
@@ -609,7 +671,13 @@
     if (!list.length) return;
     if (upl && upl.busy && upl.pid !== pid) return toast('Espera a que termine la subida del otro proyecto');
     if (!upl || upl.pid !== pid) upl = {files: [], pid};
-    list.forEach(f => upl.files.push({file: f, note: '', url: URL.createObjectURL(f)})); upl.err = '';
+    let ya = 0;
+    list.forEach(f => { // si la app se cerró a medias y los vuelves a elegir: conserva su descripción y no sube dos veces lo mismo
+      if (upl.files.some(x => x.done && x.file.size === f.size && x.file.name === f.name)) { ya++; return; }
+      const g = upl.files.find(x => x.ghost && x.file.size === f.size);
+      if (g) Object.assign(g, {file: f, url: URL.createObjectURL(f), ghost: false}); else upl.files.push({file: f, note: '', url: URL.createObjectURL(f)});
+    });
+    if (ya) toast(ya === 1 ? 'Ese archivo ya estaba subido' : `${ya} archivos ya estaban subidos`); upl.err = ''; guardaLista();
     paint();
     // arranca sola: si ya hay permiso de Drive sube de una vez; si no, el botón de permiso queda a la vista
     if (upl.busy) return; if (hasDrive()) send(pid); else { const b = $('[data-a="exSend"]'); if (b) b.scrollIntoView({behavior: 'smooth', block: 'center'}); }
@@ -625,24 +693,25 @@
   }
   const savedRec = f => { const p = upl && projById(upl.pid); return f.saved && p && (p.files || []).find(x => x.driveId === f.saved.driveId); };
   async function send(pid) {
-    if (!upl || upl.pid !== pid || upl.busy || !upl.files.some(f => !f.done) || !projById(pid)) return;
+    if (!upl || upl.pid !== pid || upl.busy || !upl.files.some(falta) || !projById(pid)) return;
     upl.busy = true; upl.err = ''; upl.note = ''; paint();
     const u = upl; let n = 0;
     try {
       const fid = await projFolder(projById(pid));
-      for (let f; upl === u && (f = u.files.find(x => !x.done));) {
+      for (let f; upl === u && (f = u.files.find(falta));) {
         f.p = f.p || 0; u.note = ''; paintUp();
         const driveId = await putFile(f, fid, x => { f.p = x; paintUp(); });
         const rec = {driveId, name: f.file.name, type: f.file.type || (/\.(mp4|mov|m4v|webm|3gp)$/i.test(f.file.name) ? 'video/mp4' : 'image/jpeg'), size: f.file.size, note: f.note || '', ref: !!f.ref, at: Date.now()};
         const p = projById(pid); if (p) { p.files = p.files || []; if (!p.files.some(x => x.driveId === driveId)) p.files.push(rec); }
-        f.done = true; f.saved = rec; f.p = 1; n++;
+        f.done = true; f.saved = rec; f.p = 1; n++; guardaLista();
         await save(); // se guarda uno por uno: si se corta la señal no pierdes lo ya subido
         paintUp();
       }
-      u.busy = false; paint();
-      const p = projById(pid), msg = 'Subido a «' + (p ? p.name : '') + '». Vamos a crear tu contenido: regresa en unos 30–60 minutos.'; doneSheet(p, n);
+      u.busy = false; paintUp();
+      const p = projById(pid), msg = 'Subido a «' + (p ? p.name : '') + '». Vamos a crear tu contenido: regresa en unos 30–60 minutos.';
+      if (escribe()) toast('✅ Ya se subió todo. Sigue escribiendo con calma'); suave(() => { paint(); doneSheet(p, n); });
       if (document.hidden && n && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification('✅ Material subido', {body: msg, tag: 'exito-up'})).catch(() => {});
-    } catch (err) { u.busy = false; u.err = (err && err.message) || String(err); paint(); toast('⚠ ' + u.err); }
+    } catch (err) { u.busy = false; u.err = (err && err.message) || String(err); paintUp(); suave(paint); toast('⚠ ' + u.err); }
   }
   addEventListener('beforeunload', e => { if (upl && upl.busy) { e.preventDefault(); e.returnValue = ''; } });
   /* ───────── ☁️ Reels en la nube (botón «En la nube» del Creador de Reels de INKBOT) ─────────
@@ -743,7 +812,7 @@
     const used = ((SRV.proj || {})[p.id] || {}).used || [], pend = (p.files || []).filter(f => !f.deleted && !f.ref && !used.includes(f.driveId));
     const work = pieces().filter(x => x.s.projectId === p.id && !x.s.redoDone && ['nuevo', 'editando'].includes(x.s.status));
     if (!pend.length && !work.length) return null;
-    const from = pend.length ? Math.max(...pend.map(f => f.at || 0)) : Math.min(...work.map(x => (x.s.created || 0) - 10 * 6e4));
+    const from = pend.length ? Math.max(p.aboutAt || 0, ...pend.map(f => Math.max(f.at || 0, f.noteAt || 0))) : Math.min(...work.map(x => (x.s.created || 0) - 10 * 6e4));
     return {edit: !pend.length, at: from + ETA, late: Date.now() > from + ETA};
   }
   const bellTxt = () => pushOk() ? '🔔 Te llega una notificación cuando esté listo.' : pushCan() ? '🔕 Activa los avisos para que te llegue la notificación.' : 'Lo encuentras en la pestaña Revisar.';
