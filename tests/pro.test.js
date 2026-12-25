@@ -77,3 +77,7 @@ test('los rótulos dicen lo mismo que la voz', async () => {
   const ia = async sis => /REMI/.test(sis) ? {tomas: []} : {escenas: [{n: 2, texto: 'Tinta'}, {n: 3, texto: 'Detalle'}, {n: 4, texto: 'Sombra lenta'}, {n: 5, texto: 'Sorpresa'}]};
   const m = await D.montaje(e, B.receta({rnd: B.azar(2)}), {desc: 'x', gancho: 'y', T: 30, clips: []}, {ia, rnd: B.azar(1)}); assert.deepStrictEqual(m.escenas.map(x => x.texto), ['', 'Diseño', 'Línea', 'Sombra lenta', '', '']);
 });
+test('los rótulos nunca se enciman entre ellos ni con el título o la ciudad', () => {
+  const {sinChoques} = require('../server/pro/textos'), R = sinChoques([{type: 'hook', from: 0, to: 3}, {type: 'loc', from: 3.1, to: 6}, {type: 'label', text: 'Diseño', from: 3.5, to: 6.4}, {type: 'label', text: 'Línea', from: 7, to: 10}, {type: 'label', text: 'Color', from: 12, to: 15}, {type: 'label', text: 'Sombra y color', from: 12, to: 15}, {type: 'label', text: 'Detalle', from: 14, to: 17}, {type: 'subs', groups: []}]);
+  const arriba = R.filter(o => o.type !== 'subs').sort((a, b) => a.from - b.from); for (let i = 1; i < arriba.length; i++) assert.ok(arriba[i].from >= arriba[i - 1].to, arriba[i].text); assert.deepStrictEqual(R.filter(o => o.type === 'label').map(o => o.text), ['Línea', 'Color', 'Detalle']); assert.ok(R.some(o => o.type === 'subs'));
+});

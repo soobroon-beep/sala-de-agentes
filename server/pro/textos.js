@@ -5,8 +5,15 @@ const cl = (x, a, b) => Math.max(a, Math.min(b, x));
 const TOPE = {anton: 215, bebas: 250, oswald: 175, serif: 122, montl: 112, mont: 136, mont8: 128, marker: 142}; // tamaño máximo por letra
 const POSTER = {anton: 1, bebas: 1, oswald: 1}; // cada renglón se estira hasta llenar el ancho
 
+/* los rótulos nunca se enciman: esperan a que se vaya el título o la tarjeta de ciudad, y el que sigue releva al anterior */
+function sinChoques(O) {
+  const fijos = O.filter(o => ['hook', 'loc', 'title', 'big', 'counter', 'countdown'].includes(o.type)), R = O.filter(o => o.type === 'label' || o.type === 'pill').sort((x, y) => x.from - y.from), N = new Map(); let ant = null;
+  for (const o of R) { let a = o.from, b = o.to; for (const f of fijos.slice().sort((x, y) => x.from - y.from)) if (a < f.to && b > f.from) { if (f.from - a >= 1.2) b = f.from - .05; else a = f.to + .05; }
+    if (ant && a < ant.b) { if (a - ant.a >= .9) ant.b = a - .05; else a = ant.b + .05; } if (b - a < .8) { N.set(o, null); continue; } ant = {a, b}; N.set(o, ant); }
+  return O.map(o => N.has(o) ? N.get(o) && Object.assign({}, o, {from: N.get(o).a, to: N.get(o).b}) : o).filter(Boolean);
+}
 function textos(c) {
-  const {d, L, rec, tit, body, acc, r, K, sty, exact, fin, ft, set, oculto, nid, n, dim, tomas, foto, B, falla, W, H, ORO, PAPEL} = c, h = [], bajo = [], O = d.overlays || [];
+  const {d, L, rec, tit, body, acc, r, K, sty, exact, fin, ft, set, oculto, nid, n, dim, tomas, foto, B, falla, W, H, ORO, PAPEL} = c, h = [], bajo = [], O = exact ? d.overlays || [] : sinChoques(d.overlays || []);
   const claro = acc === '#C8102E' ? PAPEL : acc, trazo = ['anton', 'marker', 'mont', 'bebas', 'oswald'].includes(tit) && !L.suave, fuerte = ['viral', 'oscuro', 'manga'].includes(sty.key);
   const ver = (s, a, b) => { if (a > .001) set(s, {visibility: 'visible'}, a); if (b < fin - .001) set(s, {visibility: 'hidden'}, b); };
   const caja = (a, b, st, dentro, cls) => { const i = nid('t'); ver('#' + i, a, b); h.push(`<div id="${i}" class="tx ${cls || ''}" style="${oculto(a)}${st}">${dentro}</div>`); return i; };
@@ -173,4 +180,4 @@ function textos(c) {
 .sb{text-align:center}.rs{display:flex;justify-content:center;align-items:center;gap:${n(17)}px;line-height:1.06;white-space:nowrap;margin:3px 0}.sb .ps,.gr{${fuerte ? '-webkit-text-stroke:.15em #000;paint-order:stroke fill;text-shadow:0 .06em .2em rgba(0,0,0,.5)' : `-webkit-text-stroke:.05em rgba(0,0,0,.5);paint-order:stroke fill;text-shadow:${sm}`}}.gr{display:inline-block}.lm .ps{-webkit-text-stroke:0}.bl{display:inline-block;background:#fff;color:#111;padding:20px 30px;border-radius:24px;box-shadow:0 20px 60px rgba(0,0,0,.4)}.bl .ps{text-shadow:none;padding:2px 12px;border-radius:12px}.bl .rs{gap:2px}
 .ab{position:absolute;left:50%;top:32%;margin-left:-74px;width:148px;height:148px;border-radius:50%;text-align:center;font:400 100px/144px Anton}`};
 }
-module.exports = {textos};
+module.exports = {sinChoques, textos};
