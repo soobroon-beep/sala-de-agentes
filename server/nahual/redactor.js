@@ -1,8 +1,19 @@
 /* Redactor de Cripto Nahual: escribe ganchos, textos por red, posts del día y guiones nuevos. Todo pasa por las mismas reglas que el publicador
    (sin órdenes de compra, sin promesas) y las cifras solo pueden salir de los datos reales que se le dan. */
 'use strict';
+const BANCO = require('./banco.js');
 const SIS = `Escribes para Cripto Nahual, un jaguar negro con gafas futuristas que enseña trading junto a Nexus Pixel, un robot novato que se equivoca. Español de México, como se habla: directo, con chispa, frases cortas. Sin emojis en exceso (máximo uno), sin guiones largos, sin sonar a anuncio ni a IA. Enseñas: NUNCA dices qué comprar o vender, no predices el precio y no prometes ganancias. No inventas datos, noticias ni cifras. Responde solo JSON.`;
 const num = s => (String(s).match(/\d[\d,.]*/g) || []).map(x => x.replace(/[.,]+$/, '').replace(/,/g, '')).filter(x => +x > 12 || /\./.test(x));
+/* frases que delatan a una IA o a un vendedor: se rechazan y se vuelve a escribir */
+function suena(t) {
+  t = String(t || ''); const m = /¡?(hola|chicos|amigos|gente|comunidad|traders?)\b[^.\n]{0,24}[!,:]|sab[ií]as que|\balerta\b[!:]|mantente (atento|informado)|descubre|potencia|lleva tu|al siguiente nivel|en el (din[aá]mico )?mundo|es crucial|es fundamental|clave del [eé]xito|no se trata (solo )?de|no te lo pierdas|pru[eé]balo ya|sumérgete|desbloquea|imagina (que|un)/i.exec(t); if (m) return 'suena a anuncio: «' + m[0] + '»';
+  if ((t.match(/\p{Extended_Pictographic}/gu) || []).length) return 'lleva emojis'; if ((t.match(/!/g) || []).length > 1) return 'demasiados signos de exclamación'; return '';
+}
+/* segundo par de ojos: otro turno de la IA que solo juzga */
+async function juez(ai, x, dc, datos) {
+  const j = await ai('Eres un editor estricto de un canal de trading en México. Responde solo JSON.', `Revisa este post.\nX: «${x}»\nDISCORD: «${dc}»\nDATOS PERMITIDOS: ${datos}\nRechaza (ok=false) si: dice algo falso o que no está en los datos, da un consejo dudoso, predice el precio, exagera, suena a anuncio o a IA, o no se entiende sin contexto. {"ok":true,"por":""}`, {temperature: .1, max: 700}).catch(() => null);
+  return !j ? 'sin revisar' : j.ok === true ? '' : String(j.por || 'rechazado').slice(0, 120);
+}
 /* cifras del texto que no están en los datos = inventadas */
 function inventa(texto, datos) { const d = new Set(num(typeof datos === 'string' ? datos : JSON.stringify(datos))); return num(texto).filter(x => !d.has(x) && ![...d].some(y => +y && Math.abs(+y - +x) / Math.abs(+y) < .006)); }
 const limpia = t => String(t || '').replace(/\s*[—–]\s*/g, ', ').replace(/\n{3,}/g, '\n\n').trim();
@@ -19,23 +30,26 @@ async function velas(n = 150, f = (...a) => fetch(...a)) { const r = await f(`ht
 
 const PLAN = [['leccion', 'mercado'], ['pregunta', 'vortex'], ['leccion', 'noticia'], ['error', 'mercado'], ['leccion', 'pregunta'], ['vortex', 'noticia'], ['error', 'leccion']];
 const TIPOS = {
-  leccion: 'Un consejo de trading que se entiende en 10 segundos, con un ejemplo concreto. Tema: %T.',
-  mercado: 'Cómo amaneció el mercado, usando SOLO los datos. Di qué estás mirando, sin decir hacia dónde va.',
-  pregunta: 'Una pregunta corta que dé ganas de contestar, sobre cómo opera la gente. Tema: %T.',
-  vortex: 'Una función de VORTEX que resuelve un problema real. Cuenta el problema primero. Solo funciones de «LO QUE SABES». Al final: vortex-nexus.pages.dev',
-  noticia: 'Escoge UNA noticia de la lista y explica en palabras simples por qué le importa a alguien que opera. No agregues datos que no estén en el titular.',
-  error: 'Un error típico de Nexus Pixel contado en una mini historia de 2 o 3 renglones, y la lección del Nahual. Tema: %T.'
+  mercado: 'Cómo está el mercado ahorita, usando SOLO los datos. Una observación concreta y qué vas a mirar hoy. No digas hacia dónde va.',
+  noticia: 'Escoge UNA noticia que de verdad le importe a quien opera cripto (si ninguna, devuelve x vacío). Di qué pasó y por qué importa, en palabras simples. Solo sabes el titular: no agregues detalles, fechas ni consecuencias que no estén ahí.',
+  leccion: 'Un consejo de trading correcto y aceptado, que se entiende en 10 segundos. Tema: %T. Sin inventar reglas con cifras o minutos.'
 };
-async function posts({ai, reglas, saber, n, dia, temas, hoy, recientes}) {
-  const d = await mercado().catch(() => ({})), dow = new Date(dia + 'T12:00:00Z').getUTCDay(), out = [], tipos = PLAN[dow].slice(0, n); while (tipos.length < n) tipos.push('leccion');
+/* Lo de siempre sale del banco escrito a mano; la IA solo escribe lo del día (mercado y noticias) y lo que tú pidas */
+async function posts({ai, reglas, n, dia, temas, hoy, recientes, usados = [], pedido = false, log = () => {}}) {
+  const dow = new Date(dia + 'T12:00:00Z').getUTCDay(), out = [], tipos = pedido ? ['leccion'] : PLAN[dow].slice(0, n); while (tipos.length < n) tipos.push('leccion');
+  const ya = new Set(usados), libres = BANCO.filter(b => !ya.has(b[1])), d = tipos.some(t => TIPOS[t] && t !== 'leccion') ? await mercado().catch(() => ({})) : {};
+  const mano = tp => { let k = libres.findIndex(b => b[0] === tp); if (k < 0) k = 0; const b = libres.splice(k, 1)[0]; if (b) out.push({kind: 'post', tipo: b[0], titulo: b[1], banco: b[1], nets: ['x', 'dc'], txt: {x: b[2], dc: b[3]}}); return !!b; };
   for (const [i, tp0] of tipos.entries()) {
-    let tp = tp0; if (tp === 'mercado' && !(d.monedas || []).length || tp === 'noticia' && !(d.noticias || []).length) tp = 'leccion';
-    const tema = temas[(Math.floor(Date.parse(dia) / 864e5) * 3 + i) % temas.length], datos = tp === 'mercado' ? {monedas: d.monedas, miedo_y_codicia: d.miedo, eventos: d.eventos} : tp === 'noticia' ? {noticias: d.noticias} : {};
-    for (let k = 0; k < 3; k++) {
-      const j = await ai(SIS + (tp === 'vortex' ? '\n\nLO QUE SABES:\n' + saber : ''), `${TIPOS[tp].replace('%T', tema)}\nHOY: ${hoy}\n${Object.keys(datos).length ? 'DATOS (los únicos que puedes usar): ' + JSON.stringify(datos) : 'No uses cifras del mercado.'}\nNo repitas ideas ni arranques de estos: ${JSON.stringify(recientes.slice(0, 8))}\nEscribe: "titulo" (máximo 6 palabras, para que el dueño lo identifique), "x" (máximo 250 caracteres; la primera línea debe detener el dedo; máximo 1 hashtag) y "dc" (la versión para la comunidad de Discord, un poco más larga, que invite a comentar). {"titulo":"","x":"","dc":""}`).catch(() => null); if (!j) continue;
-      const x = limpia(j.x), t = limpia(j.dc), mal = reglas.insegura(x) || reglas.insegura(t) || (inventa(x + ' ' + t, JSON.stringify(datos) + tema + (tp === 'vortex' ? saber : '')).length ? 'cifra inventada' : '') || (x.length < 30 || reglas.largoX(x) > 280 ? 'largo' : ''); if (mal) continue;
-      out.push({kind: 'post', tipo: tp, titulo: limpia(j.titulo).slice(0, 60) || tema, nets: ['x', 'dc'], txt: {x, dc: t.slice(0, 1500)}}); recientes.unshift(x.slice(0, 80)); break;
+    let tp = tp0; if (!pedido && tp !== 'mercado' && tp !== 'noticia' && mano(tp)) continue; if (tp === 'mercado' && !(d.monedas || []).length || tp === 'noticia' && !(d.noticias || []).length) { if (mano('leccion')) continue; tp = 'leccion'; } if (!TIPOS[tp]) tp = 'leccion';
+    const tema = temas[(Math.floor(Date.parse(dia) / 864e5) * 3 + i) % temas.length], datos = tp === 'mercado' ? {monedas: d.monedas, miedo_y_codicia: d.miedo, eventos: d.eventos} : tp === 'noticia' ? {noticias: d.noticias} : {}, DT = JSON.stringify(datos) + ' ' + tema, hay = Object.keys(datos).length; let listo = false, err = '';
+    const ej = BANCO.filter((_, k) => k % 7 === i % 7).slice(0, 4).map(b => ({x: b[2], dc: b[3]}));
+    for (let k = 0; k < 3 && !listo; k++) {
+      const j = await ai(SIS, `${TIPOS[tp].replace('%T', tema)}\nHOY: ${hoy}\n${hay ? 'DATOS (lo único que puedes usar): ' + JSON.stringify(datos) : 'No uses cifras.'}\nASÍ ESCRIBE EL NAHUAL (imita el tono, no el tema):\n${JSON.stringify(ej)}\nNo repitas: ${JSON.stringify(recientes.slice(0, 5))}\nSin emojis, sin saludar, sin hashtags, máximo un signo de exclamación. Renglones cortos separados por una línea en blanco.\n${err ? 'TU VERSIÓN ANTERIOR SE RECHAZÓ: ' + err + '\n' : ''}"titulo" máximo 5 palabras, "x" máximo 240 caracteres, "dc" máximo 60 palabras y termina con una pregunta concreta. {"titulo":"","x":"","dc":""}`, {max: 1800}).catch(e => { log('  IA: ' + String(e.message).slice(0, 160)); return null; }); if (!j) continue;
+      const x = limpia(j.x), t = limpia(j.dc), nums = hay ? inventa(x + ' ' + t, DT) : ((x + ' ' + t).match(/\d+/g) || []).filter(q => !tema.includes(q));
+      err = reglas.insegura(x) || reglas.insegura(t) || suena(x) || suena(t) || (nums.length ? 'cifras que no te di: ' + nums.slice(0, 3).join(', ') : '') || (x.length < 40 || reglas.largoX(x) > 280 ? 'largo incorrecto' : '') || await juez(ai, x, t, DT); if (err) { log('  rechazado: ' + err); continue; }
+      out.push({kind: 'post', tipo: tp, titulo: limpia(j.titulo).slice(0, 60) || tema, nets: ['x', 'dc'], txt: {x, dc: t.slice(0, 1500)}}); recientes.unshift(x.slice(0, 80)); listo = true;
     }
+    if (!listo && !pedido) mano('leccion');
   }
   return out;
 }
@@ -44,7 +58,7 @@ async function textos({ai, reglas, titulo, gancho, guion}) {
   const base = {yt: `${gancho || titulo}\n\nCripto Nahual y Nexus Pixel te enseñan trading con gráficos de VORTEX. Contenido educativo, no es asesoría financiera.\n\n#trading #bitcoin #shorts`, tt: `${gancho || titulo} #trading #bitcoin #cripto #aprendetrading`, x: `${gancho || titulo}\n\nLo explica Cripto Nahual en menos de un minuto.`, dc: `Nuevo video: **${titulo}**\n${gancho || ''}\n¿Te ha pasado? Cuéntanos.`}, r = {titulo, txt: base};
   for (let k = 0; k < 2; k++) {
     const j = await ai(SIS, `Este es un video vertical de menos de un minuto.\nTÍTULO: ${titulo}\nLO QUE SE DICE:\n"""${guion.slice(0, 2500)}"""\nEscribe lo que va con él:\n"yt_titulo": título para Shorts, máximo 60 caracteres, con una duda o un golpe; que no prometa lo que el video no da.\n"yt": descripción de 2 renglones y 3 hashtags.\n"tt": texto para TikTok, máximo 150 caracteres más 4 hashtags.\n"x": máximo 200 caracteres.\n"dc": mensaje para la comunidad que termine con una pregunta.\nNo uses cifras que no se digan en el video. {"yt_titulo":"","yt":"","tt":"","x":"","dc":""}`).catch(() => null); if (!j) continue;
-    const ok = ['yt_titulo', 'yt', 'tt', 'x', 'dc'].every(c => typeof j[c] === 'string' && j[c].trim().length > 8 && !reglas.insegura(j[c]) && !inventa(j[c], guion + titulo).length); if (!ok) continue;
+    const ok = ['yt_titulo', 'yt', 'tt', 'x', 'dc'].every(c => typeof j[c] === 'string' && j[c].trim().length > 8 && !reglas.insegura(j[c]) && !inventa(j[c], guion + titulo).length && !suena(j[c].replace(/#\S+/g, ''))); if (!ok) continue;
     const pie = /asesor[ií]a/i.test(j.yt) ? '' : '\n\nContenido educativo, no es asesoría financiera.'; return {titulo: limpia(j.yt_titulo).slice(0, 90), txt: {yt: limpia(j.yt) + pie, tt: limpia(j.tt).slice(0, 2000), x: reglas.cabeX(limpia(j.x), 270), dc: limpia(j.dc)}};
   }
   return r;
@@ -59,11 +73,11 @@ function revisaGuion(g, reglas) {
   if (pal < 60 || pal > 150) e.push('debe durar entre 35 y 60 segundos'); if (L.filter(l => l.w === 'P').length < 3 || L.filter(l => l.w === 'C').length < 4) e.push('faltan diálogos'); if (L[L.length - 1] && L[L.length - 1].w !== 'C') e.push('cierra el Nahual'); if (!L.some(l => (l.a || []).some(a => !['pixel', 'quita', 'sincarta'].includes(a[1])))) e.push('no pasa nada en el gráfico'); return e;
 }
 async function guionNuevo({ai, reglas, tema, nota = '', hechos, ejemplos}) {
-  let err = ''; for (let k = 0; k < 4; k++) {
-    const g = await ai(SIS, `Escribe un episodio nuevo de la miniserie sobre: ${tema}.${nota ? ' Indicación del dueño: ' + nota : ''}\nESTRUCTURA: Pixel (P) comete el error en los primeros 3 segundos; el Nahual (C) le explica con el gráfico, paso a paso; Pixel saca una conclusión graciosa; cierra el Nahual con una frase para recordar. De 9 a 11 líneas, cada una de máximo 14 palabras.\nTemas que ya hicimos (no los repitas): ${hechos.join(', ')}.\nLo que enseñes debe ser correcto y aceptado; si algo puede fallar, dilo.\nPrecios de 0 a 100. Acciones [segundo, nombre, datos…]: velas [puntos por donde pasa el precio], cuántas, segundos · giros id "pisos|techos" etiqueta · tendencia id "alcista|bajista" etiqueta · banda id "pisos|techos" etiqueta · fibauto id · nube id · perfil id · volumen id etiqueta (después de perfil) · pos id "long|short" entrada stop objetivo · carta "numero" n "#" texto color · carta "cuenta" de a texto color · sincarta · quita ids · pixel "flota|cae|sube|brinca|tiembla". Quita lo anterior antes de poner otra cosa encima. Colores: ${COLS.join(', ')}. ex: ${EX.join(', ')}. po: ${PO.join(', ')}.\nEJEMPLO DEL FORMATO Y DEL TONO:\n${JSON.stringify(ejemplos[k % ejemplos.length])}\n${err ? 'TU INTENTO ANTERIOR FALLÓ: ' + err + '\n' : ''}Devuelve el mismo formato: {"titulo":"","gancho":"","previa":[],"lineas":[]}`).catch(e => { err = ''; return null; });
+  let err = '', caida = ''; for (let k = 0; k < 4; k++) {
+    const g = await ai(SIS, `Escribe un episodio nuevo de la miniserie sobre: ${tema}.${nota ? ' Indicación del dueño: ' + nota : ''}\nESTRUCTURA: Pixel (P) comete el error en los primeros 3 segundos; el Nahual (C) le explica con el gráfico, paso a paso; Pixel saca una conclusión graciosa; cierra el Nahual con una frase para recordar. De 9 a 11 líneas, cada una de máximo 14 palabras.\nTemas que ya hicimos (no los repitas): ${hechos.join(', ')}.\nLo que enseñes debe ser correcto y aceptado; si algo puede fallar, dilo.\nPrecios de 0 a 100. Acciones [segundo, nombre, datos…]: velas [puntos por donde pasa el precio], cuántas, segundos · giros id "pisos|techos" etiqueta · tendencia id "alcista|bajista" etiqueta · banda id "pisos|techos" etiqueta · fibauto id · nube id · perfil id · volumen id etiqueta (después de perfil) · pos id "long|short" entrada stop objetivo · carta "numero" n "#" texto color · carta "cuenta" de a texto color · sincarta · quita ids · pixel "flota|cae|sube|brinca|tiembla". Quita lo anterior antes de poner otra cosa encima. Colores: ${COLS.join(', ')}. ex: ${EX.join(', ')}. po: ${PO.join(', ')}.\nEJEMPLO DEL FORMATO Y DEL TONO:\n${JSON.stringify(Object.assign({}, ejemplos[k % ejemplos.length], {publica: undefined, id: undefined}))}\n${err ? 'TU INTENTO ANTERIOR FALLÓ: ' + err + '\n' : ''}Devuelve el mismo formato: {"titulo":"","gancho":"","previa":[],"lineas":[]}`, {max: 3000, maxWaitMs: 150e3}).catch(e => { caida = String(e.message).slice(0, 200); return null; });
     if (!g) continue; const e = revisaGuion(g, reglas); if (!e.length) return {id: 'g' + Date.now().toString(36), titulo: g.titulo, gancho: g.gancho, previa: g.previa, lineas: g.lineas}; err = e.slice(0, 4).join('; ');
   }
-  throw new Error('No salió un guion bueno' + (err ? ': ' + err : ''));
+  throw new Error('No salió un guion bueno' + (err || caida ? ': ' + (err || caida) : ''));
 }
 /* «El mercado hoy»: el gráfico real de BTC en 1 h. Los niveles los calcula el código; la IA solo lo platica. */
 function lectura(v) {
@@ -79,6 +93,10 @@ async function guionMercado({ai, reglas, hoy}) {
   const lineas = [P(frases.pixel1, sube ? 'excited' : 'surprised', 'wave'), C(`Bitcoin está en ${f(L.precio)}. En 24 horas ${Math.abs(L.hace24h) < .3 ? 'casi no se movió' : `${sube ? 'subió' : 'bajó'} ${Math.abs(L.hace24h)} %`}.`, [], `Bitcoin está en ${dice(L.precio)}. En 24 horas ${Math.abs(L.hace24h) < .3 ? 'casi no se movió' : `${sube ? 'subió' : 'bajó'} ${String(Math.abs(L.hace24h)).replace('.', ' punto ')} por ciento`}.`),
     C(NUBE[L.nube], [[.1, 'nube', 'n']]), C(`Abajo, el piso que estoy mirando: ${f(L.piso)}.`, [[.2, 'nivel', 'p', L.piso, 'verde', 'Piso ' + f(L.piso)]], `Abajo, el piso que estoy mirando: ${dice(L.piso)}.`), C(`Arriba, el techo: ${f(L.techo)}.`, [[.2, 'nivel', 't', L.techo, 'rojo', 'Techo ' + f(L.techo)]], `Arriba, el techo: ${dice(L.techo)}.`)];
   if (ev) lineas.push(C(`Ojo: ${ev.hora}, dato importante de Estados Unidos. Puede moverse fuerte.`)); lineas.push(P(frases.pixel2, 'thinking', 'think'), C(frases.final));
-  return {id: 'm' + Date.now().toString(36), real: true, titulo: 'El mercado hoy', sub: `BTC/USDT, 1 hora, ${hoy}`, gancho: sube ? '¿Le crees a esta subida?' : '¿Qué hago con esta caída?', velas: v, lineas, datos: L};
+  return {id: 'm' + Date.now().toString(36), real: true, titulo: 'El mercado hoy', sub: `BTC/USDT, 1 hora, ${hoy}`, gancho: sube ? '¿Le crees a esta subida?' : '¿Qué hago con esta caída?', velas: v, lineas, datos: L, publica: {titulo: sube ? 'Bitcoin amaneció verde. ¿Y ahora?' : 'Bitcoin amaneció rojo. ¿Y ahora?', txt: { // con los números reales, sin IA
+    yt: `Bitcoin está en ${f(L.precio)}. El piso que estoy mirando es ${f(L.piso)} y el techo, ${f(L.techo)}.\n\nDatos del ${hoy}. Contenido educativo, no es asesoría financiera.\n\n#bitcoin #trading #shorts`,
+    tt: `Bitcoin hoy: piso en ${f(L.piso)} y techo en ${f(L.techo)} #bitcoin #trading #cripto #btc`,
+    x: `Bitcoin, ${hoy}:\n\nPrecio: ${f(L.precio)}\nPiso que estoy mirando: ${f(L.piso)}\nTecho: ${f(L.techo)}\n\nYo espero a que llegue a una zona. A media nada no hay prisa.`,
+    dc: `El mercado hoy, ${hoy}. Bitcoin en ${f(L.precio)}, piso en ${f(L.piso)} y techo en ${f(L.techo)}.\n\n¿Ustedes qué zona están mirando?`}}};
 }
-module.exports = {posts, textos, guionNuevo, guionMercado, revisaGuion, inventa, lectura, mercado, SIS};
+module.exports = {suena, BANCO, posts, textos, guionNuevo, guionMercado, revisaGuion, inventa, lectura, mercado, SIS};

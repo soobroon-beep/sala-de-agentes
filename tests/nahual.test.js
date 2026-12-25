@@ -106,3 +106,15 @@ test('recortes: frases, silencios fuera y nada encimado', async () => {
   const F = K.frases(ws); assert.ok(F.length >= 14); const tr = K.tramos(ws, 0, 999); assert.equal(tr.length, 4, 'corta los silencios de más de medio segundo'); for (let i = 1; i < tr.length; i++) assert.ok(tr[i][0] > tr[i - 1][1]);
   const v = K.valida([{de: 0, a: 7, puntos: 9}, {de: 2, a: 9, puntos: 8}, {de: 8, a: 14, puntos: 7}, {de: 0, a: 0, puntos: 10}, {de: 3, a: 99, puntos: 10}], F, N, 4); assert.equal(v.length, 2); assert.ok(v[0].B <= v[1].A); assert.ok(v.every(c => c.d >= 18 && c.d <= 58));
 });
+test('banco escrito a mano: seguro, cabe en X, no suena a anuncio y no se repite', async () => {
+  const N = await load(), R = require('../server/nahual/redactor.js'), L = require('../server/nahual/lecciones.js'); assert.ok(R.BANCO.length >= 30); assert.equal(new Set(R.BANCO.map(b => b[1])).size, R.BANCO.length);
+  for (const [tp, t, x, d] of R.BANCO) for (const q of [x, d]) { assert.equal(N.insegura(q), '', t); assert.equal(R.suena(q), '', t); } for (const b of R.BANCO) assert.ok(N.largoX(b[2]) <= 280, b[1] + ' ' + N.largoX(b[2]));
+  for (const l of L) { assert.ok(l.publica && l.publica.titulo.length <= 60, l.id); for (const n of ['yt', 'tt', 'x', 'dc']) { assert.equal(N.insegura(l.publica.txt[n]), '', l.id + n); assert.ok(l.publica.txt[n]); } assert.ok(N.largoX(l.publica.txt.x) <= 280); }
+  for (const t of ['¡Chicos de Discord! Argentina se viene con cambios', '⚡¡Alerta! Bitcoin', 'Descubre cómo ganar', '¡Hola, traders!']) assert.ok(R.suena(t), t);
+});
+test('redactor: usa el banco sin IA, y lo que la IA invente se rechaza', async () => {
+  const N = await load(), R = require('../server/nahual/redactor.js'), base = {reglas: N, dia: '2027-01-14', temas: ['la paciencia'], hoy: 'hoy', recientes: []}; let n = 0;
+  const L = await R.posts({...base, dia: '2027-01-15', n: 2, ai: async () => { n++; throw new Error('sin IA'); }}); assert.equal(L.length, 2); assert.equal(n, 0); assert.ok(L.every(p => p.banco));
+  const mala = await R.posts({...base, n: 1, pedido: true, ai: async () => ({titulo: 'x', x: 'Si la posición baja 3 % en 5 minutos, apaga la app y no te quedes pegado.', dc: 'Lo mismo pero más largo, ¿qué opinan?'})}); assert.equal(mala.length, 0);
+  let k = 0; const bien = await R.posts({...base, n: 1, pedido: true, ai: async s => /editor/.test(s) ? {ok: ++k > 0} : {titulo: 'Paciencia', x: 'La mayoría de los días no hay nada que hacer y está bien.', dc: 'Esperar también es parte del trabajo. ¿Cuánto esperan ustedes?'}}); assert.equal(bien.length, 1);
+});

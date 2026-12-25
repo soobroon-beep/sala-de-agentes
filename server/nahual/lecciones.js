@@ -4,7 +4,8 @@
 const L = (w, t, a, x) => Object.assign({w, t}, a && a.length ? {a} : {}, x || {}), C = (t, a, x) => L('C', t, a, x), P = (t, ex, po, a, x) => L('P', t, a, Object.assign({ex, po}, x || {}));
 const ALZA = [28, 42, 35, 52, 44, 60], BAJA = [78, 64, 70, 52, 58, 42], RANGO = [40, 62, 41, 63, 42, 60, 44];
 module.exports = [
-  {id: 'corriente', titulo: 'La corriente', gancho: 'No nades contra el precio', previa: ALZA, lineas: [
+  {id: 'corriente', publica: {"titulo": "¿Por qué te lleva la corriente?", "txt": {"yt": "Pixel vendió porque «ya subió mucho» y el precio siguió sin él. Aprende a ver si va para arriba, para abajo o de lado.\n\nCon Cripto Nahual y Nexus Pixel, en el gráfico de VORTEX. Contenido educativo, no es asesoría financiera.\n\n#trading #bitcoin #shorts", "tt": "Vender porque «ya subió mucho» sale caro #trading #bitcoin #cripto #aprendetrading", "x": "Pixel vendió porque «ya subió mucho».\n\nEl precio siguió subiendo sin él.\n\nAntes de operar, pregúntate hacia dónde va la corriente.", "dc": "Pixel quiso nadar contra el precio y ya saben cómo le fue.\n\n¿Alguna vez han operado contra la tendencia? ¿Cómo les salió?"}},
+    titulo: 'La corriente', gancho: 'No nades contra el precio', previa: ALZA, lineas: [
     P('¡Voy a vender! ¡Ya subió mucho!', 'focused', 'point', [[0, 'pixel', 'brinca']]),
     P('¡Aaay, me llevó la corriente!', 'surprised', 'celebrate', [[0, 'velas', [68, 62, 82], 14, 1.6], [.3, 'pixel', 'sube']]),
     C('Nadaste contra la tendencia, Pixel.', [[0, 'pixel', 'flota']], {px: 'thinking'}),
@@ -16,7 +17,8 @@ module.exports = [
     C('Es un rango: rebota entre piso y techo. Ahí conviene tener paciencia.', [[0, 'quita', 't2'], [0, 'velas', [44, 29, 45, 30, 44, 34], 44, 2.4], [2.5, 'banda', 'r1', 'techos', 'Techo', 40], [2.8, 'banda', 'r2', 'pisos', 'Piso', 40]]),
     P('Primero veo el río... ¡y luego nado!', 'happy', 'celebrate', [[0, 'pixel', 'brinca']]),
     C('Antes de operar, pregúntate hacia dónde va la corriente.')]},
-  {id: 'vela', titulo: 'Lo que grita una vela', gancho: '¿Qué te dice esta vela?', previa: [66, 60, 63, 52, 55, 40], lineas: [
+  {id: 'vela', publica: {"titulo": "Lo que grita una vela", "txt": {"yt": "Qué te dice el cuerpo, qué te dice la mecha y por qué una sola vela no basta para entrar.\n\nCon Cripto Nahual y Nexus Pixel, en el gráfico de VORTEX. Contenido educativo, no es asesoría financiera.\n\n#trading #bitcoin #shorts", "tt": "Esa mecha te está contando una pelea #trading #bitcoin #cripto #aprendetrading", "x": "Esa mecha larga no es decoración.\n\nTe dice hasta dónde empujaron y quién los regresó.\n\nPixel ya no le tiene miedo.", "dc": "Pixel se asustó con una mecha enorme.\n\n¿Ustedes la usan como señal o solo como pista?"}},
+    titulo: 'Lo que grita una vela', gancho: '¿Qué te dice esta vela?', previa: [66, 60, 63, 52, 55, 40], lineas: [
     P('¡Aaah! ¡Esa vela tiene un cuerno!', 'surprised', 'celebrate', [[0, 'mecha', 42, 14, 39], [.2, 'pixel', 'tiembla'], [.5, 'anillo', 'a', 'ult', 28, 120]]),
     C('Es una mecha, y te está contando una pelea.', [[0, 'pixel', 'flota']], {px: 'thinking'}),
     C('El cuerpo es dónde abrió y dónde cerró. La mecha, hasta dónde llegó.', [[0, 'quita', 'a'], [.2, 'marca', 'm1', 'ult', 40, 'Cuerpo', 'violeta', 'arriba'], [2.4, 'marca', 'm2', 'ult', 14, 'Mecha', 'oro', 'abajo']]),
@@ -27,7 +29,8 @@ module.exports = [
     C('En un piso importante pesa más que a media nada.', [[0, 'quita', 'm3'], [.2, 'banda', 'z', 'pisos', 'Piso', 30, 6]]),
     P('Ya no me da miedo el cuerno.', 'happy', 'thumbs'),
     C('Y espera a que la vela cierre. Antes de cerrar, todavía puede cambiar.')]},
-  {id: 'trampa', titulo: 'La trampa', gancho: 'Rompió el techo... y te atrapó', previa: RANGO, lineas: [
+  {id: 'trampa', publica: {"titulo": "Rompió el techo y te atrapó", "txt": {"yt": "Así se ve una ruptura falsa y estas son tres formas de filtrarla antes de entrar.\n\nCon Cripto Nahual y Nexus Pixel, en el gráfico de VORTEX. Contenido educativo, no es asesoría financiera.\n\n#trading #bitcoin #shorts", "tt": "Rompió el techo... y te atrapó #trading #bitcoin #cripto #aprendetrading", "x": "El precio rompe el techo. Entras. Se regresa.\n\nSe llama ruptura falsa y le pasa a todos.\n\nTres cosas para revisar antes de caer.", "dc": "Ruptura falsa: el dolor de cabeza favorito de Pixel.\n\n¿Qué revisan ustedes para saber si una ruptura es de verdad?"}},
+    titulo: 'La trampa', gancho: 'Rompió el techo... y te atrapó', previa: RANGO, lineas: [
     P('¡Rompió el techo! ¡Entro con todo!', 'excited', 'point', [[0, 'banda', 'z', 'techos', 'Techo', 50], [.2, 'velas', [70], 4, .9], [.6, 'pixel', 'brinca']]),
     P('¡Oye, regrésate!', 'surprised', 'celebrate', [[0, 'velas', [58, 48], 7, 1.0], [.2, 'pixel', 'cae']]),
     C('Caíste en una ruptura falsa.', [[0, 'pixel', 'flota']], {px: 'thinking'}),
@@ -38,7 +41,8 @@ module.exports = [
     C('Tres: muchas veces regresa a tocar el techo, y ahora lo usa de piso.', [[0, 'sincarta'], [.1, 'velas', [60, 72, 66, 80], 20, 2.4]]),
     P('¡El techo se volvió piso!', 'happy', 'celebrate', [[0, 'pixel', 'brinca']]),
     C('Aun así puede fallar. Por eso el stop loss siempre va puesto.')]},
-  {id: 'paracaidas', titulo: 'El paracaídas', gancho: '¿Saltarías sin paracaídas?', previa: ALZA, lineas: [
+  {id: 'paracaidas', publica: {"titulo": "¿Saltarías sin paracaídas?", "txt": {"yt": "Pixel entró sin stop loss. Te enseño dónde va y por qué no se mueve por miedo.\n\nCon Cripto Nahual y Nexus Pixel, en el gráfico de VORTEX. Contenido educativo, no es asesoría financiera.\n\n#trading #bitcoin #shorts", "tt": "Operar sin stop es saltar sin paracaídas #trading #bitcoin #cripto #aprendetrading", "x": "«¿Stop loss? No lo necesito.»\n\nÚltimas palabras de Pixel antes del salto.", "dc": "Pixel saltó sin paracaídas.\n\nSean sinceros: ¿siempre ponen stop o hay días en que no?"}},
+    titulo: 'El paracaídas', gancho: '¿Saltarías sin paracaídas?', previa: ALZA, lineas: [
     P('¡Compré! ¿Stop loss? ¡No lo necesito!', 'wink', 'wave', [[0, 'pixel', 'sube']]),
     P('¡Aaaaah!', 'surprised', 'celebrate', [[0, 'velas', [48, 34], 9, 1.0], [0, 'pixel', 'cae']]),
     C('Saltaste sin paracaídas, Pixel.', [[0, 'pixel', 'flota']], {px: 'sleep'}),
@@ -49,7 +53,8 @@ module.exports = [
     C('Eso hace el miedo. Así una pérdida chica se vuelve una enorme.', [[0, 'quita', 'z', 'p'], [0, 'carta', 'cuenta', 1000, 420, 'Mover el stop «tantito»', 'rojo']]),
     C('Decídelo antes de entrar, cuando todavía estás tranquilo.', [[0, 'sincarta']]),
     P('Primero el paracaídas... ¡y luego salto!', 'happy', 'celebrate', [[0, 'pixel', 'brinca']])]},
-  {id: 'dos', titulo: 'La regla del 2 %', gancho: 'Así sobrevives a 10 pérdidas seguidas', previa: ALZA, lineas: [
+  {id: 'dos', publica: {"titulo": "Así sobrevives a 10 pérdidas", "txt": {"yt": "La diferencia entre arriesgar el 2 % y la mitad de tu cuenta, con la cuenta hecha.\n\nCon Cripto Nahual y Nexus Pixel, en el gráfico de VORTEX. Contenido educativo, no es asesoría financiera.\n\n#trading #bitcoin #shorts", "tt": "Diez pérdidas seguidas y sigues vivo #trading #bitcoin #cripto #aprendetrading", "x": "Diez pérdidas seguidas al 2 %: conservas más del 80 %.\n\nAl 50 %: te queda un dólar de mil.\n\nEl tamaño lo es todo.", "dc": "La cuenta que a Pixel le cambió la vida: 10 pérdidas al 2 % contra 10 pérdidas al 50 %.\n\n¿Cuánto arriesgan por trade?"}},
+    titulo: 'La regla del 2 %', gancho: 'Así sobrevives a 10 pérdidas seguidas', previa: ALZA, lineas: [
     P('¡Todo a este trade! ¡Es seguro!', 'excited', 'point', [[0, 'pixel', 'brinca']]),
     P('¿Dónde está mi dinero?', 'surprised', 'think', [[0, 'carta', 'cuenta', 1000, 0, 'La cuenta de Pixel', 'rojo'], [.1, 'velas', [50, 36], 8, .9]]),
     C('No perdiste por el mercado. Perdiste por el tamaño.', [], {px: 'sleep'}),
@@ -60,7 +65,8 @@ module.exports = [
     C('Con diez pérdidas seguidas te queda un dólar.', [[0, 'carta', 'cuenta', 1000, 1, '10 pérdidas seguidas al 50 %', 'rojo']]),
     P('Mejor sigo vivo.', 'happy', 'thumbs', [[0, 'sincarta']]),
     C('Primero sobrevives. Lo de ganar viene después.')]},
-  {id: 'apalancamiento', titulo: 'El cohete sin frenos', gancho: 'Apalancado 100x: dura tres segundos', previa: ALZA, lineas: [
+  {id: 'apalancamiento', publica: {"titulo": "100x dura tres segundos", "txt": {"yt": "Qué es apalancarte, por qué te liquidan y cuánto aguanta un trade con 100x y con 5x.\n\nCon Cripto Nahual y Nexus Pixel, en el gráfico de VORTEX. Contenido educativo, no es asesoría financiera.\n\n#trading #bitcoin #shorts", "tt": "Pixel puso 100x y duró tres segundos #trading #bitcoin #cripto #aprendetrading", "x": "100x: te saca un movimiento cercano al 1 %.\n5x: cerca del 20 %.\n\nEl cohete de Pixel no traía frenos.", "dc": "Pixel se subió a un cohete de 100x y duró tres segundos.\n\n¿Cuál es el apalancamiento más alto que han usado? ¿Y cómo acabó?"}},
+    titulo: 'El cohete sin frenos', gancho: 'Apalancado 100x: dura tres segundos', previa: ALZA, lineas: [
     P('¡Cien equis! ¡Me voy a la luna!', 'excited', 'fly', [[0, 'pixel', 'sube'], [0, 'carta', 'numero', 100, '#x', 'El apalancamiento de Pixel', 'rojo']], {d: '¡Cien equis! ¡Me voy a la luna!'}),
     P('¡Se apagó el motor!', 'surprised', 'celebrate', [[0, 'sincarta'], [0, 'velas', [56, 58], 4, .6], [.1, 'pixel', 'cae']]),
     C('Te liquidaron con un movimiento de casi nada.', [[0, 'pixel', 'flota']], {px: 'sleep'}),
@@ -71,7 +77,8 @@ module.exports = [
     P('¡Pero gano menos!', 'wink', 'point', [[0, 'sincarta']]),
     C('Ganas más despacio, pero sigues en el juego.'),
     P('Le voy a poner frenos al cohete.', 'happy', 'thumbs')]},
-  {id: 'descanso', titulo: 'El descanso del precio', gancho: 'No persigas la vela que ya se fue', previa: [22, 26, 24, 34, 50, 78], lineas: [
+  {id: 'descanso', publica: {"titulo": "No persigas esa vela", "txt": {"yt": "El precio corre y luego descansa. Cómo usar Fibonacci para saber dónde esperar.\n\nCon Cripto Nahual y Nexus Pixel, en el gráfico de VORTEX. Contenido educativo, no es asesoría financiera.\n\n#trading #bitcoin #shorts", "tt": "No persigas la vela que ya se fue #trading #bitcoin #cripto #aprendetrading", "x": "El precio corre y luego descansa.\n\nSi llegaste tarde a la vela, espera el descanso.\n\nEl tren vuelve a pasar.", "dc": "Pixel salió corriendo detrás de una vela que ya se había ido.\n\n¿Usan Fibonacci para esperar el retroceso o alguna otra cosa?"}},
+    titulo: 'El descanso del precio', gancho: 'No persigas la vela que ya se fue', previa: [22, 26, 24, 34, 50, 78], lineas: [
     P('¡Espérame! ¡Yo también quería subir!', 'surprised', 'fly', [[0, 'velas', [86], 4, .8], [0, 'pixel', 'sube']]),
     C('No persigas una vela que ya se fue.', [[0, 'pixel', 'flota']], {px: 'thinking'}),
     C('Después de correr, el precio suele descansar. Eso es un retroceso.', [[.6, 'velas', [74, 60], 12, 1.8]]),
@@ -82,7 +89,8 @@ module.exports = [
     C('Primero espera una señal de que rebota. Es una zona, no una promesa.', [[1.2, 'velas', [56, 66, 82], 16, 1.8]]),
     P('El precio descansa... y yo también.', 'sleep', 'idle'),
     C('El tren vuelve a pasar. No tienes que correr detrás de él.')]},
-  {id: 'nube', titulo: 'La nube', gancho: '¿Arriba o abajo de la nube?', previa: [30, 26, 34, 42, 38, 54, 50, 64], nprevia: 90, lineas: [
+  {id: 'nube', publica: {"titulo": "¿Arriba o abajo de la nube?", "txt": {"yt": "Una guía sencilla para saber quién manda: compradores, vendedores o nadie.\n\nCon Cripto Nahual y Nexus Pixel, en el gráfico de VORTEX. Contenido educativo, no es asesoría financiera.\n\n#trading #bitcoin #shorts", "tt": "¿Arriba o abajo de la nube? #trading #bitcoin #cripto #aprendetrading", "x": "Arriba de la nube mandan los compradores.\nAbajo, los vendedores.\nAdentro, nadie.\n\nAhí es donde más te confunden.", "dc": "Pixel se perdió en la niebla y encontró la nube.\n\n¿La usan en su gráfico? ¿En qué temporalidad les funciona mejor?"}},
+    titulo: 'La nube', gancho: '¿Arriba o abajo de la nube?', previa: [30, 26, 34, 42, 38, 54, 50, 64], nprevia: 90, lineas: [
     P('No veo nada... ¿compro o vendo?', 'thinking', 'think', [[0, 'pixel', 'tiembla']]),
     C('Te perdiste en la niebla. Usa la nube como guía.', [[0, 'pixel', 'flota'], [.8, 'nube', 'n']]),
     C('Cuando el precio va por arriba, mandan los compradores.', [[.5, 'marca', 'm', 'ult', null, 'Arriba de la nube', 'verde', 'arriba']]),
@@ -93,7 +101,8 @@ module.exports = [
     C('La nube no adivina el futuro. Solo te dice de qué lado está el viento.'),
     P('Con el viento a favor vuelo mejor.', 'happy', 'fly', [[0, 'pixel', 'sube']]),
     C('Búscala en tu gráfico de VORTEX.', [[0, 'pixel', 'flota']])]},
-  {id: 'dinero', titulo: 'Donde está el dinero', gancho: 'El mapa del volumen', previa: [48, 56, 46, 58, 48, 57, 47, 70], nprevia: 70, lineas: [
+  {id: 'dinero', publica: {"titulo": "Donde está el dinero", "txt": {"yt": "El perfil de volumen te enseña en qué precios se operó más y por qué el precio se frena ahí.\n\nCon Cripto Nahual y Nexus Pixel, en el gráfico de VORTEX. Contenido educativo, no es asesoría financiera.\n\n#trading #bitcoin #shorts", "tt": "El mapa que te dice dónde está el volumen #trading #bitcoin #cripto #aprendetrading", "x": "El precio se frena donde hubo mucho movimiento y pasa rápido donde casi no hubo.\n\nPixel lo llama el edificio acostado.", "dc": "Pixel encontró un edificio acostado en el gráfico. Se llama perfil de volumen.\n\n¿Ya lo usan o es la primera vez que lo ven?"}},
+    titulo: 'Donde está el dinero', gancho: 'El mapa del volumen', previa: [48, 56, 46, 58, 48, 57, 47, 70], nprevia: 70, lineas: [
     P('¡Mira, un edificio acostado!', 'surprised', 'point', [[.2, 'perfil', 'v']]),
     C('Es el perfil de volumen. Te dice en qué precio se operó más.', [], {px: 'analyzing'}),
     C('La barra más larga es donde hubo más compras y ventas.', [[.6, 'volumen', 'z', 'Más volumen']]),
@@ -104,7 +113,8 @@ module.exports = [
     C('Exacto. Úsalo para elegir dónde esperar, no para adivinar.', [[0, 'pixel', 'flota']]),
     P('Ya sé dónde vive el dinero.', 'happy', 'thumbs'),
     C('Actívalo en VORTEX y míralo en tu moneda favorita.')]},
-  {id: 'enemigo', titulo: 'El peor enemigo', gancho: 'El enemigo no es el mercado', previa: ALZA, lineas: [
+  {id: 'enemigo', publica: {"titulo": "El enemigo no es el mercado", "txt": {"yt": "Venganza y FOMO: dos formas de perder dinero sin que el gráfico tenga la culpa.\n\nCon Cripto Nahual y Nexus Pixel, en el gráfico de VORTEX. Contenido educativo, no es asesoría financiera.\n\n#trading #bitcoin #shorts", "tt": "El peor enemigo está frente a la pantalla #trading #bitcoin #cripto #aprendetrading", "x": "Perdió. Metió el doble. Perdió otra vez.\n\nEl mercado no tenía nada contra Pixel.\n\nPixel sí.", "dc": "Pixel se peleó con el mercado y perdió.\n\n¿Qué hacen después de dos pérdidas seguidas? Mi regla es cerrar la app."}},
+    titulo: 'El peor enemigo', gancho: 'El enemigo no es el mercado', previa: ALZA, lineas: [
     P('¡Perdí! ¡Ahorita lo recupero!', 'focused', 'point', [[0, 'velas', [50, 44], 6, .8], [0, 'pixel', 'tiembla']]),
     P('¡Otra vez! ¡Ahora el doble!', 'focused', 'celebrate', [[0, 'carta', 'racha', [40, -30, -52, -84, -120], '', 'Trades por enojo', 'rojo']]),
     C('Pixel, suelta los botones.', [[0, 'pixel', 'flota']], {px: 'surprised'}),
