@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       ensayo: {description: 'Ensayo: escribe y filma de prueba, sin mandar nada a la terminal', type: boolean, default: false}
+      textos: {description: 'Ensayo corto: solo textos y guiones, sin filmar', type: boolean, default: false}
 permissions:
   contents: read
   id-token: write
@@ -24,7 +25,7 @@ jobs:
         with: {node-version: 22}
       - id: hay
         name: ¿Hay algo que hacer?
-        run: node server/nahual/motor.js hay ${{ inputs.ensayo && 'ensayo' || '' }}
+        run: node server/nahual/motor.js hay ${{ (inputs.ensayo || inputs.textos) && 'ensayo' || '' }}
       - uses: actions/checkout@v4
         if: steps.hay.outputs.si
         with: {repository: soobroon-beep/Vortex-By-Nova-Nexus, path: vx, persist-credentials: false}
@@ -39,7 +40,7 @@ jobs:
         if: steps.hay.outputs.si && steps.voces.outputs.cache-hit != 'true'
         run: mkdir -p voces && for f in kokoro-v1.0.onnx voices-v1.0.bin; do curl -fsSL -o voces/$f https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f; done
       - name: Herramientas
-        if: steps.hay.outputs.si
+        if: steps.hay.outputs.si && !inputs.textos
         run: |
           npm install --no-save --no-audit --no-fund playwright-core@1 >/dev/null 2>&1
           pip install -q kokoro-onnx soundfile
@@ -47,8 +48,9 @@ jobs:
           ffmpeg -hide_banner -filters 2>/dev/null | grep -q rubberband || { echo "ffmpeg sin rubberband"; exit 1; }
       - name: Taller
         if: steps.hay.outputs.si
-        run: node server/nahual/motor.js ${{ inputs.ensayo && 'ensayo' || '' }}
+        env: {GH_API_TOKEN: '${{ github.token }}'} # solo para preguntar cuál es la última versión de llama.cpp
+        run: node server/nahual/motor.js ${{ inputs.textos && 'ensayo textos' || inputs.ensayo && 'ensayo' || '' }}
       - name: Guardar el ensayo
-        if: inputs.ensayo
+        if: always() && (inputs.ensayo || inputs.textos)
         uses: actions/upload-artifact@v4
         with: {name: ensayo, path: ensayo, retention-days: 3}
