@@ -79,7 +79,7 @@ async function runCloud({app, srv, save, driveGet, driveList, putMedia, push, tm
           tplName: v.tplName, styleName: v.styleName, hook: String(v.plan.hook || '').replace(/\*/g, ''), caption: v.plan.caption, hashtags: v.plan.hashtags, day: v.plan.day, time: v.plan.time, warn: v.warn, trendTip: v.trendTip});
       }
       Object.assign(st, {status: 'listo', doneAt: Date.now(), mins: Math.round((Date.now() - t0) / 6e4), media, hist: (r.hist || []).slice(0, 3), err: ''});
-      n++; log(`  ☁️ listo en ${st.mins} min: ${media.length} video(s)`);
+      n++; log(`  ☁️ listo en ${st.mins} min: ${media.length} video(s) · editor ${r.files.map(f => f.editor || 'clasico').join(', ')}`);
       if (!dry) await push([{title: '☁️ Tu reel está listo', body: `«${clip(media[0].hook || j.title, 60)}» · tócalo para bajarlo en INKBOT`, tag: 'exito-nube', href: INKBOT + '#/nube'}]);
     } catch (e) {
       Object.assign(st, {status: 'error', err: clip(e.message, 240), errAt: Date.now(), tries: (st.tries || 0) + 1});

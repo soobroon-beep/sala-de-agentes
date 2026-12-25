@@ -499,7 +499,8 @@
       <div class="x-card"><h3 class="x-t">🕐 Publicaciones</h3>
         ${sw('horaFija', c.horaFija === true, 'Usar siempre mi hora', 'Si no, el equipo elige la mejor de cada día')}
         <div class="x-two"><label class="x-f"><span>Mi hora</span><input class="in" type="time" data-c="hour" value="${esc(c.hour || '19:00')}"></label>
-        <label class="x-f"><span>Segundos por Reel</span><input class="in" type="number" inputmode="numeric" min="20" max="90" data-c="reelSecs" value="${esc(+c.reelSecs && +c.reelSecs !== 24 ? c.reelSecs : 50)}"></label></div></div>
+        <label class="x-f"><span>Segundos por Reel</span><input class="in" type="number" inputmode="numeric" min="20" max="90" data-c="reelSecs" value="${esc(+c.reelSecs && +c.reelSecs !== 24 ? c.reelSecs : 50)}"></label></div>
+        ${sw('editorPro', c.editorPro !== false, 'Editor profesional', 'Si lo apagas, tus Reels salen con el editor anterior')}</div>
       <div class="x-solo x-folds">${fold('cal', '📅', 'Calendario de citas', c.calendarId ? '✅' : 'Pendiente', `<p class="x-m">1. En Google Calendar comparte «🔥Tatuajes🔥» con este correo y dale permiso de «Hacer cambios en eventos»:</p><code class="x-code">${esc(inf.sa || 'cargando…')}</code>${inf.sa ? `<button class="btn" data-a="exCopyTxt" data-t="${esc(inf.sa)}">Copiar correo</button>` : ''}
         <label class="x-f"><span>2. Pega aquí el ID del calendario</span><small>Está en Configuración del calendario › Integrar calendario.</small><input class="in" data-c="calendarId" value="${esc(c.calendarId || '')}" placeholder="…@group.calendar.google.com"></label>`)}
       ${fold('drv', '📁', 'Carpeta de Drive', c.folderId ? '✅' : '', c.folderId ? `<a class="btn" href="https://drive.google.com/drive/folders/${esc(c.folderId)}" target="_blank" rel="noopener">Abrir mi carpeta ↗</a>` : '<p class="x-m">Se crea sola la primera vez que subas material.</p>')}</div>`;

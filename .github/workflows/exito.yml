@@ -1,6 +1,6 @@
 name: Agentes del Éxito · contenido 24/7
 # Cada hora el equipo de contenido (server/exito.js) revisa lo que subiste desde la Sala: lo planea, lo edita con el motor de Reels
-# de INKBOT (Chrome invisible; ffmpeg de respaldo), te avisa para que lo apruebes y a su hora lo publica en Instagram.
+# de INKBOT y el Editor Pro (HyperFrames); si falla, termina InkBot solo, y ffmpeg de último respaldo, te avisa para que lo apruebes y a su hora lo publica en Instagram.
 # No guarda llaves de Firebase: se identifica con el token firmado de GitHub (id-token) y el servidor «sala-exito» lee/escribe por él.
 # Secretos de ESTE repo: GROQ_KEY (IA gratis). Opcionales para voz natural: GEMINI_KEY, ELEVEN_KEY, ELEVEN_VOICE.
 on:
@@ -18,12 +18,15 @@ concurrency: {group: exito, cancel-in-progress: false}
 jobs:
   exito:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: npm install --no-save --no-audit --no-fund playwright-core@1 msedge-tts@2 >/dev/null 2>&1
+      - name: Editor Pro (HyperFrames) guardado para no bajarlo en cada vuelta
+        uses: actions/cache@v4
+        with: {path: '~/.editor-pro', key: 'editor-pro-0.10.72-gsap-3.14.2'}
       - name: ffmpeg
         run: which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null)
       - name: Fotos de iPhone (HEIC)
@@ -39,6 +42,7 @@ jobs:
           CALENDARIO: ${{ inputs.calendario }}
           REHACER: ${{ inputs.rehacer }}
           PRUEBA: ${{ inputs.prueba }}
+          EDITOR_PRO: '0' # se enciende al pasar «Probar Editor Pro»
       - name: Despierta al taller de Cripto Nahual (cada media hora; el horario de GitHub se salta horas)
         if: ${{ !cancelled() }}
         continue-on-error: true

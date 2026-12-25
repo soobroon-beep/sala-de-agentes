@@ -1,0 +1,24 @@
+name: Probar Editor Pro (HyperFrames)
+# Solo a mano: arma un Reel INVENTADO de punta a punta con el editor nuevo. No usa clips ni datos suyos, no publica ni avisa.
+on:
+  workflow_dispatch:
+    inputs:
+      look: {description: 'japones, viral, cine, oscuro, minimal, neon, manga o lujo', required: false, default: 'japones'}
+permissions: {contents: read}
+jobs:
+  pro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-audit --no-fund playwright-core@1 msedge-tts@2 >/dev/null 2>&1
+      - uses: actions/cache@v4
+        with: {path: '~/.editor-pro', key: 'editor-pro-0.10.72-gsap-3.14.2'}
+      - run: which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null)
+      - run: node tests/sim/pro.mjs prueba-pro
+        env: {LOOK: '${{ inputs.look }}'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: reel-de-prueba, path: prueba-pro/reel.mp4, retention-days: 3}
