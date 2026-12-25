@@ -1,6 +1,7 @@
 name: Cripto Nahual · taller de contenido
 # Prepara posts, episodios de la miniserie, «El mercado hoy», recortes de videos largos e ideas. Nada se publica aquí: llega a la terminal
 # para aprobar y lo publica el servidor «sala-exito» (worker/nahual.mjs) a su hora. Del repo de VORTEX solo se LEE una copia para filmar el gráfico.
+# Quien lo despierta de verdad cada media hora es la vuelta de exito.yml; el horario de abajo queda de respaldo.
 on:
   schedule: [{cron: '11,41 * * * *'}]
   workflow_dispatch:

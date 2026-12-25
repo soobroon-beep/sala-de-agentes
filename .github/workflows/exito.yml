@@ -39,6 +39,15 @@ jobs:
           CALENDARIO: ${{ inputs.calendario }}
           REHACER: ${{ inputs.rehacer }}
           PRUEBA: ${{ inputs.prueba }}
+      - name: Despierta al taller de Cripto Nahual (cada media hora; el horario de GitHub se salta horas)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          R=${{ github.repository }}
+          n=$(gh api "repos/$R/actions/workflows/nahual.yml/runs?per_page=5" --jq '[.workflow_runs[] | select(.status != "completed" or (now - (.created_at | fromdateiso8601)) < 1500)] | length')
+          if [ "$n" = "0" ]; then gh workflow run nahual.yml -R $R --ref main && echo "Taller despierto"; else echo "El taller corrió hace poco"; fi
       - name: Siguiente vuelta (siempre, aunque esta vuelta falle; no depende del horario de GitHub, que a veces no arranca)
         if: ${{ !cancelled() }}
         env:
