@@ -64,7 +64,7 @@
     try { if (a && a.s && D.at === at0) D = Object.assign({items: [], cfg: {}, projects: [], dec: {}}, JSON.parse(a.s)); } catch {} /* si guardaste algo mientras cargaba, lo tuyo es lo más nuevo */ D.projects = D.projects || []; D.dec = D.dec || {};
     try { if (s && s.s) SRV = Object.assign({items: {}}, JSON.parse(s.s)); } catch {}
     DM = d || {};
-    if (!hello) { hello = 1; fbAuth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {}); }
+    calienta(); if (!hello) { hello = 1; fbAuth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {}); }
     if (!INFO) fetch(W + '/info').then(r => r.json()).then(j => { INFO = j; if (view && sub === 'ajustes') paint(); }).catch(() => { INFO = {ok: false}; });
   }
   async function save() { D.at = Date.now(); await C.set('exito', {s: JSON.stringify(D), at: Date.now()}); }
@@ -72,11 +72,26 @@
 
   /* ───────── Google Drive (tu cuenta, permiso solo para lo que crea la Sala) ───────── */
   /* El permiso de Drive dura ~1 hora: se guarda en este celular para no pedir la ventana de Google cada vez
-     (ni cuando la app se recarga sola). Si la ventana no regresa en 90 s, avisa en vez de quedarse «Subiendo…». */
+     (ni cuando la app se recarga sola). Con Drive conectado en Cripto Nahual › Conexiones, el servidor renueva la llave y Google no vuelve a preguntar. Si la ventana no regresa en 90 s, avisa en vez de quedarse «Subiendo…». */
   const DKEY = () => 'exito-drive-' + ((C.user() || {}).uid || '');
   const hasDrive = () => { if (!(drive.tok && drive.exp > Date.now() + 6e4)) { try { const s = JSON.parse(localStorage.getItem(DKEY()) || 'null'); if (s && s.tok && s.exp > Date.now() + 6e4) drive = s; } catch {} } return !!(drive.tok && drive.exp > Date.now() + 6e4); };
+  const GSRV = 'exito-gsrv', fijo = () => { try { return localStorage.getItem(GSRV) === '1'; } catch { return false; } }; let gsrvAt = 0;
+  async function deServidor() { // llave nueva sin ventana (solo si ya conectaste Drive una vez)
+    try {
+      const u = C.user(); if (!u || !u.getIdToken) return ''; const r = await fetch(W + '/nahual/gtoken', {method: 'POST', headers: {authorization: 'Bearer ' + await u.getIdToken(), 'content-type': 'application/json'}, body: '{}'}), j = await r.json();
+      if (j.no) { try { localStorage.removeItem(GSRV); } catch {} return ''; } if (!j.tok) return ''; drive = {tok: j.tok, exp: j.exp, srv: true}; try { localStorage.setItem(DKEY(), JSON.stringify(drive)); localStorage.setItem(GSRV, '1'); } catch {} return j.tok;
+    } catch { return ''; }
+  }
+  /* se pide por adelantado: si hubiera que esperar al tocar «Subir», el celular bloquearía la ventana de respaldo */
+  function calienta(ya) { if (hasDrive() || !(C && C.user()) || (!ya && Date.now() - gsrvAt < 10 * 6e4)) return; gsrvAt = Date.now(); return deServidor(); }
+  /* cada carpeta se recuerda según con qué permiso se creó (la de antes no se pierde ni se cambia) */
+  async function carpeta(o, k, crea) {
+    await driveToken(); for (const q of drive.srv ? [k, k + 'G'] : [k]) if (o[q]) try { const f = await gd(`https://www.googleapis.com/drive/v3/files/${o[q]}?fields=id,trashed`); if (!f.trashed) return f.id; } catch (e) { if (!/^Drive: /.test(e.message)) throw e; }
+    const f = await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(Object.assign({mimeType: 'application/vnd.google-apps.folder'}, await crea()))});
+    o[drive.srv ? k + 'G' : k] = f.id; await save(); return f.id;
+  }
   async function driveToken() {
-    if (hasDrive()) return drive.tok;
+    if (hasDrive()) return drive.tok; if (fijo()) { const t = await deServidor(); if (t) return t; }
     const fb = fbNS(), p = new fb.auth.GoogleAuthProvider(); p.addScope('https://www.googleapis.com/auth/drive.file'); p.setCustomParameters({login_hint: (C.user() || {}).email || ''});
     let r;
     try { r = await Promise.race([fbAuth().currentUser.reauthenticateWithPopup(p), new Promise((_, ko) => setTimeout(() => ko({code: 'timeout'}), 90e3))]); }
@@ -93,16 +108,12 @@
   }
   const dropDrive = () => { drive = {tok: '', exp: 0}; try { localStorage.removeItem(DKEY()); } catch {} };
   async function gd(url, opt) { const t = await driveToken(); const r = await fetch(url, Object.assign({}, opt, {headers: Object.assign({authorization: 'Bearer ' + t}, (opt || {}).headers || {})})); const j = await r.json().catch(() => ({})); if (r.status === 401) dropDrive(); if (!r.ok) throw new Error('Drive: ' + ((j.error && j.error.message) || r.status)); return j; }
-  async function folder() {
-    if (D.cfg.folderId) { try { const f = await gd(`https://www.googleapis.com/drive/v3/files/${D.cfg.folderId}?fields=id,trashed`); if (!f.trashed) return f.id; } catch {} }
-    const f = await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: 'Agentes del Éxito (Sala)', mimeType: 'application/vnd.google-apps.folder', description: 'Material que subes en la Sala de agentes para tus redes. El servidor de la Sala lo lee para editar y publicar.'})});
-    D.cfg.folderId = f.id; await save(); return f.id;
-  }
+  const folder = () => carpeta(D.cfg, 'folderId', () => ({name: 'Agentes del Éxito (Sala)', description: 'Material que subes en la Sala de agentes para tus redes. El servidor de la Sala lo lee para editar y publicar.'}));
   async function shareFolder(id) {
-    if (D.cfg.sharedWith && D.cfg.sharedWith === (INFO && INFO.sa)) return;
+    const k = id === D.cfg.folderIdG ? 'sharedWithG' : 'sharedWith'; if (D.cfg[k] && D.cfg[k] === (INFO && INFO.sa)) return;
     if (!INFO || !INFO.sa) INFO = await (await fetch(W + '/info')).json();
     await gd(`https://www.googleapis.com/drive/v3/files/${id}/permissions?sendNotificationEmail=false&fields=id`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({role: 'reader', type: 'user', emailAddress: INFO.sa})});
-    D.cfg.sharedWith = INFO.sa; await save();
+    D.cfg[k] = INFO.sa; await save();
   }
   /* Subida por pedazos de 8 MB que se reanuda sola: si bloqueas el celular, se va la señal o sales de la app,
      al volver sigue desde el último pedazo (no empieza de cero). La sesión de subida de Drive dura una semana. */
@@ -604,18 +615,12 @@
   }
 
   /* carpeta del proyecto dentro de «Agentes del Éxito (Sala)» (hereda el permiso del servidor) */
-  async function projFolder(p) {
-    if (p.folderId) { try { const f = await gd(`https://www.googleapis.com/drive/v3/files/${p.folderId}?fields=id,trashed`); if (!f.trashed) return f.id; } catch {} }
-    const root = await folder(); await shareFolder(root);
-    const f = await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: (p.emoji || '') + ' ' + p.name, mimeType: 'application/vnd.google-apps.folder', parents: [root]})});
-    p.folderId = f.id; await save(); return f.id;
-  }
+  const raiz = async () => { const root = await folder(); await shareFolder(root); return root; };
+  const projFolder = p => carpeta(p, 'folderId', async () => ({name: (p.emoji || '') + ' ' + p.name, parents: [await raiz()]}));
   /* video largo de Cripto Nahual: va a su carpeta dentro de la del equipo (misma subida por pedazos que se reanuda sola) */
   async function subeLargo(file, onp) {
-    if (!C.user()) throw new Error('Inicia sesión primero'); await driveToken(); if (!loaded) await load(); const root = await folder(); await shareFolder(root); let id = D.cfg.nahualFolder;
-    if (id) { try { const f = await gd(`https://www.googleapis.com/drive/v3/files/${id}?fields=id,trashed`); if (f.trashed) id = ''; } catch { id = ''; } }
-    if (!id) { id = (await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: 'Cripto Nahual (videos largos)', mimeType: 'application/vnd.google-apps.folder', parents: [root]})})).id; D.cfg.nahualFolder = id; await save(); }
-    return putFile({file}, id, onp);
+    if (!C.user()) throw new Error('Inicia sesión primero'); await driveToken(); if (!loaded) await load();
+    return putFile({file}, await carpeta(D.cfg, 'nahualFolder', async () => ({name: 'Cripto Nahual (videos largos)', parents: [await raiz()]})), onp);
   }
   const savedRec = f => { const p = upl && projById(upl.pid); return f.saved && p && (p.files || []).find(x => x.driveId === f.saved.driveId); };
   async function send(pid) {
@@ -654,12 +659,7 @@
       await load(true);
     }).catch(e => { throw new Error(/popup/.test(String(e && e.code)) ? 'El celular bloqueó la ventana de Google: toca ☁️ otra vez' : (e && e.message) || 'No se pudo entrar con Google'); });
   }
-  async function cloudFolder() {
-    if (D.cfg.cloudFolder) { try { const f = await gd(`https://www.googleapis.com/drive/v3/files/${D.cfg.cloudFolder}?fields=id,trashed`); if (!f.trashed) return f.id; } catch {} }
-    const root = await folder(); await shareFolder(root);
-    const f = await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: '☁️ Reels en la nube (INKBOT)', mimeType: 'application/vnd.google-apps.folder', parents: [root]})});
-    D.cfg.cloudFolder = f.id; await save(); return f.id;
-  }
+  const cloudFolder = () => carpeta(D.cfg, 'cloudFolder', async () => ({name: '☁️ Reels en la nube (INKBOT)', parents: [await raiz()]}));
   /* Subida con la app cerrada (Chrome): los clips se parten en pedazos, se abre la subida de cada uno en Drive y el teléfono los
      manda solo, aunque salgas de la app o bloquees la pantalla. Si el navegador no puede, regresa null y se sube como siempre. */
   const PART = 32 * 1048576;
@@ -786,5 +786,5 @@
       <h2>Agentes del Éxito</h2><p>Tu equipo de Instagram y TikTok: edita y publica tus tatuajes, contesta a tus clientes hasta cotizar y audita qué funciona.</p>
       <div class="chips"><span class="on247">Funciona solo · 24/7</span><span>${TEAM.length} agentes</span><span>Instagram · TikTok</span></div><span class="btn pri">Entrar</span></a>`;
   }
-  window.SalaExito = {subeLargo, pushOn, pushKeep, team: TEAM, render, card, load, busy: () => !!(upl && upl.busy) || cloudBusy, signedIn: () => !!(C && C.user()), cloudAuth, cloudReel, cloudList, cloudDel, cloudRetry};
+  window.SalaExito = {subeLargo, hasDrive, driveFijo: fijo, driveYa: () => calienta(fijo()), pushOn, pushKeep, team: TEAM, render, card, load, busy: () => !!(upl && upl.busy) || cloudBusy, signedIn: () => !!(C && C.user()), cloudAuth, cloudReel, cloudList, cloudDel, cloudRetry};
 })();

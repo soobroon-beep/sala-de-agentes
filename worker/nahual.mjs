@@ -5,7 +5,7 @@
    Los videos y los textos los hace server/nahual/ (GitHub Actions). VORTEX solo se LEE (conteo de usuarios); aquí no se toca nada suyo.
    PRIVACIDAD: repo público, no se escribe ningún dato en los registros. Las llaves viven en exito/nahual (solo servidor) y nunca salen a la app.
    Documentos (users/<tú>/data/): nahual_items (piezas) · nahual_act (tus decisiones) · nahual_pub (qué salió) · nahual_msg (mensajes) · nahual_srv (estado) · nahual_cfg (ajustes). */
-import {verifyIdToken, saOf, fsGet, fsMerge, accessToken, encode, PROJECT} from './fbauth.mjs';
+import {verifyIdToken, saOf, fsGet, fsMerge, accessToken, encode, decode, PROJECT} from './fbauth.mjs';
 import {pushAll} from './webpush.mjs';
 import {groqJSON} from './groq.mjs';
 import {local, localMs, addDays, safeId, hash, isOTP} from './zelda.mjs';
@@ -21,6 +21,15 @@ async function patch(sa, path, data, drop = []) {
   const keys = Object.keys(data).concat(drop); if (!keys.length) return;
   const r = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id || PROJECT}/databases/(default)/documents/${path}?` + keys.map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&'), {method: 'PATCH', headers: {authorization: 'Bearer ' + await accessToken(sa), 'content-type': 'application/json'}, body: JSON.stringify({fields: Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined).map(([k, v]) => [k, encode(v)]))})});
   if (!r.ok) throw new Error('No se pudo guardar (' + r.status + ')');
+}
+
+/* Un turno para publicar: la vuelta automática y tu «Ahora mismo» nunca publican al mismo tiempo (si no, saldría doble).
+   Firestore solo deja tomarlo si nadie lo cambió desde que lo leí. → función para soltarlo, o null si otro lo tiene. */
+export async function turno(sa, uid, now = Date.now(), ms = 4 * MIN) {
+  const path = D(uid, 'turno'), url = `https://firestore.googleapis.com/v1/projects/${sa.project_id || PROJECT}/databases/(default)/documents/${path}`, h = {authorization: 'Bearer ' + await accessToken(sa), 'content-type': 'application/json'};
+  const g = await fetch(url, {headers: h}); if (!g.ok && g.status !== 404) return null; const j = g.ok ? await g.json() : null; if (j && num(j.fields && j.fields.t && decode(j.fields.t)) > now) return null;
+  const w = await fetch(`${url}?updateMask.fieldPaths=t&${j ? 'currentDocument.updateTime=' + encodeURIComponent(j.updateTime) : 'currentDocument.exists=false'}`, {method: 'PATCH', headers: h, body: JSON.stringify({fields: {t: encode(now + ms)}})});
+  return w.ok ? () => patch(sa, path, {t: 0}).catch(() => {}) : null;
 }
 
 /* ───────── ajustes ───────── */
@@ -85,7 +94,7 @@ async function buffer(key, query, variables) {
 const SERV = {twitter: 'x', x: 'x', tiktok: 'tt', youtube: 'yt'};
 export async function bufferRedes(key, q = buffer) {
   const o = await q(key, 'query{account{organizations{id name}}}'), orgs = obj(o.account).organizations || [], out = {};
-  for (const g of orgs.slice(0, 3)) { const c = await q(key, 'query C($i:ChannelsInput!){channels(input:$i){id name service}}', {i: {organizationId: g.id}}); for (const ch of c.channels || []) { const n = SERV[String(ch.service).toLowerCase()]; if (n && !out[n]) out[n] = {id: ch.id, name: clip(ch.name, 60)}; } }
+  for (const g of orgs.slice(0, 3)) { const c = await q(key, 'query C($i:ChannelsInput!){channels(input:$i){id name service isDisconnected}}', {i: {organizationId: g.id}}); for (const ch of c.channels || []) { const n = SERV[String(ch.service).toLowerCase()]; if (n && !out[n]) out[n] = Object.assign({id: ch.id, name: clip(ch.name, 60)}, ch.isDisconnected ? {caida: true} : {}); } }
   return out;
 }
 export function bufferInput(net, canal, p, texto, when) {
@@ -99,12 +108,22 @@ async function bufferManda(key, net, canal, p, texto) {
   if (!r.post) throw new Error('Buffer: ' + clip(r.message || 'no aceptó la publicación', 160)); return r.post.id;
 }
 
-/* ───────── YouTube (tu permiso de Google): comentarios y números ───────── */
-async function ytTok(sec) {
-  const y = obj(sec.yt); if (!y.refresh) throw new Error('YouTube sin conectar');
-  const r = await fetch('https://oauth2.googleapis.com/token', {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({client_id: y.id, client_secret: y.secret, refresh_token: y.refresh, grant_type: 'refresh_token'})});
-  const j = await r.json().catch(() => ({})); if (!j.access_token) throw new Error('Google pide que conectes YouTube otra vez'); return j.access_token;
+/* Buffer primero acepta y luego publica: hasta que diga «sent» no se da por publicado. → null si sigue en camino */
+export async function bufferMira(key, id, q = buffer) {
+  const d = await q(key, 'query M($i:PostInput!){post(input:$i){status externalLink error{message}}}', {i: {id}}), t = obj(d.post), st = String(t.status || '').toLowerCase();
+  if (st === 'sent') return Object.assign({st: 'ok'}, /^https:\/\//.test(t.externalLink || '') ? {url: t.externalLink} : {}); if (st === 'error') return {st: 'error', err: clip('Buffer: ' + (obj(t.error).message || 'la red no lo aceptó'), 160)}; return null;
 }
+
+/* ───────── YouTube (tu permiso de Google): comentarios y números ───────── */
+/* Llave de una hora a partir de tu permiso permanente. Solo se pide reconectar si Google de verdad lo canceló; un tropiezo de red se reintenta. */
+export async function gTok(y) {
+  y = obj(y); if (!y.refresh) throw new Error('Google sin conectar'); let j = {};
+  for (let k = 0; k < 2; k++) { const r = await fetch('https://oauth2.googleapis.com/token', {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({client_id: y.id, client_secret: y.secret, refresh_token: y.refresh, grant_type: 'refresh_token'})}).catch(() => null); j = r ? await r.json().catch(() => ({})) : {}; if (j.access_token || j.error === 'invalid_grant' || j.error === 'invalid_client') break; }
+  if (j.access_token) return {tok: j.access_token, exp: Date.now() + num(j.expires_in || 3600) * 1000, vence: vence(j)};
+  const e = new Error(j.error === 'invalid_grant' ? 'Google canceló el permiso. Hay que conectarlo una vez más.' : j.error === 'invalid_client' ? 'Google ya no reconoce el ID o el secreto del cliente' : 'Google no contestó. Se intenta otra vez en la siguiente vuelta.'); e.fuera = /invalid_/.test(j.error || ''); throw e;
+}
+const vence = j => num(j.refresh_token_expires_in) ? Date.now() + num(j.refresh_token_expires_in) * 1000 : 0; // solo viene si tu app de Google sigue «en prueba» (dura 7 días)
+const ytTok = async sec => (await gTok(obj(sec.yt))).tok;
 async function yt(tok, path, init = {}) { const r = await fetch('https://www.googleapis.com/youtube/v3/' + path, Object.assign({}, init, {headers: Object.assign({authorization: 'Bearer ' + tok}, init.body ? {'content-type': 'application/json'} : {})})); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('YouTube ' + r.status + ': ' + clip(j.error && j.error.message, 120)); return j; }
 
 /* ───────── contestar ───────── */
@@ -162,34 +181,67 @@ async function analistaVuelta(S, sec, now) {
 }
 
 /* ───────── Publicador ───────── */
-export async function publicaVuelta(env, X, now, via) { // X = {items, act, pub, cfg, sec}; devuelve avisos
-  const {items, act, pub, cfg, sec} = X, av = [], bf = obj(sec.bf), d = obj(sec.dc), oc = {v: [], p: []}, plan = [];
-  for (const p of Object.values(items)) { const a = obj(act[p.id]), st = estado(p, a, pub[p.id], cfg, now); if (st !== 'programado' && st !== 'parte') continue; const w = num(a.when) || num(obj(pub[p.id]).when); if (w && w > now - DAY) oc[esVideo(p) ? 'v' : 'p'].push(w); plan.push([p, a, w]); }
-  plan.sort((a, b) => num(a[0].at) - num(b[0].at)); let hechas = 0;
-  for (const [p, a, w0] of plan) {
-    const e = pub[p.id] = obj(pub[p.id]); let w = w0;
-    if (!w) { const k = esVideo(p) ? 'v' : 'p'; w = e.when = hueco(k === 'v' ? cfg.horasVideo : cfg.horasPost, oc[k], now); if (p.exp && w > p.exp) w = e.when = now + 5 * MIN; /* lo del día sale hoy */ oc[k].push(w); await X.save(p.id); }
+/* La hora de cada pieza aprobada. Se fija en cuanto dices Sí, para poder decirte cuándo sale. → {plan: [[pieza, decisión, hora]], nuevos: [ids]} */
+export function agenda({items, act, pub, cfg}, now) {
+  const oc = {v: [], p: []}, plan = [], nuevos = [];
+  for (const p of Object.values(items)) { if (!p || !p.id) continue; const a = obj(act[p.id]), st = estado(p, a, pub[p.id], cfg, now); if (st !== 'programado' && st !== 'parte') continue; const w = a.now ? num(a.at) || now : num(a.when) || num(obj(pub[p.id]).when); if (w && w > now - DAY && !a.now) oc[esVideo(p) ? 'v' : 'p'].push(w); plan.push([p, a, w]); }
+  plan.sort((a, b) => num(a[0].at) - num(b[0].at));
+  for (const L of plan) if (!L[2]) { const p = L[0], k = esVideo(p) ? 'v' : 'p'; let w = hueco(k === 'v' ? cfg.horasVideo : cfg.horasPost, oc[k], now); if (p.exp && w > p.exp) w = now + 5 * MIN; /* lo del día sale hoy */ oc[k].push(w); L[2] = w; pub[p.id] = Object.assign(obj(pub[p.id]), {when: w}); nuevos.push(p.id); }
+  return {plan, nuevos};
+}
+export async function publicaVuelta(env, X, now, via, solo = '') { // X = {items, act, pub, cfg, sec}; devuelve avisos
+  const {pub, cfg, sec} = X, av = [], bf = obj(sec.bf), d = obj(sec.dc), {plan, nuevos} = agenda(X, now); let hechas = 0; for (const id of nuevos) await X.save(id);
+  for (const [p, a, w] of plan) {
+    if (solo && p.id !== solo) continue; const e = pub[p.id] = obj(pub[p.id]);
     if (!(a.now || w <= now) || hechas >= 2) continue; const quedan = redesDe(p, a).filter(n => { const s = obj(e[n]); return !s.st || (s.st === 'error' && num(s.n) < 3 && now - num(s.at) > 20 * MIN) || (s.st === 'publicando' && now - num(s.at) > 30 * MIN && !s.dudo); }); if (!quedan.length) continue;
     hechas++; for (const n of quedan) {
       const s = e[n] = obj(e[n]); if (s.st === 'publicando') { e[n] = {st: 'toca', at: now, dudo: true, err: 'Se cortó a la mitad. Revisa si ya salió antes de publicarlo tú.'}; await X.save(p.id); continue; } // jamás se sube dos veces a ciegas
-      const auto = n === 'dc' ? d.token && d.publica : bf.key && obj(bf.redes)[n], txt = n === 'x' ? cabeX(textoDe(p, a, n)) : textoDe(p, a, n), mal = insegura(txt);
+      const red = obj(obj(bf.redes)[n]), auto = n === 'dc' ? d.token && d.publica : bf.key && red.id && !red.caida, txt = n === 'x' ? cabeX(textoDe(p, a, n)) : textoDe(p, a, n), mal = insegura(txt);
       if (mal) { e[n] = {st: 'error', n: 9, at: now, err: 'No lo publiqué porque ' + mal + '. Edita el texto.'}; await X.save(p.id); av.push(p.titulo); continue; }
-      if (!auto) { e[n] = {st: 'toca', at: now}; await X.save(p.id); continue; }
+      if (!auto) { e[n] = Object.assign({st: 'toca', at: now}, red.caida ? {err: `${NOMBRE[n]} se desconectó en Buffer`} : {}); await X.save(p.id); continue; }
       e[n] = {st: 'publicando', at: now, n: num(s.n) + 1}; await X.save(p.id);
-      try { const r = await via[n === 'dc' ? 'dc' : 'bf'](p, n, txt); e[n] = Object.assign({st: 'ok', at: Date.now()}, r); } catch (x) { e[n] = {st: 'error', at: now, n: num(s.n) + 1, err: clip(x.message, 160)}; }
+      try { const r = await via[n === 'dc' ? 'dc' : 'bf'](p, n, txt); e[n] = Object.assign({st: 'ok', at: now}, r); } catch (x) { e[n] = {st: 'error', at: now, n: num(s.n) + 1, err: clip(x.message, 160)}; }
       await X.save(p.id);
     }
-    const toca = redesDe(p, a).filter(n => obj(e[n]).st === 'toca'), err = redesDe(p, a).filter(n => obj(e[n]).st === 'error'); if (toca.length) av.push({title: 'Te toca publicar: ' + clip(p.titulo, 50), body: 'Es buena hora. Abre y compártelo en ' + toca.map(n => NOMBRE[n]).join(', ') + '.', tag: 'nahual-toca', url: APP}); if (err.length) av.push({title: 'No salió en ' + err.map(n => NOMBRE[n]).join(', '), body: clip(p.titulo, 60) + '. ' + clip(obj(e[err[0]]).err, 160), tag: 'nahual-error', url: APP});
+    const toca = redesDe(p, a).filter(n => obj(e[n]).st === 'toca'), err = redesDe(p, a).filter(n => obj(e[n]).st === 'error'); if (toca.length) av.push({title: 'Te toca publicar: ' + clip(p.titulo, 50), body: 'Es buena hora. Abre y compártelo en ' + toca.map(n => NOMBRE[n]).join(', ') + '.', tag: 'nahual-toca', url: APP}); if (err.length) av.push(avisoError(p, err, e)); if (!solo && cfg.avisar && estado(p, a, e, cfg, now) === 'publicado') av.push(avisoOk(p, redesDe(p, a)));
   }
   return av.filter(x => typeof x === 'object');
+}
+const lista = L => L.map(n => NOMBRE[n]).join(', ').replace(/, ([^,]*)$/, ' y $1');
+const avisoOk = (p, L) => ({title: 'Ya se publicó', body: `${clip(p.titulo, 60)}, en ${lista(L)}.`, tag: 'nahual-ok', url: APP}), avisoError = (p, L, e) => ({title: 'No salió en ' + lista(L), body: clip(p.titulo, 60) + '. ' + clip(obj(e[L[0]]).err, 160), tag: 'nahual-error', url: APP});
+/* Lo que Buffer aceptó pero todavía no confirma */
+export async function confirmaVuelta(X, now, mira) {
+  const av = []; let n = 0; for (const p of Object.values(X.items)) { const e = obj(X.pub[p && p.id]), L = REDES.filter(k => obj(e[k]).st === 'enviando'); if (!L.length) continue; const mal = [];
+    for (const k of L) { if (n++ >= 8) break; let x = null; try { x = await mira(e[k].ref); } catch {} if (!x && now - num(e[k].at) > 6 * H) x = {st: 'ok', duda: 'Buffer lo recibió, pero no confirmó si salió. Revísalo en la red.'}; if (!x) continue; if (x.st === 'error') mal.push(k); e[k] = Object.assign({}, e[k], x, {at: x.st === 'ok' ? num(e[k].at) : now}); await X.save(p.id); }
+    if (mal.length) av.push(avisoError(p, mal, e)); else if (X.cfg.avisar && estado(p, X.act[p.id], e, X.cfg, now) === 'publicado') av.push(avisoOk(p, redesDe(p, X.act[p.id]))); }
+  return av;
+}
+/* Vigilante de las conexiones: cada 3 horas prueba cada una. Lo que se pueda arreglar solo se arregla; si algo de verdad se cayó, avisa una vez y antes de publicar. */
+export async function saludVuelta(S, sec, now, guarda) {
+  if (now - num(S.saludAt) < 3 * H) return []; S.saludAt = now; const antes = obj(S.salud), hoy = {}, av = [], q = {dc: 'Discord', bf: 'Buffer', yt: 'YouTube', gd: 'Google Drive'};
+  const prueba = async (k, f) => { try { await f(); } catch (e) { if (e.fuera || /no reconoce|falta permiso|Discord 404/.test(e.message)) hoy[k] = {m: clip(e.message, 160), at: now}; else if (antes[k]) hoy[k] = antes[k]; } };
+  const d = obj(sec.dc), b = obj(sec.bf);
+  if (d.token) await prueba('dc', () => dc(d.token, d.publica ? '/channels/' + d.publica : '/users/@me'));
+  if (b.key) await prueba('bf', async () => { const redes = await bufferRedes(b.key); if (JSON.stringify(redes) !== JSON.stringify(obj(b.redes))) { const ya = Object.keys(redes).filter(n => redes[n].caida && !obj(obj(b.redes)[n]).caida); if (ya.length) av.push({title: `${lista(ya)} se desconectó`, body: 'Vuelve a conectarla en Buffer para que siga saliendo sola.', tag: 'nahual-con', url: APP + '/conexiones'}); b.redes = redes; await guarda({bf: b}); } });
+  for (const k of ['yt', 'gd']) { const y = obj(sec[k]); if (!y.refresh) continue; await prueba(k, async () => { const t = await gTok(y); if (Math.abs(t.vence - num(y.vence)) > H) { y.vence = t.vence; await guarda({[k]: y}); } if (t.vence && t.vence - now < 36 * H && S.vence !== k + t.vence) { S.vence = k + t.vence; av.push({title: `Google va a cortar ${q[k]}`, body: 'Tu app de Google sigue en modo de prueba. Publícala y conecta una última vez.', tag: 'nahual-con', url: APP + '/conexiones'}); } }); }
+  for (const k of Object.keys(hoy)) if (!antes[k]) av.push({title: q[k] + ' se desconectó', body: hoy[k].m, tag: 'nahual-con', url: APP + '/conexiones'}); S.salud = hoy; return av;
+}
+const viaDe = (env, sec) => ({dc: async (p, n, t) => { const f = p.media && p.media.chico ? await mediaBuf(env, p.media.chico) : null; const r = await dcManda(sec.dc.token, sec.dc.publica, t, f && {buf: f.buf, type: 'video/mp4', name: safeId(p.titulo).toLowerCase() + '.mp4'}); return {ref: r.id, url: `https://discord.com/channels/${sec.dc.guild}/${sec.dc.publica}/${r.id}`}; }, bf: async (p, n, t) => ({st: 'enviando', ref: await bufferManda(sec.bf.key, n, sec.bf.redes[n].id, p, t)})});
+const limpios = I => Object.fromEntries(Object.entries(I).filter(([k, v]) => /^p_/.test(k) && v && v.id));
+/* «Ahora mismo»: sale en este momento, sin esperar la vuelta */
+async function publicaYa(env, sa, uid, id) {
+  let suelta = null; for (let k = 0; k < 4 && !(suelta = await turno(sa, uid)); k++) await new Promise(o => setTimeout(o, 2000)); if (!suelta) return; // la vuelta automática ya lo está sacando
+  try { const [I, act, P, c, sec] = await Promise.all([D(uid, 'items'), D(uid, 'act'), D(uid, 'pub'), D(uid, 'cfg'), SEC].map(d => fsGet(sa, d).then(x => x || {}))); await publicaVuelta(env, {items: limpios(I), act, pub: P, cfg: cleanCfg(c), sec, save: k => patch(sa, D(uid, 'pub'), {[k]: P[k]})}, Date.now(), viaDe(env, sec), id); } finally { await suelta(); }
 }
 export const NOMBRE = {yt: 'YouTube', tt: 'TikTok', x: 'X', dc: 'Discord'};
 export async function vueltaNahual(env, deps, {now = Date.now()} = {}) {
   const sa = saOf(env); if (!sa) return null; const gc = await deps.config(sa), uid = gc.uid; if (!uid) return null; const c0 = await fsGet(sa, D(uid, 'cfg')); if (!c0 || !c0.at) return null; const cfg = cleanCfg(c0); if (!cfg.on) return null;
+  const suelta = await turno(sa, uid).catch(() => null); /* primero el turno y luego leer: así nunca trabaja con datos viejos */
   const rd = n => fsGet(sa, D(uid, n)).then(x => x || {}), [I, act, P, m0, s0, sec] = await Promise.all([rd('items'), rd('act'), rd('pub'), rd('msg'), rd('srv'), fsGet(sa, SEC).then(x => x || {})]);
-  const old = J(s0.s), hoy = local(now).day, S = {vistos: obj(old.vistos), hoy: obj(old.hoy).d === hoy ? old.hoy : {d: hoy, n: 0}, ytAt: old.ytAt, ytDesde: old.ytDesde, num: old.num, avisado: obj(old.avisado), toca: {}, err: {}};
-  const items = Object.fromEntries(Object.entries(I).filter(([k, v]) => /^p_/.test(k) && v && v.id)), X = {items, act, pub: P, cfg, sec, save: id => patch(sa, D(uid, 'pub'), {[id]: P[id]})}; let av = [];
-  try { av = await publicaVuelta(env, X, now, {dc: async (p, n, t) => { const f = p.media && p.media.chico ? await mediaBuf(env, p.media.chico) : null; const r = await dcManda(sec.dc.token, sec.dc.publica, t, f && {buf: f.buf, type: 'video/mp4', name: safeId(p.titulo).toLowerCase() + '.mp4'}); return {ref: r.id, url: `https://discord.com/channels/${sec.dc.guild}/${sec.dc.publica}/${r.id}`}; }, bf: async (p, n, t) => ({ref: await bufferManda(sec.bf.key, n, sec.bf.redes[n].id, p, t)})}); } catch (e) { S.err.pub = clip(e.message, 120); }
+  const old = J(s0.s), hoy = local(now).day, S = {vistos: obj(old.vistos), hoy: obj(old.hoy).d === hoy ? old.hoy : {d: hoy, n: 0}, ytAt: old.ytAt, ytDesde: old.ytDesde, num: old.num, salud: obj(old.salud), saludAt: old.saludAt, vence: old.vence, avisado: obj(old.avisado), toca: {}, err: {}};
+  const items = limpios(I), X = {items, act, pub: P, cfg, sec, save: id => patch(sa, D(uid, 'pub'), {[id]: P[id]})}; let av = [];
+  try { av = await saludVuelta(S, sec, now, d => patch(sa, SEC, d)); } catch (e) { console.warn('nahual salud', clip(e.message, 80)); }
+  if (suelta) { try { if (obj(sec.bf).key) av.push(...await confirmaVuelta(X, now, ref => bufferMira(sec.bf.key, ref))); av.push(...await publicaVuelta(env, X, now, viaDe(env, sec))); } catch (e) { S.err.pub = clip(e.message, 120); } finally { await suelta(); } }
   for (const [k, f] of [['dc', discordVuelta], ['yt', youtubeVuelta]]) try { await f(env, S, m0, sec, cfg, now); } catch (e) { S.err[k] = clip(e.message, 120); }
   try { await analistaVuelta(S, sec, now); } catch (e) { S.err.num = clip(e.message, 120); }
   const rev = Object.values(items).filter(p => estado(p, act[p.id], P[p.id], cfg, now) === 'revisar').length, l = local(now);
@@ -213,17 +265,19 @@ export async function nahualRoute(req, env, ctx, path, deps) {
     return R({error: 'No existe'}, 404);
   }
   if (path === '/nahual/yt/callback') { // Google regresa aquí después de tu permiso
-    const vuelve = q => Response.redirect(`${APP}/conexiones?yt=${q}`, 302), st = url.searchParams.get('state') || '', k = /^[a-f0-9]{40}$/.test(st) && await env.KV.get('nyt:' + st, 'json'); if (!k || !url.searchParams.get('code')) return vuelve('no'); await env.KV.delete('nyt:' + st);
-    const s = await secr(), y = obj(s.yt), r = await fetch('https://oauth2.googleapis.com/token', {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({code: url.searchParams.get('code'), client_id: y.id, client_secret: y.secret, redirect_uri: url.origin + '/nahual/yt/callback', grant_type: 'authorization_code'})}), j = await r.json().catch(() => ({})); if (!j.refresh_token) return vuelve('no');
-    const c = await yt(j.access_token, 'channels?part=snippet&mine=true').catch(() => ({})), ch = (c.items || [])[0]; if (!ch) return vuelve('canal'); await patch(sa, SEC, {yt: {id: y.id, secret: y.secret, refresh: j.refresh_token, canal: ch.id, name: clip(ch.snippet.title, 80)}}); return vuelve('ok');
+    const st = url.searchParams.get('state') || '', k = /^[a-f0-9]{40}$/.test(st) && await env.KV.get('nyt:' + st, 'json'), q = k && k.q === 'gd' ? 'gd' : 'yt', vuelve = r => Response.redirect(`${APP}/conexiones?${q}=${r}`, 302); if (!k || !url.searchParams.get('code')) return vuelve('no'); await env.KV.delete('nyt:' + st);
+    const s = await secr(), y = obj(s[q]), r = await fetch('https://oauth2.googleapis.com/token', {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({code: url.searchParams.get('code'), client_id: y.id, client_secret: y.secret, redirect_uri: url.origin + '/nahual/yt/callback', grant_type: 'authorization_code'})}), j = await r.json().catch(() => ({})); if (!j.refresh_token) return vuelve('no');
+    if (j.scope && !String(j.scope).includes(q === 'gd' ? 'drive.file' : 'youtube')) return vuelve('casilla'); const f = {id: y.id, secret: y.secret, refresh: j.refresh_token, vence: vence(j), at: now};
+    if (q === 'gd') { const a = await fetch('https://www.googleapis.com/drive/v3/about?fields=kind', {headers: {authorization: 'Bearer ' + j.access_token}}); if (a.status === 403) return vuelve('api'); await patch(sa, SEC, {gd: f}); return vuelve('ok'); }
+    const c = await yt(j.access_token, 'channels?part=snippet&mine=true').catch(() => ({})), ch = (c.items || [])[0]; if (!ch) return vuelve('canal'); await patch(sa, SEC, {yt: Object.assign(f, {canal: ch.id, name: clip(ch.snippet.title, 80)})}); return vuelve('ok');
   }
   const bearer = (/^Bearer (.+)$/.exec(req.headers.get('authorization') || '') || [])[1] || '', who = await (deps.verify || verifyIdToken)(bearer); if (!who || !uid || who.uid !== uid) return R({error: 'Inicia sesión con tu cuenta'}, 401);
   const op = path.slice('/nahual/'.length);
   const state = async () => {
-    const [items, act, pub, msg, s, c, long, sec, use] = await Promise.all([rd('items'), rd('act'), rd('pub'), rd('msg'), rd('srv'), rd('cfg'), rd('long'), secr(), fsGet(sa, `users/${uid}/data/usage`).catch(() => null)]), cfg = cleanCfg(c), t = Date.now(), srv = J(s.s), d = obj(sec.dc), bf = obj(sec.bf), y = obj(sec.yt), subs = (await env.KV.get('push:subs', 'json')) || [];
+    const [items, act, pub, msg, s, c, long, sec, use] = await Promise.all([rd('items'), rd('act'), rd('pub'), rd('msg'), rd('srv'), rd('cfg'), rd('long'), secr(), fsGet(sa, `users/${uid}/data/usage`).catch(() => null)]), cfg = cleanCfg(c), t = Date.now(), srv = J(s.s), d = obj(sec.dc), bf = obj(sec.bf), y = obj(sec.yt), g = obj(sec.gd), mal = (k, o) => { const x = obj(obj(srv.salud)[k]); return x.m && num(x.at) > num(o.at) ? x.m : ''; }, subs = (await env.KV.get('push:subs', 'json')) || [];
     return {ok: true, setup: !!c.at, now: t, cfg, push: subs.length, items: Object.values(items).filter(p => p && p.id).map(p => { const a = obj(act[p.id]), e = obj(pub[p.id]); return Object.assign({}, p, {st: estado(p, a, e, cfg, t), when: num(a.when) || num(e.when), nets: redesDe(p, a), todas: p.nets, txt: Object.fromEntries((p.nets || []).map(n => [n, textoDe(p, a, n)])), pub: Object.fromEntries(REDES.filter(n => e[n]).map(n => [n, e[n]])), nota: a.note || ''}); }),
       msgs: Object.values(msg).filter(m => m && m.id && m.st !== 'nada').sort((p, q) => q.at - p.at).slice(0, 80), long: Object.values(long).filter(v => v && v.id).sort((p, q) => q.at - p.at).slice(0, 12), srv: {at: num(srv.at), num: srv.num || null, err: srv.err || {}, hoy: srv.hoy || {}}, uso: resumeUso(use),
-      con: {dc: d.token ? {name: d.name, app: d.app, guild: d.guildName || '', canales: d.canales || [], publica: d.publica || '', oye: d.oye || []} : null, bf: bf.key ? {redes: Object.fromEntries(Object.entries(obj(bf.redes)).map(([k, v]) => [k, v.name]))} : null, yt: y.refresh ? {name: y.name} : null}};
+      con: {dc: d.token ? {name: d.name, app: d.app, guild: d.guildName || '', canales: d.canales || [], publica: d.publica || '', oye: d.oye || [], mal: mal('dc', d)} : null, bf: bf.key ? {redes: Object.fromEntries(Object.entries(obj(bf.redes)).map(([k, v]) => [k, v.name])), caidas: Object.entries(obj(bf.redes)).filter(([, v]) => v.caida).map(([k]) => k), mal: mal('bf', bf)} : null, yt: y.refresh ? {name: y.name, vence: num(y.vence), mal: mal('yt', y)} : null, gd: g.refresh ? {vence: num(g.vence), mal: mal('gd', g)} : null, gcli: !!((y.id && y.secret) || (g.id && g.secret))}};
   };
   if (req.method === 'GET') return op === 'state' ? R(await state()) : R({error: 'No existe'}, 404);
   const pieza = async id => /^p_[a-z0-9_]{3,60}$/.test(id || '') ? (await rd('items'))[id] : null;
@@ -235,8 +289,18 @@ export async function nahualRoute(req, env, ctx, path, deps) {
     f.nets = Array.isArray(b.nets) ? REDES.filter(n => b.nets.includes(n) && p.nets.includes(n)) : a.nets || p.nets; if (f.s === 'si' && !f.nets.length) return R({error: 'Elige al menos una red'}, 422); f.when = b.when === 0 ? 0 : num(b.when) > now - MIN && num(b.when) < now + 90 * DAY ? num(b.when) : num(a.when); f.now = b.s === 'si' ? !!b.now : false;
     /* si corregiste algo que falló, se vuelve a intentar */
     if (b.s === 'si') { const e = obj((await rd('pub'))[p.id]); if (REDES.some(n => obj(e[n]).st === 'error')) { for (const n of REDES) if (obj(e[n]).st === 'error') delete e[n]; await patch(sa, D(uid, 'pub'), {[p.id]: e}); } }
-    await patch(sa, D(uid, 'act'), {[p.id]: f}); return R(await state());
+    await patch(sa, D(uid, 'act'), {[p.id]: f});
+    if (f.s === 'si' && !f.now) { const [items, act, pub, c] = await Promise.all(['items', 'act', 'pub', 'cfg'].map(rd)); act[p.id] = f; if (!num(f.when) && num(obj(pub[p.id]).when) && num(pub[p.id].when) < now) pub[p.id].when = 0; const {nuevos} = agenda({items: limpios(items), act, pub, cfg: cleanCfg(c)}, now); if (nuevos.length) await patch(sa, D(uid, 'pub'), Object.fromEntries(nuevos.map(k => [k, pub[k]]))); } // su hora queda fija desde ya
+    return R(await state());
   }
+  if (op === 'publica') { // sigue aunque cierres la app
+    const p = await pieza(b.id); if (!p) return R({error: 'Esa publicación ya no está'}, 404); if (!cleanCfg(await rd('cfg')).on) return R({error: 'El equipo está apagado. Enciéndelo en Conexiones.'}, 409);
+    const t = publicaYa(env, sa, uid, p.id); if (ctx && ctx.waitUntil) ctx.waitUntil(t.catch(() => {})); await t; return R(await state());
+  }
+  if (op === 'mira') { // ¿ya salió lo que está en camino?
+    const sec = await secr(), key = obj(sec.bf).key; if (key) { const [items, act, pub, c] = await Promise.all(['items', 'act', 'pub', 'cfg'].map(rd)); await confirmaVuelta({items: limpios(items), act, pub, cfg: Object.assign(cleanCfg(c), {avisar: false}), save: k => patch(sa, D(uid, 'pub'), {[k]: pub[k]})}, now, ref => bufferMira(key, ref)); } return R(await state());
+  }
+  if (op === 'gtoken') { const s = await secr(); if (!obj(s.gd).refresh) return R({no: true}); try { const t = await gTok(s.gd); return R({tok: t.tok, exp: t.exp}); } catch (e) { return R({no: !!e.fuera, error: e.message}, e.fuera ? 200 : 503); } } // llave de una hora para subir a tu Drive sin ventana de Google
   if (op === 'rewrite') { // «Cámbiale esto»: los textos cambian al momento; un video se rehace en el servidor
     const p = await pieza(b.id); if (!p) return R({error: 'Esa publicación ya no está'}, 404); const a = obj((await rd('act'))[p.id]), note = clip(b.note, 400); if (!note) return R({error: 'Escribe qué quieres cambiar'}, 400);
     const j = await groqJSON(env.GROQ_KEY, `Editas publicaciones de Cripto Nahual (enseña trading). Español de México, natural, directo, sin sonar a anuncio, sin guiones largos. Nunca das señales de compra o venta ni prometes ganancias. No agregues datos ni cifras que no estén en el texto. Solo sabes esto de VORTEX:\n${SABER}\nResponde solo JSON.`, `TEXTOS ACTUALES:\n${JSON.stringify(Object.fromEntries(p.nets.map(n => [n, textoDe(p, a, n)])))}\nCAMBIO QUE PIDE EL DUEÑO: ${note}\nDevuelve los mismos campos con el cambio aplicado. "x" máximo 260 caracteres. {${p.nets.map(n => `"${n}":""`).join(',')}}`, {temperature: .5, max: 1500, maxWaitMs: 15e3}).catch(() => null);
@@ -252,11 +316,15 @@ export async function nahualRoute(req, env, ctx, path, deps) {
   if (op === 'idea') { const t = clip(b.text, 400); if (!t) return R({error: 'Escribe la idea'}, 400); const k = 'v_idea' + now.toString(36); await patch(sa, D(uid, 'long'), {[k]: {id: k, idea: t, tipo: b.tipo === 'post' ? 'post' : 'video', st: 'espera', at: now}}); return R(await state()); }
   if (op === 'dc') { // token del bot → comprueba y lista tus canales
     const tok = String(b.token || '').trim(); if (b.off) { await patch(sa, SEC, {}, ['dc']); return R(await state()); } const s = await secr(), old = obj(s.dc), T = tok || old.token; if (!T) return R({error: 'Pega el token del bot'}, 400);
-    try { const me = await dc(T, '/users/@me'), ap = await dc(T, '/oauth2/applications/@me'), gs = await dc(T, '/users/@me/guilds'), g = gs.find(x => /nova nexus/i.test(x.name)) || gs[0], f = {token: T, yo: me.id, app: ap.id, name: clip(me.username, 60), publica: old.publica || '', oye: old.oye || []}; if (g) { const G = await dc(T, `/guilds/${g.id}`), cs = await dc(T, `/guilds/${g.id}/channels`); Object.assign(f, {guild: g.id, guildName: clip(g.name, 80), dueno: G.owner_id || '', canales: cs.filter(c => c.type === 0 || c.type === 5).sort((p, q) => p.position - q.position).slice(0, 80).map(c => ({id: c.id, n: clip(c.name, 60)}))}); const ids = new Set(f.canales.map(c => c.id)); f.oye = f.oye.filter(c => ids.has(c)); if (!ids.has(f.publica)) f.publica = ''; } await patch(sa, SEC, {dc: f}); } catch (e) { return R({error: e.message}, 422); } return R(await state());
+    try { const me = await dc(T, '/users/@me'), ap = await dc(T, '/oauth2/applications/@me'), gs = await dc(T, '/users/@me/guilds'), g = gs.find(x => /nova nexus/i.test(x.name)) || gs[0], f = {at: now, token: T, yo: me.id, app: ap.id, name: clip(me.username, 60), publica: old.publica || '', oye: old.oye || []}; if (g) { const G = await dc(T, `/guilds/${g.id}`), cs = await dc(T, `/guilds/${g.id}/channels`); Object.assign(f, {guild: g.id, guildName: clip(g.name, 80), dueno: G.owner_id || '', canales: cs.filter(c => c.type === 0 || c.type === 5).sort((p, q) => p.position - q.position).slice(0, 80).map(c => ({id: c.id, n: clip(c.name, 60)}))}); const ids = new Set(f.canales.map(c => c.id)); f.oye = f.oye.filter(c => ids.has(c)); if (!ids.has(f.publica)) f.publica = ''; } await patch(sa, SEC, {dc: f}); } catch (e) { return R({error: e.message}, 422); } return R(await state());
   }
   if (op === 'dc-canales') { const s = await secr(), d = obj(s.dc), ids = new Set((d.canales || []).map(c => c.id)); if (!d.token) return R({error: 'Conecta Discord primero'}, 400); d.publica = ids.has(b.publica) ? b.publica : ''; d.oye = (Array.isArray(b.oye) ? b.oye : []).filter(c => ids.has(c)).slice(0, 4); await patch(sa, SEC, {dc: d}); return R(await state()); }
-  if (op === 'bf') { if (b.off) { await patch(sa, SEC, {}, ['bf']); return R(await state()); } const s = await secr(), key = String(b.key || '').trim() || obj(s.bf).key; if (!key) return R({error: 'Pega la llave de Buffer'}, 400); try { const redes = await bufferRedes(key); await patch(sa, SEC, {bf: {key, redes}}); if (!Object.keys(redes).length) return R({error: 'La llave sirve, pero en Buffer todavía no conectas X, TikTok ni YouTube.'}, 422); } catch (e) { return R({error: e.message}, 422); } return R(await state()); }
-  if (op === 'yt') { if (b.off) { await patch(sa, SEC, {}, ['yt']); return R(await state()); } const s = await secr(), o = obj(s.yt), id = String(b.id || '').trim() || o.id, se = String(b.secret || '').trim() || o.secret; if (!/\.apps\.googleusercontent\.com$/.test(id || '') || !se) return R({error: 'Revisa el ID de cliente y el secreto'}, 422); await patch(sa, SEC, {yt: Object.assign({}, o, {id, secret: se})}); const st = [...crypto.getRandomValues(new Uint8Array(20))].map(x => x.toString(16).padStart(2, '0')).join(''); await env.KV.put('nyt:' + st, '{"ok":1}', {expirationTtl: 900}); return R({ok: true, go: 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({client_id: id, redirect_uri: url.origin + '/nahual/yt/callback', response_type: 'code', scope: 'https://www.googleapis.com/auth/youtube.force-ssl', access_type: 'offline', prompt: 'consent', state: st})}); }
+  if (op === 'bf') { if (b.off) { await patch(sa, SEC, {}, ['bf']); return R(await state()); } const s = await secr(), key = String(b.key || '').trim() || obj(s.bf).key; if (!key) return R({error: 'Pega la llave de Buffer'}, 400); try { const redes = await bufferRedes(key); await patch(sa, SEC, {bf: {key, redes, at: now}}); if (!Object.keys(redes).length) return R({error: 'La llave sirve, pero en Buffer todavía no conectas X, TikTok ni YouTube.'}, 422); } catch (e) { return R({error: e.message}, 422); } return R(await state()); }
+  if (op === 'yt' || op === 'gd') { // permiso permanente: YouTube (comentarios y números) o Drive (subir tus videos). Comparten el mismo cliente de Google.
+    if (b.off) { await patch(sa, SEC, {}, [op]); return R(await state()); } const s = await secr(), o = obj(s[op]), h = obj(s[op === 'yt' ? 'gd' : 'yt']), id = String(b.id || '').trim() || o.id || h.id, se = String(b.secret || '').trim() || o.secret || h.secret; if (!/\.apps\.googleusercontent\.com$/.test(id || '') || !se) return R({error: 'Revisa el ID de cliente y el secreto'}, 422);
+    await patch(sa, SEC, {[op]: Object.assign({}, o, o.id && o.id !== id ? {refresh: ''} : {}, {id, secret: se})}); const st = [...crypto.getRandomValues(new Uint8Array(20))].map(x => x.toString(16).padStart(2, '0')).join(''); await env.KV.put('nyt:' + st, JSON.stringify({ok: 1, q: op}), {expirationTtl: 900});
+    return R({ok: true, go: 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams(Object.assign({client_id: id, redirect_uri: url.origin + '/nahual/yt/callback', response_type: 'code', scope: 'https://www.googleapis.com/auth/' + (op === 'gd' ? 'drive.file' : 'youtube.force-ssl'), access_type: 'offline', prompt: 'consent', state: st}, op === 'gd' && who.email ? {login_hint: who.email} : {}))});
+  }
   if (op === 'test-dc') { const s = await secr(), d = obj(s.dc); if (!d.token || !d.publica) return R({error: 'Elige primero el canal donde se publica'}, 400); try { await dcManda(d.token, d.publica, 'Prueba del equipo de Cripto Nahual. Todo listo por aquí.'); } catch (e) { return R({error: e.message}, 502); } return R({ok: true}); }
   return R({error: 'No existe'}, 404);
 }

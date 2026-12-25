@@ -35,6 +35,8 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 ## Cripto Nahual (`#/nahual`)
 - Todo gratis. Nada se publica sin su Sí (o en modo Automático, si él lo elige). Lo aprobado sale solo a la mejor hora. Todo lo que va a X va también a Discord, y los videos también.
 - X, TikTok y Shorts salen por el plan gratis de Buffer; si no está conectado, se le avisa a su hora y comparte con un toque. No usar formas no oficiales de publicar.
+- Al decir Sí siempre se ve qué pasó: animación, «En camino» con la hora y el estado de cada red, y antes de aprobar se avisa si una red no está conectada. «Publicado» solo cuando la red lo confirma (`confirmaVuelta`). Se publica con turno (`turno`) para que nunca salga doble.
+- Google se conecta una sola vez: el servidor guarda el permiso permanente y renueva la llave (`gTok`, `/nahual/gtoken`); la ventana de cada hora queda solo de respaldo. `saludVuelta` vigila las conexiones cada 3 horas.
 - Nunca órdenes de compra o venta, promesas de ganancia ni cifras inventadas (`insegura` en `worker/nahual.mjs` e `inventa` en `server/nahual/redactor.js`). Los bots dicen que son bots. En X no se contesta en automático.
 - La miniserie conserva lo del piloto: el Criptonahual enseña, Nexus Pixel se equivoca, gráfico real de VORTEX, voces de `voz.py`, subtítulos y de 35 a 55 segundos. Es el Criptonahual (negro, gafas futuristas), NO el Criptochamán. No usar su nombre real.
 - Del repo de VORTEX solo se lee una copia para filmar. Las direcciones que ve el público no llevan su usuario de GitHub: los videos se suben, no se enlazan.

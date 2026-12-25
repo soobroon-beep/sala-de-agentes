@@ -61,17 +61,17 @@ test('usuarios de VORTEX: solo conteos', async () => {
 });
 /* una vuelta y las rutas completas, con Firestore, Discord y la IA simulados */
 async function falso() {
-  const N = await load(), {privateKey} = crypto.generateKeyPairSync('rsa', {modulusLength: 2048, privateKeyEncoding: {type: 'pkcs8', format: 'pem'}, publicKeyEncoding: {type: 'spki', format: 'pem'}}), A = await import('../worker/fbauth.mjs'), db = {}, red = [], kv = new Map(), real = globalThis.fetch;
+  const N = await load(), {privateKey} = crypto.generateKeyPairSync('rsa', {modulusLength: 2048, privateKeyEncoding: {type: 'pkcs8', format: 'pem'}, publicKeyEncoding: {type: 'spki', format: 'pem'}}), A = await import('../worker/fbauth.mjs'), db = {}, vers = {}, goog = {j: {access_token: 't'}}, red = [], kv = new Map(), real = globalThis.fetch;
   const env = {FB_SA: JSON.stringify({client_email: 'a@b', private_key: privateKey, project_id: 'p'}), GROQ_KEY: '', KV: {get: async (k, t) => { const v = kv.get(k); return v == null ? null : t === 'json' ? JSON.parse(v) : v; }, put: async (k, v) => kv.set(k, v), delete: async k => kv.delete(k)}}, mens = [];
   globalThis.fetch = async (u, o = {}) => {
-    u = String(u); const R = (j, s = 200) => new Response(JSON.stringify(j), {status: s}); if (u.includes('oauth2.googleapis.com')) return R({access_token: 't'});
-    if (u.includes('firestore')) { const m = /documents\/([^?]+)/.exec(u)[1]; if ((o.method || 'GET') === 'GET') return db[m] ? R({fields: A.encode(db[m]).mapValue.fields}) : R({}, 404); const f = JSON.parse(o.body).fields, d = db[m] = db[m] || {}; for (const k of new URL(u).searchParams.getAll('updateMask.fieldPaths')) if (f[k]) d[k] = A.decode(f[k]); else delete d[k]; return R({}); }
+    u = String(u); const R = (j, s = 200) => new Response(JSON.stringify(j), {status: s}); if (u.includes('oauth2.googleapis.com')) return R(/refresh_token|authorization_code/.test(String(o.body)) ? goog.j : {access_token: 't'});
+    if (u.includes('firestore')) { const m = /documents\/([^?]+)/.exec(u)[1], Q = new URL(u).searchParams, ver = 'v' + (vers[m] || 0); if (o.method === 'PATCH') { if (Q.get('currentDocument.exists') === 'false' && db[m]) return R({}, 409); if (Q.get('currentDocument.updateTime') && Q.get('currentDocument.updateTime') !== ver) return R({}, 400); vers[m] = (vers[m] || 0) + 1; } if ((o.method || 'GET') === 'GET') return db[m] ? R({updateTime: ver, fields: A.encode(db[m]).mapValue.fields}) : R({}, 404); const f = JSON.parse(o.body).fields, d = db[m] = db[m] || {}; for (const k of new URL(u).searchParams.getAll('updateMask.fieldPaths')) if (f[k]) d[k] = A.decode(f[k]); else delete d[k]; return R({}); }
     if (u.includes('discord.com')) { red.push([o.method || 'GET', u.split('/v10')[1], o.body && typeof o.body === 'string' ? JSON.parse(o.body) : null]); if (/users\/@me$/.test(u)) return R({id: '77', username: 'Nahual'}); if (/applications\/@me/.test(u)) return R({id: '88'}); if (/@me\/guilds/.test(u)) return R([{id: '5', name: 'Nova Nexus'}]); if (/guilds\/5$/.test(u)) return R({owner_id: '1'}); if (/guilds\/5\/channels/.test(u)) return R([{id: '10', name: 'anuncios', type: 5, position: 0}, {id: '11', name: 'dudas', type: 0, position: 1}, {id: '12', name: 'voz', type: 2, position: 2}]); if (o.method === 'POST') return R({id: '900'}); return R(/after=/.test(u) ? mens : [{id: '100', author: {id: '3'}, content: 'viejo', timestamp: new Date(NOW - DAY).toISOString()}]); }
     return R({}, 500);
   };
   const deps = {config: async () => ({uid: 'yo'}), cors: () => ({}), verify: async t => t === 'bien' ? {uid: 'yo'} : t === 'otro' ? {uid: 'x'} : null, trusted: async q => q.headers.get('authorization') === 'Bearer gh'};
   const pide = async (path, body, tok = 'bien') => { const r = await N.nahualRoute(new Request('https://w' + path, {method: body ? 'POST' : 'GET', headers: {authorization: 'Bearer ' + tok}, body: body ? JSON.stringify(body) : undefined}), env, null, path.split('?')[0], deps); return [r.status, await r.json()]; };
-  return {N, db, red, env, deps, pide, mens, fin: () => { globalThis.fetch = real; }};
+  return {N, db, kv, goog, red, env, deps, pide, mens, fin: () => { globalThis.fetch = real; }};
 }
 test('rutas: solo tu cuenta, las llaves nunca regresan a la app y una vuelta publica en Discord', async () => {
   const F = await falso(); try {
@@ -132,4 +132,30 @@ test('guion de la IA: se critica una vez, se reescribe con las notas y nunca sal
 });
 test('«El mercado hoy»: las frases escritas a mano pasan las reglas', async () => {
   const N = await load(), R = require('../server/nahual/redactor.js'); for (const l of Object.values(R.MERCADO)) for (const t of l) { assert.equal(N.insegura(t), '', t); assert.ok(t.split(/\s+/).length <= 18, t); }
+});
+test('al decir Sí ya se sabe la hora; «Ahora mismo» sale en el momento y nunca doble', async () => {
+  const F = await falso(); try {
+    await F.pide('/nahual/start', {}); await F.pide('/nahual/dc', {token: 'x'}); await F.pide('/nahual/dc-canales', {publica: '10'}); const t = Date.now(); await F.pide('/nsrv/put', {items: {p_uno: pza('p_uno', {at: t, nets: ['dc']}), p_dos: pza('p_dos', {at: t, nets: ['dc', 'x']})}}, 'gh');
+    const [, a] = await F.pide('/nahual/act', {id: 'p_uno', s: 'si', when: 0}), u = a.items.find(p => p.id === 'p_uno'); assert.equal(u.st, 'programado'); assert.ok(u.when > Date.now(), 'trae su hora'); const n = () => F.red.filter(x => x[0] === 'POST').length; assert.equal(n(), 0);
+    await F.pide('/nahual/act', {id: 'p_dos', s: 'si', now: true}); const [[, b]] = await Promise.all([F.pide('/nahual/publica', {id: 'p_dos'}), F.pide('/nahual/publica', {id: 'p_dos'}), F.N.vueltaNahual(F.env, F.deps)]);
+    assert.equal(n(), 1, 'tres a la vez y solo sale una'); const d = b.items.find(p => p.id === 'p_dos'); assert.equal(d.pub.dc.st, 'ok'); assert.match(d.pub.dc.url, /900$/); assert.equal(d.pub.x.st, 'toca'); assert.equal(b.items.find(p => p.id === 'p_uno').st, 'programado', 'lo demás espera su hora');
+    F.db['users/yo/data/nahual_cfg'].on = false; assert.equal((await F.pide('/nahual/publica', {id: 'p_uno'}))[0], 409);
+  } finally { F.fin(); }
+});
+test('Buffer: aceptado no es publicado hasta que lo confirma', async () => {
+  const N = await load(), Q = p => async () => ({post: p}); assert.equal(await N.bufferMira('k', 'i', Q({status: 'scheduled'})), null); assert.deepEqual(await N.bufferMira('k', 'i', Q({status: 'sent', externalLink: 'https://x.com/a/1'})), {st: 'ok', url: 'https://x.com/a/1'}); assert.match((await N.bufferMira('k', 'i', Q({status: 'error', error: {message: 'token vencido'}}))).err, /token vencido/);
+  const pub = {}, {X} = mundo(N, {p_a: pza('p_a')}, {p_a: {s: 'si', when: NOW - 1}}, pub, SEC), via = {dc: async () => ({ref: '1'}), bf: async () => ({st: 'enviando', ref: 'b1'})};
+  await N.publicaVuelta({}, X, NOW, via); assert.equal(pub.p_a.x.st, 'enviando'); assert.equal(N.estado(X.items.p_a, X.act.p_a, pub.p_a, X.cfg, NOW), 'parte'); await N.publicaVuelta({}, X, NOW + H, {dc: assert.fail, bf: assert.fail});
+  assert.equal((await N.confirmaVuelta(X, NOW + 6e4, async () => null)).length, 0); const av = await N.confirmaVuelta(X, NOW + 12e4, async r => { assert.equal(r, 'b1'); return {st: 'ok', url: 'https://x.com/a/1'}; }); assert.equal(av[0].title, 'Ya se publicó'); assert.equal(av[0].body, 'Título p_a, en X y Discord.'.replace('Título p_a', X.items.p_a.titulo)); assert.equal(N.estado(X.items.p_a, X.act.p_a, pub.p_a, X.cfg, NOW), 'publicado');
+  const c = {...SEC, bf: {key: 'k', redes: {x: {id: 'c', caida: true}}}}, pub2 = {}, M = mundo(N, {p_a: pza('p_a')}, {p_a: {s: 'si', when: NOW - 1}}, pub2, c); await N.publicaVuelta({}, M.X, NOW, M.via); assert.equal(pub2.p_a.x.st, 'toca'); assert.match(pub2.p_a.x.err, /desconectó/);
+});
+test('Google: se conecta una vez; solo pide reconectar si de verdad canceló el permiso', async () => {
+  const F = await falso(); try {
+    await F.pide('/nahual/start', {}); assert.equal((await F.pide('/nahual/gtoken', {}))[1].no, true); assert.equal((await F.pide('/nahual/gd', {}))[0], 422);
+    const [, g] = await F.pide('/nahual/gd', {id: 'a.apps.googleusercontent.com', secret: 'SECRETO'}); const go = new URL(g.go).searchParams; assert.match(go.get('scope'), /drive\.file$/); assert.equal(go.get('access_type'), 'offline'); assert.match((await F.pide('/nahual/yt', {}))[1].go, /youtube/, 'YouTube reusa el mismo cliente');
+    F.db['exito/nahual'].gd.refresh = 'R'; F.goog.j = {access_token: 'corta', expires_in: 3599}; const [, k] = await F.pide('/nahual/gtoken', {}); assert.equal(k.tok, 'corta'); assert.ok(k.exp > Date.now() + 3e6); const [, st] = await F.pide('/nahual/state'); assert.ok(st.con.gd && !JSON.stringify(st).includes('SECRETO'));
+    F.goog.j = {}; assert.equal((await F.pide('/nahual/gtoken', {}))[1].no, false, 'un tropiezo no borra nada'); const S = {}, sec = F.db['exito/nahual'], guarda = async () => {}; assert.equal((await F.N.saludVuelta(S, sec, NOW, guarda)).length, 0);
+    F.goog.j = {error: 'invalid_grant'}; assert.equal((await F.N.saludVuelta(S, sec, NOW + H, guarda)).length, 0, 'cada 3 horas'); const av = await F.N.saludVuelta(S, sec, NOW + 4 * H, guarda); assert.equal(av[0].title, 'Google Drive se desconectó'); assert.equal((await F.N.saludVuelta(S, sec, NOW + 8 * H, guarda)).length, 0, 'avisa una sola vez'); assert.match(S.salud.gd.m, /canceló/);
+    F.goog.j = {access_token: 't', refresh_token_expires_in: 604799}; const g2 = []; await F.N.saludVuelta(S, sec, NOW + 12 * H, async d => g2.push(d)); assert.ok(g2[0].gd.vence > Date.now() + 6 * DAY); assert.ok(!S.salud.gd);
+  } finally { F.fin(); }
 });
