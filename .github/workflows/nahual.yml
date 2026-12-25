@@ -4,6 +4,8 @@ name: Cripto Nahual · taller de contenido
 on:
   schedule: [{cron: '11,41 * * * *'}]
   workflow_dispatch:
+    inputs:
+      ensayo: {description: 'Ensayo: escribe y filma de prueba, sin mandar nada a la terminal', type: boolean, default: false}
 permissions:
   contents: read
   id-token: write
@@ -22,7 +24,7 @@ jobs:
         with: {node-version: 22}
       - id: hay
         name: ¿Hay algo que hacer?
-        run: node server/nahual/motor.js hay
+        run: node server/nahual/motor.js hay ${{ inputs.ensayo && 'ensayo' || '' }}
       - uses: actions/checkout@v4
         if: steps.hay.outputs.si
         with: {repository: soobroon-beep/Vortex-By-Nova-Nexus, path: vx, persist-credentials: false}
@@ -45,4 +47,8 @@ jobs:
           ffmpeg -hide_banner -filters 2>/dev/null | grep -q rubberband || { echo "ffmpeg sin rubberband"; exit 1; }
       - name: Taller
         if: steps.hay.outputs.si
-        run: node server/nahual/motor.js
+        run: node server/nahual/motor.js ${{ inputs.ensayo && 'ensayo' || '' }}
+      - name: Guardar el ensayo
+        if: inputs.ensayo
+        uses: actions/upload-artifact@v4
+        with: {name: ensayo, path: ensayo, retention-days: 3}
