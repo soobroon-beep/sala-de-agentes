@@ -72,4 +72,4 @@ async function ensayo() {
 }
 const num = v => +v || 0;
 module.exports = {falta, revisa, quiereMercado, TEMAS, NUEVOS};
-if (require.main === module) (process.argv[2] === 'ensayo' ? ensayo() : process.argv[2] === 'hay' ? (async () => { const q = process.argv[3] === 'ensayo' ? 'un ensayo' : falta(await (await W('/nsrv/state')).json(), await import('../../worker/nahual.mjs'), Date.now()); log(q ? 'Hace falta: ' + q : 'Nada pendiente'); if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `si=${q ? 1 : ''}\n`); })() : main()).catch(e => { console.error(String(e.message).slice(0, 300)); process.exit(1); });
+if (require.main === module) (process.argv[2] === 'ensayo' ? ensayo() : process.argv[2] === 'hay' ? (async () => { const q = process.argv[3] === 'ensayo' ? 'un ensayo' : falta(await (await W('/nsrv/state')).json(), await import('../../worker/nahual.mjs'), Date.now()); log(q ? 'Hace falta: ' + q : 'Nada pendiente'); if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `si=${q ? 1 : ''}\n`); })() : main()).finally(IA.apaga).catch(e => { console.error(String(e.message).slice(0, 300)); process.exit(1); });

@@ -22,7 +22,8 @@ async function arma(log) {
 async function prende(log) {
   const {bin, gguf} = await arma(log); if (!bin) throw new Error('falta llama-server'); const reg = fs.openSync(path.join(DIR, 'registro.txt'), 'w');
   proc = spawn(bin, ['-m', gguf, '-c', '12288', '-np', '1', '-t', String(os.cpus().length), '--host', '127.0.0.1', '--port', String(PUERTO), '--jinja', '--reasoning-budget', '0', '--cache-ram', '0'], {stdio: ['ignore', reg, reg], env: {PATH: process.env.PATH, LD_LIBRARY_PATH: path.dirname(bin)}}); // sin llaves en su entorno
-  let fin = ''; const yo = proc; yo.on('exit', c => { fin = 'se cerró (' + c + ')'; if (proc === yo) proc = null; }); yo.on('error', e => { fin = e.message; });
+  proc.unref(); let fin = ''; const yo = proc; // si el taller acaba, la IA no lo detiene
+  yo.on('exit', c => { fin = 'se cerró (' + c + ')'; if (proc === yo) proc = null; }); yo.on('error', e => { fin = e.message; });
   for (let i = 0; i < 120; i++) { await espera(1500); if (fin) throw new Error(fin + ' ' + fs.readFileSync(path.join(DIR, 'registro.txt'), 'utf8').trim().split('\n').slice(-3).join(' | ').slice(-300)); if (await fetch(`http://127.0.0.1:${PUERTO}/health`).then(r => r.ok, () => false)) return; } throw new Error('no arrancó');
 }
 /* con http a mano: fetch corta a los 5 minutos y aquí una respuesta larga puede tardar más */

@@ -124,8 +124,12 @@ test('redactor: usa el banco sin IA, y lo que la IA invente se rechaza', async (
   let k = 0; const bien = await R.posts({...base, n: 1, pedido: true, ai: async s => /editor/.test(s) ? {fallas: ++k > 1 ? [] : ['«está bien» suena flojo']} : {titulo: 'Paciencia', x: 'La mayoría de los días no hay nada que hacer y está bien.', dc: 'Esperar también es parte del trabajo. ¿Cuánto esperan ustedes?'}}); assert.equal(bien.length, 1); assert.equal(k, 1, 'el editor critica una vez y se reescribe'); assert.ok(bien[0].ia); assert.ok(R.suena('Si una pequeña 波动 te asusta'));
 });
 test('guion de la IA: se critica una vez, se reescribe con las notas y nunca sale solo', async () => {
-  const N = await load(), R = require('../server/nahual/redactor.js'), L = require('../server/nahual/lecciones.js'), pide = []; let c = 0;
-  const g = await R.guionNuevo({reglas: N, tema: 'x', hechos: [], ejemplos: [L[1]], log: () => {}, ai: async (s, u) => { if (/maestro/.test(s)) { c++; return {historia: 'h', fallas: [{'línea': 3, fallo: 'no sigue a la anterior'}]}; } pide.push(u); return JSON.parse(JSON.stringify(L[0])); }});
-  assert.equal(c, 1); assert.equal(pide.length, 2); assert.match(pide[1], /línea 3: no sigue a la anterior/); assert.ok(g.ia);
+  const N = await load(), R = require('../server/nahual/redactor.js'), L = require('../server/nahual/lecciones.js'), base = L[0], pide = []; let c = 0, malo = false;
+  const ai = async (s, u) => { if (/maestro/.test(s)) { c++; return {historia: 'h', fallas: [{'línea': 3, fallo: 'no sigue a la anterior'}]}; } pide.push(u); if (/Corrige los diálogos/.test(u)) return {titulo: 'Nuevo título', gancho: '', lineas: malo ? ['una sola'] : base.lineas.map((l, i) => i === 2 ? '3. Nahual: Esta línea ya sigue a la anterior.' : l.t)}; return JSON.parse(JSON.stringify(base)); }, arg = {ai, reglas: N, tema: 'x', hechos: [], ejemplos: [L[1]], log: () => {}};
+  const g = await R.guionNuevo(arg); assert.equal(c, 1); assert.equal(pide.length, 2); assert.match(pide[1], /línea 3: no sigue a la anterior/); assert.ok(g.ia); assert.equal(g.lineas[2].t, 'Esta línea ya sigue a la anterior.'); assert.equal(g.titulo, 'Nuevo título'); assert.deepEqual(g.previa, base.previa); assert.ok(g.lineas.some(l => l.a.length), 'el gráfico no se pierde');
+  malo = true; const h = await R.guionNuevo(arg); assert.equal(h.titulo, base.titulo, 'si la corrección viene mal, se queda el original');
   assert.equal(N.estado({id: 'p', at: 0, ok: false}, null, null, {modo: 'auto'}, Date.now()), 'revisar'); assert.equal(N.estado({id: 'p', at: 0, ok: true}, null, null, {modo: 'auto'}, Date.now()), 'programado');
+});
+test('«El mercado hoy»: las frases escritas a mano pasan las reglas', async () => {
+  const N = await load(), R = require('../server/nahual/redactor.js'); for (const l of Object.values(R.MERCADO)) for (const t of l) { assert.equal(N.insegura(t), '', t); assert.ok(t.split(/\s+/).length <= 18, t); }
 });
