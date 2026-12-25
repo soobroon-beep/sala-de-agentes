@@ -192,6 +192,6 @@
     if (k === 'largo') { const file = $('#nFile').files[0]; if (!file) return; up = {name: file.name, p: 0}; paint(); window.SalaExito.subeLargo(file, x => { up.p = x; const g = $('.n-sube progress'), s = $('.n-sube span'); if (g) { g.value = x; s.textContent = x >= 1 ? 'Guardando…' : `${Math.round(x * 100)} %. No cierres esta pantalla`; } }).then(id => api('long', {driveId: id, name: file.name, size: file.size, nota: v.nota, encuadre: v.encuadre})).then(() => { up = null; toast('Tere ya lo tiene. Te aviso cuando haya recortes.', 5000); paint(); }).catch(x => { up.err = x.message; paint(); }); }
   });
   addEventListener('beforeunload', e => { if (up && !up.err) { e.preventDefault(); e.returnValue = ''; } });
-  setInterval(() => { const a = document.activeElement, v = $('.nd video'); if (!document.hidden && /^#\/nahual/.test(location.hash) && !busy && !up && !pidiendo && S && S.setup && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) && !(v && !v.paused)) load(); }, 60000);
+  setInterval(() => { const a = document.activeElement, v = $('.nd video'); if (!document.hidden && /^#\/nahual/.test(location.hash) && !busy && !up && !pidiendo && !$('.n-con[open] form') && S && S.setup && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) && !(v && !v.paused)) load(); }, 60000);
   window.SalaNahual = {team: AG, render, resumen: () => S && S.setup ? titular() : ''};
 })();
