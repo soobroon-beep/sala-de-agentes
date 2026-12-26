@@ -78,6 +78,30 @@
   const borrSet = (k, v) => { try { const b = JSON.parse(localStorage.getItem(BKEY()) || '{}') || {}; if (v) b[k] = v; else delete b[k]; localStorage.setItem(BKEY(), JSON.stringify(b)); } catch {} };
   const falta = f => !f.done && !f.ghost; // ghost: lo describiste pero la app se cerró antes de subirlo; hay que volver a elegirlo
   const guardaLista = () => { if (upl) borrSet(upl.pid, upl.files.length ? {at: Date.now(), files: upl.files.map(f => ({n: f.file.name, s: f.file.size, t: f.file.type, note: f.note || '', ref: !!f.ref, id: f.saved ? f.saved.driveId : '', loc: f.done ? '' : f.loc || ''}))} : null); };
+  /* Copia de cada archivo en este celular hasta que termina de subir. Si la app se cierra, Android ya no deja leer lo que elegiste
+     de la galería; con la copia la subida sigue sola (o con «Forzar subida») sin volver a elegir nada. */
+  const COP = {
+    p: null, cola: Promise.resolve(),
+    db() { return this.p = this.p || new Promise((ok, ko) => { const r = indexedDB.open('exito-archivos', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => ok(r.result); r.onerror = () => { this.p = null; ko(r.error); }; }); },
+    async tx(modo, fn) { const d = await this.db(); return new Promise((ok, ko) => { const t = d.transaction('f', modo), q = fn(t.objectStore('f')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => ko(t.error); }); },
+    k: (pid, f) => [(C.user() || {}).uid || '', pid, f.file.name, f.file.size].join('|'),
+    guarda(pid, f) { const k = this.k(pid, f), file = f.file; return this.cola = this.cola.then(async () => {
+      if (f.done || f.fuera) return; const e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; if (e && e.quota - e.usage < file.size * 1.3) return;
+      // por pedazos y con los datos ya leídos: si se guarda el archivo tal cual, el navegador solo apunta al original y luego no abre
+      for (let i = 0; i * CHUNK < file.size; i++) { const b = new Blob([await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer()]); if (f.done || f.fuera) break; await this.tx('readwrite', o => o.put(b, k + '#' + String(i).padStart(4, '0'))); }
+      if (f.done || f.fuera) await this.tx('readwrite', o => o.delete(this.r(k)));
+    }).catch(e => console.warn('[Taller] sin copia', e && e.name)); },
+    r: k => IDBKeyRange.bound(k + '#', k + '#~'),
+    async lee(pid, f) { try { const bs = await this.tx('readonly', o => o.getAll(this.r(this.k(pid, f)))); if (!bs.length || bs.reduce((a, b) => a + b.size, 0) !== f.file.size) return null; await bs[bs.length - 1].slice(-1).arrayBuffer(); return new File(bs, f.file.name, {type: f.file.type}); } catch { return null; } },
+    borra(pid, f) { f.fuera = true; const k = this.k(pid, f); this.cola = this.cola.then(() => this.tx('readwrite', o => o.delete(this.r(k)))).catch(() => {}); }
+  };
+  async function recupera(u) { // vuelve a la app: toma las copias de lo que faltó y sigue subiendo
+    let hay = 0; for (const f of u.files.filter(x => x.ghost)) { const c = await COP.lee(u.pid, f); if (c && f.ghost && u.files.includes(f)) { Object.assign(f, {file: c, url: URL.createObjectURL(c), ghost: false, chk: true}); hay++; } }
+    if (!hay || upl !== u) return; guardaLista(); suave(paint); if (!u.busy && (hasDrive() || (fijo() && await deServidor()))) send(u.pid);
+  }
+  function reanuda() { // al abrir el Taller, aunque no entres al proyecto
+    if (upl || !loaded) return; const p = projs().find(p => { const b = borr(p.id); return b && b.files && b.files.some(x => !x.id); }); if (p) rescata(p.id);
+  }
   let notas = new Set(), notaT = 0, histT = 0, histPid = '';
   async function guardaNotas() {
     clearTimeout(notaT); const fs = [...notas]; notas.clear(); let ch = false;
@@ -113,10 +137,10 @@
       }
       const nube = r && (r.noteAt || 0) > b.at; // lo cambiaste después desde otro aparato
       return {file: {name: x.n, size: x.s, type: x.t || ''}, url: '', note: nube ? r.note || '' : x.note, ref: nube ? !!r.ref : !!x.ref, done: !!r, ghost: !r, saved: r || null, p: r ? 1 : 0, loc: r ? '' : x.loc || '', chk: true};
-    }).filter(f => f && (!old || (f.ghost && f.note))); // pasado un día ya solo se recuerda lo que faltó subir
+    }).filter(f => f && (!old || f.ghost)); // pasado un día ya solo se recuerda lo que faltó subir
     if (anotado) save().catch(() => {});
     if (!files.length) return;
-    upl = {files, pid: id}; files.filter(f => f.done).forEach(f => notas.add(f)); guardaNotas().catch(() => {});
+    upl = {files, pid: id}; files.filter(f => f.done).forEach(f => notas.add(f)); guardaNotas().catch(() => {}); if (files.some(f => f.ghost)) recupera(upl);
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) { guardaNotas().catch(() => {}); guardaHistoria().catch(() => {}); guardaMat().catch(() => {}); } });
   /* Mientras escribes no se redibuja la pantalla (se cerraba el teclado): espera a que salgas del cuadro */
@@ -430,7 +454,7 @@
   function upStatus(u) {
     const g = u.files.filter(f => f.ghost).length, n = u.files.length - g, d = u.files.filter(f => f.done).length;
     if (u.err && !u.busy) return `⚠ ${esc(u.err)}`;
-    if (!u.busy && g && d === n) return `📝 Lo que escribiste está guardado. ${g === 1 ? 'Falta 1 archivo' : `Faltan ${g} archivos`} por subir: ${g === 1 ? 'vuelve a elegirlo y conserva su descripción' : 'vuelve a elegirlos y conservan su descripción'}.`;
+    if (!u.busy && g && d === n) return `${g === 1 ? 'Falta 1 archivo' : `Faltan ${g} archivos`} por subir. La app se cerró y el celular ya no deja ${g === 1 ? 'leerlo: elígelo' : 'leerlos: elígelos'} una vez más y sube. Tus descripciones siguen guardadas.`;
     if (!u.busy) return d === n ? `✅ Listo: ${n} archivo(s) en tu Drive. Escribe con calma qué es cada uno, se guarda solo: el equipo empieza 10 min después de lo último que escribas.` : `${n - d} archivo(s) por subir.`;
     const fs = u.files.filter(f => !f.ghost), bytes = fs.reduce((a, f) => a + f.file.size, 0) || 1, up = fs.reduce((a, f) => a + f.file.size * (f.done ? 1 : f.p || 0), 0);
     return `⬆️ Subiendo ${Math.min(n, d + 1)} de ${n} · <b>${Math.floor(up / bytes * 100)}%</b><br><small class="x-m">${navigator.onLine === false ? 'Sin internet: sigue sola en cuanto vuelva la señal.' : trabada() ? 'No avanza. Toca «Forzar subida» y sigue desde donde se quedó.' : u.note ? esc(u.note) : 'Puedes salir de la app o bloquear el celular: si Android la pausa, sigue sola desde donde se quedó al volver a abrirla.'}</small>`;
@@ -447,11 +471,11 @@
       <div class="x-two"><button class="btn ${u.files.length ? '' : 'pri'} ex-pick" data-a="exPick" data-t="video" data-pid="${id}">🎬 Videos</button><button class="btn ${u.files.length ? '' : 'pri'} ex-pick-f" data-a="exPick" data-t="image" data-pid="${id}">📷 Fotos</button></div>
       ${u.files.length ? `<div class="ex-upst ex-alert">${upStatus(u)}</div>
         ${u.busy ? `<button class="btn ${trabada() ? 'pri' : ''}" data-a="exForce">Forzar subida</button>` : ''}
-        ${!u.busy && ghosts ? `<button class="btn ${left ? '' : 'pri'}" data-a="exPick" data-t="${u.files.some(f => f.ghost && vid(f)) ? 'video' : 'image'}" data-pid="${id}">Elegir lo que falta y subirlo</button>` : ''}
+        ${!u.busy && ghosts ? `<button class="btn ${left ? '' : 'pri'}" data-a="exFalta" data-t="${u.files.some(f => f.ghost && vid(f)) ? 'video' : 'image'}" data-pid="${id}">Forzar subida · elegir ${u.files.filter(f => f.ghost).length === 1 ? 'el que falta' : 'los que faltan'}</button>` : ''}
         ${!u.busy && left ? `<button class="btn pri" data-a="exSend" data-pid="${id}">${hasDrive() ? (u.err ? 'Forzar subida · ' : '🚀 Subir ') : '🔑 Dar permiso de Drive y subir '}${left} ${left === 1 ? 'archivo' : 'archivos'}</button>` : ''}` : ''}
       <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file"><div class="x-th">${!f.url ? (vid(f) ? '🎬' : '📷') : vid(f) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span data-bn="${i}">${f.done ? '✅' : i + 1}</span></div>
-        <div><b>${esc(f.file.name)}</b><small data-bs="${i}">${(f.file.size / 1048576).toFixed(1)} MB${f.done ? ' · subido' : f.ghost ? ' · falta subirlo: vuelve a elegirlo' : ''}</small></div><button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button>
-        <div class="x-wide"><div class="ex-bar"><i data-bi="${i}" style="width:${Math.round((f.done ? 1 : f.p || 0) * 100)}%"></i></div><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué es? Ej. plantilla, sombras…" value="${esc(f.note || '')}">
+        <div><b>${esc(f.file.name)}</b><small data-bs="${i}">${(f.file.size / 1048576).toFixed(1)} MB${f.done ? ' · subido' : f.ghost ? ' · falta subirlo' : ''}</small></div><button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button>
+        <div class="x-wide">${f.ghost ? `<button class="btn pri" data-a="exFalta" data-i="${i}" data-t="${vid(f) ? 'video' : 'image'}" data-pid="${id}">Subir ${vid(f) ? 'este video' : 'esta foto'}</button>` : ''}<div class="ex-bar"><i data-bi="${i}" style="width:${Math.round((f.done ? 1 : f.p || 0) * 100)}%"></i></div><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué es? Ej. plantilla, sombras…" value="${esc(f.note || '')}">
         ${vid(f) ? `<label class="x-sw"><span>Es un Reel viral de otra cuenta<small>No se publica: solo copiamos su ritmo</small></span><input type="checkbox" data-a="exRefCk" data-i="${i}" ${f.ref ? 'checked' : ''}></label>` : ''}</div></div>`).join('')}</div>
       ${u.files.length && !u.busy && !left && !ghosts ? `<button class="btn" data-a="exClr">✓ Listo, limpiar lista</button>` : ''}</div>
       ${u.busy ? '' : makingCard(p)}
@@ -607,7 +631,7 @@
   async function render(el, parts) {
     view = el; sub = ((parts || [])[0] || '').split('?')[0]; sub2 = ((parts || [])[1] || '').split('?')[0]; paint();
     clearInterval(timer); timer = setInterval(() => { if (!location.hash.startsWith('#/exito')) return clearInterval(timer); if (upl && (upl.busy || upl.files.some(falta))) return; if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.closest('.ex')) return; if ($$('.ex video').some(v => !v.paused)) return; load(true).then(() => suave(paint)); }, 60e3);
-    if (C) { await C.init(); await load(); suave(paint); if (C.user()) pushKeep(); }
+    if (C) { await C.init(); await load(); suave(paint); reanuda(); if (C.user()) pushKeep(); }
   }
 
   /* ───────── acciones ───────── */
@@ -618,10 +642,11 @@
         const i = +b.dataset.i, f = upl && upl.files[i]; if (!f) return;
         if (upl.busy && !f.done && upl.cur === f) return toast('Ese archivo se está subiendo; espera a que termine');
         if (f.done && f.saved) { const r = savedRec(f); if (r) { r.deleted = Date.now(); await save(); } }
-        URL.revokeObjectURL(f.url); upl.files.splice(i, 1); guardaLista(); if (!upl.files.length && !upl.busy) upl = null; paint();
+        if (!f.done) COP.borra(upl.pid, f); URL.revokeObjectURL(f.url); upl.files.splice(i, 1); guardaLista(); if (!upl.files.length && !upl.busy) upl = null; paint();
       }
       else if (a === 'exClr') { if (upl && !upl.busy) { await guardaNotas(); borrSet(upl.pid, null); upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; } paint(); }
       else if (a === 'exPick') pick(b.dataset.pid, b.dataset.t);
+      else if (a === 'exFalta') { const f = b.dataset.i != null && upl && upl.files[+b.dataset.i]; pick(b.dataset.pid, b.dataset.t, f || 'falta'); }
       else if (a === 'exMove') { // cambiar el orden del material: así se cuenta la historia
         const p = projById(b.dataset.pid), vis = p.files.filter(f => !f.deleted), i = vis.findIndex(f => f.driveId === id), o = vis[i + +b.dataset.d]; if (!o) return;
         const x = p.files.indexOf(vis[i]), y = p.files.indexOf(o); [p.files[x], p.files[y]] = [p.files[y], p.files[x]]; await save(); paint();
@@ -691,27 +716,31 @@
 
   /* El selector de archivos vive FUERA de la pantalla que se redibuja: si paint() lo reemplaza mientras eliges
      (proyecto recién creado, recarga de cada minuto), el navegador entrega los archivos a un input que ya no existe y se pierden. */
-  let picker = null, pickPid = '';
-  function pick(pid, kind) { // fotos y videos por separado: varias galerías de Android, si se piden juntos, solo enseñan los videos
-    pickPid = pid;
+  let picker = null, pickPid = '', pickPara = null; // pickPara: el archivo exacto que faltaba, o 'falta' si eliges todos juntos
+  function pick(pid, kind, para) { // fotos y videos por separado: varias galerías de Android, si se piden juntos, solo enseñan los videos
+    pickPid = pid; pickPara = para || null;
     if (!picker) {
       picker = document.createElement('input'); picker.type = 'file'; picker.multiple = true; picker.hidden = true; picker.id = 'ex-picker';
-      picker.addEventListener('change', () => { const fs = [...picker.files]; picker.value = ''; picked(pickPid, fs); });
+      picker.addEventListener('change', () => { const fs = [...picker.files]; picker.value = ''; picked(pickPid, fs, pickPara); });
       document.body.appendChild(picker);
     }
-    picker.accept = kind === 'image' ? 'image/*' : 'video/*'; picker.click();
+    picker.accept = kind === 'image' ? 'image/*' : 'video/*'; picker.multiple = !para || para === 'falta'; picker.click();
   }
-  function picked(pid, list) {
+  function picked(pid, list, para) {
     if (!list.length) return;
     if (upl && upl.busy && upl.pid !== pid) return toast('Espera a que termine la subida del otro proyecto');
     if (!upl || upl.pid !== pid) upl = {files: [], pid};
-    let ya = 0;
+    let ya = 0, no = 0; const base = x => x.replace(/\.[^.]*$/, '');
     list.forEach(f => { // si la app se cerró a medias y los vuelves a elegir: conserva su descripción y no sube dos veces lo mismo
-      if (upl.files.some(x => x.done && x.file.size === f.size && x.file.name === f.name)) { ya++; return; }
-      const g = upl.files.find(x => x.ghost && x.file.size === f.size);
-      if (g) Object.assign(g, {loc: g.file.name === f.name ? g.loc : '', chk: true, file: f, url: URL.createObjectURL(f), ghost: false}); else upl.files.push({file: f, note: '', url: URL.createObjectURL(f)});
+      const g = para && para !== 'falta' && para.ghost && upl.files.includes(para) ? para : upl.files.find(x => x.ghost && x.file.size === f.size) || upl.files.find(x => x.ghost && base(x.file.name) === base(f.name));
+      if (!g && upl.files.some(x => !x.ghost && x.file.size === f.size && x.file.name === f.name)) { ya++; return; }
+      if (!g && para === 'falta') { no++; return; }
+      const n = g || {note: ''}; if (g) COP.borra(pid, g);
+      Object.assign(n, {loc: g && g.file.name === f.name && g.file.size === f.size ? g.loc : '', chk: true, off: 0, p: 0, saltos: 0, copia: false, fuera: false, file: f, url: URL.createObjectURL(f), ghost: false});
+      if (!g) upl.files.push(n); COP.guarda(pid, n);
     });
-    if (ya) toast(ya === 1 ? 'Ese archivo ya estaba subido' : `${ya} archivos ya estaban subidos`); upl.err = ''; guardaLista();
+    if (no) toast(no === 1 ? 'Un video no coincide con los que faltan: usa el botón de cada video' : `${no} no coinciden con los que faltan: usa el botón de cada video`);
+    if (ya) toast(ya === 1 ? 'Ese archivo ya está en la lista' : `${ya} archivos ya están en la lista`); upl.err = ''; guardaLista();
     paint();
     // arranca sola: si ya hay permiso de Drive sube de una vez; si no, el botón de permiso queda a la vista
     if (upl.busy) return; if (hasDrive()) send(pid); else { const b = $('[data-a="exSend"]'); if (b) b.scrollIntoView({behavior: 'smooth', block: 'center'}); }
@@ -738,7 +767,8 @@
         const f = pend.reduce((a, b) => ((b.saltos || 0) < (a.saltos || 0) ? b : a)); u.cur = f; f.p = f.p || 0; u.note = ''; paintUp();
         let driveId; try { driveId = await putFile(f, fid, x => { if (x !== f.p) { movio = Date.now(); u.note = ''; } f.p = x; paintUp(); }, pend.length > 1 ? 4 : 12); }
         catch (e) {
-          if (e.perdido) { URL.revokeObjectURL(f.url); Object.assign(f, {ghost: true, url: '', p: 0, file: {name: f.file.name, size: f.file.size, type: f.file.type}}); guardaLista(); suave(paint); continue; }
+          if (e.perdido) { const c = !f.copia && await COP.lee(pid, f); if (c) { f.file = c; f.copia = true; continue; }
+            URL.revokeObjectURL(f.url); Object.assign(f, {ghost: true, copia: false, url: '', p: 0, file: {name: f.file.name, size: f.file.size, type: f.file.type}}); guardaLista(); suave(paint); continue; }
           if (e.alto) throw e; f.saltos = (f.saltos || 0) + 1; if (f.saltos >= 5) throw new Error('La señal no alcanzó para terminar. Lo que ya subió está guardado; toca «Forzar subida» para seguir con lo que falta.'); continue;
         }
         const rec = {driveId, name: f.file.name, type: f.file.type || (/\.(mp4|mov|m4v|webm|3gp)$/i.test(f.file.name) ? 'video/mp4' : 'image/jpeg'), size: f.file.size, note: f.note || '', ref: !!f.ref, at: Date.now()};
@@ -746,7 +776,7 @@
           p.files = p.files || []; const sig = u.files.slice(u.files.indexOf(f) + 1).filter(x => x.saved).map(x => x.saved.driveId), i = p.files.findIndex(x => sig.includes(x.driveId));
           if (!p.files.some(x => x.driveId === driveId)) p.files.splice(i < 0 ? p.files.length : i, 0, rec);
         }
-        f.done = true; f.saved = rec; f.p = 1; f.loc = ''; n++; movio = Date.now(); guardaLista();
+        f.done = true; f.saved = rec; f.p = 1; f.loc = ''; COP.borra(pid, f); n++; movio = Date.now(); guardaLista();
         await guardaYa(); // se guarda uno por uno: si se corta la señal no pierdes lo ya subido
         movio = Date.now(); paintUp();
       }
