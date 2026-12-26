@@ -77,7 +77,7 @@
   const borr = k => { try { return (JSON.parse(localStorage.getItem(BKEY()) || '{}') || {})[k]; } catch { return null; } };
   const borrSet = (k, v) => { try { const b = JSON.parse(localStorage.getItem(BKEY()) || '{}') || {}; if (v) b[k] = v; else delete b[k]; localStorage.setItem(BKEY(), JSON.stringify(b)); } catch {} };
   const falta = f => !f.done && !f.ghost; // ghost: lo describiste pero la app se cerró antes de subirlo; hay que volver a elegirlo
-  const guardaLista = () => { if (upl) borrSet(upl.pid, upl.files.length ? {at: Date.now(), files: upl.files.map(f => ({n: f.file.name, s: f.file.size, t: f.file.type, note: f.note || '', ref: !!f.ref, id: f.saved ? f.saved.driveId : ''}))} : null); };
+  const guardaLista = () => { if (upl) borrSet(upl.pid, upl.files.length ? {at: Date.now(), files: upl.files.map(f => ({n: f.file.name, s: f.file.size, t: f.file.type, note: f.note || '', ref: !!f.ref, id: f.saved ? f.saved.driveId : '', loc: f.done ? '' : f.loc || ''}))} : null); };
   let notas = new Set(), notaT = 0, histT = 0, histPid = '';
   async function guardaNotas() {
     clearTimeout(notaT); const fs = [...notas]; notas.clear(); let ch = false;
@@ -104,12 +104,17 @@
     const p = projById(id); if (!p || !loaded) return; if (!escribe()) guardaMat().catch(() => {});
     const h = borr(HK(id)); if (h && !histPid) { if ((p.aboutAt || 0) > h.at) borrSet(HK(id), null); else { histPid = id; guardaHistoria().catch(() => {}); } }
     if (upl && (upl.pid === id || upl.busy || upl.files.some(falta))) return;
-    const b = borr(id); if (!b || !b.files) return; const old = Date.now() - b.at > 864e5;
+    const b = borr(id); if (!b || !b.files) return; const old = Date.now() - b.at > 864e5; let anotado = false;
     const files = b.files.map(x => {
-      const r = (p.files || []).find(y => !y.deleted && (x.id ? y.driveId === x.id : y.name === x.n && y.size === x.s)); if (x.id && !r) return null;
+      let r = (p.files || []).find(y => !y.deleted && (x.id ? y.driveId === x.id : y.name === x.n && y.size === x.s));
+      if (x.id && !r) { // subió a Drive pero la app se cerró antes de anotarlo en tu cuenta
+        if ((p.files || []).some(y => y.driveId === x.id)) return null;
+        r = {driveId: x.id, name: x.n, type: x.t || 'video/mp4', size: x.s, note: x.note || '', ref: !!x.ref, at: Date.now()}; (p.files = p.files || []).push(r); anotado = true;
+      }
       const nube = r && (r.noteAt || 0) > b.at; // lo cambiaste después desde otro aparato
-      return {file: {name: x.n, size: x.s, type: x.t || ''}, url: '', note: nube ? r.note || '' : x.note, ref: nube ? !!r.ref : !!x.ref, done: !!r, ghost: !r, saved: r || null, p: r ? 1 : 0};
+      return {file: {name: x.n, size: x.s, type: x.t || ''}, url: '', note: nube ? r.note || '' : x.note, ref: nube ? !!r.ref : !!x.ref, done: !!r, ghost: !r, saved: r || null, p: r ? 1 : 0, loc: r ? '' : x.loc || '', chk: true};
     }).filter(f => f && (!old || (f.ghost && f.note))); // pasado un día ya solo se recuerda lo que faltó subir
+    if (anotado) save().catch(() => {});
     if (!files.length) return;
     upl = {files, pid: id}; files.filter(f => f.done).forEach(f => notas.add(f)); guardaNotas().catch(() => {});
   }
@@ -126,9 +131,19 @@
   const DKEY = () => 'exito-drive-' + ((C.user() || {}).uid || '');
   const hasDrive = () => { if (!(drive.tok && drive.exp > Date.now() + 6e4)) { try { const s = JSON.parse(localStorage.getItem(DKEY()) || 'null'); if (s && s.tok && s.exp > Date.now() + 6e4) drive = s; } catch {} } return !!(drive.tok && drive.exp > Date.now() + 6e4); };
   const GSRV = 'exito-gsrv', fijo = () => { try { return localStorage.getItem(GSRV) === '1'; } catch { return false; } }; let gsrvAt = 0;
+  /* Ninguna espera de la subida es para siempre: la corta «Forzar subida», el vigilante o su propio tiempo límite */
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const cortes = new Set(); let golpe = 0, movio = 0; // golpe: cuántas veces se ha forzado · movio: último avance real
+  const conCorte = (pr, ms) => new Promise((ok, ko) => {
+    let t = 0; const fin = () => { clearTimeout(t); cortes.delete(c); }, c = () => { fin(); ko(new Error('Se trabó la subida')); };
+    cortes.add(c); if (ms) t = setTimeout(c, ms); pr.then(v => { fin(); ok(v); }, e => { fin(); ko(e); });
+  });
+  const forzar = () => { golpe++; movio = Date.now(); [...cortes].forEach(c => c()); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) movio = Date.now(); });
+  const guardaYa = () => Promise.race([save(), conCorte(sleep(12e3)).catch(() => {})]); // sin señal, la base de datos no contesta nunca: se queda en fila y la subida sigue
   async function deServidor() { // llave nueva sin ventana (solo si ya conectaste Drive una vez)
     try {
-      const u = C.user(); if (!u || !u.getIdToken) return ''; const r = await fetch(W + '/nahual/gtoken', {method: 'POST', headers: {authorization: 'Bearer ' + await u.getIdToken(), 'content-type': 'application/json'}, body: '{}'}), j = await r.json();
+      const u = C.user(); if (!u || !u.getIdToken) return ''; const r = await conCorte(fetch(W + '/nahual/gtoken', {method: 'POST', headers: {authorization: 'Bearer ' + await conCorte(u.getIdToken(), 15e3), 'content-type': 'application/json'}, body: '{}'}), 20e3), j = await r.json();
       if (j.no) { try { localStorage.removeItem(GSRV); } catch {} return ''; } if (!j.tok) return ''; drive = {tok: j.tok, exp: j.exp, srv: true}; try { localStorage.setItem(DKEY(), JSON.stringify(drive)); localStorage.setItem(GSRV, '1'); } catch {} return j.tok;
     } catch { return ''; }
   }
@@ -138,7 +153,7 @@
   async function carpeta(o, k, crea) {
     await driveToken(); for (const q of drive.srv ? [k, k + 'G'] : [k]) if (o[q]) try { const f = await gd(`https://www.googleapis.com/drive/v3/files/${o[q]}?fields=id,trashed`); if (!f.trashed) return f.id; } catch (e) { if (!/^Drive: /.test(e.message)) throw e; }
     const f = await gd('https://www.googleapis.com/drive/v3/files?fields=id', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(Object.assign({mimeType: 'application/vnd.google-apps.folder'}, await crea()))});
-    o[drive.srv ? k + 'G' : k] = f.id; await save(); return f.id;
+    o[drive.srv ? k + 'G' : k] = f.id; await guardaYa(); return f.id;
   }
   async function driveToken() {
     if (hasDrive()) return drive.tok; if (fijo()) { const t = await deServidor(); if (t) return t; }
@@ -157,58 +172,73 @@
     drive = {tok: t, exp: Date.now() + 55 * 6e4}; try { localStorage.setItem(DKEY(), JSON.stringify(drive)); } catch {} return t;
   }
   const dropDrive = () => { drive = {tok: '', exp: 0}; try { localStorage.removeItem(DKEY()); } catch {} };
-  async function gd(url, opt) { const t = await driveToken(); const r = await fetch(url, Object.assign({}, opt, {headers: Object.assign({authorization: 'Bearer ' + t}, (opt || {}).headers || {})})); const j = await r.json().catch(() => ({})); if (r.status === 401) dropDrive(); if (!r.ok) throw new Error('Drive: ' + ((j.error && j.error.message) || r.status)); return j; }
+  async function gd(url, opt) { const t = await driveToken(); const r = await conCorte(fetch(url, Object.assign({}, opt, {headers: Object.assign({authorization: 'Bearer ' + t}, (opt || {}).headers || {})})), 30e3); const j = await r.json().catch(() => ({})); if (r.status === 401) dropDrive(); if (!r.ok) throw new Error('Drive: ' + ((j.error && j.error.message) || r.status)); return j; }
   const folder = () => carpeta(D.cfg, 'folderId', () => ({name: 'Agentes del Éxito (Sala)', description: 'Material que subes en la Sala de agentes para tus redes. El servidor de la Sala lo lee para editar y publicar.'}));
   async function shareFolder(id) {
     const k = id === D.cfg.folderIdG ? 'sharedWithG' : 'sharedWith'; if (D.cfg[k] && D.cfg[k] === (INFO && INFO.sa)) return;
     if (!INFO || !INFO.sa) INFO = await (await fetch(W + '/info')).json();
     await gd(`https://www.googleapis.com/drive/v3/files/${id}/permissions?sendNotificationEmail=false&fields=id`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({role: 'reader', type: 'user', emailAddress: INFO.sa})});
-    D.cfg[k] = INFO.sa; await save();
+    D.cfg[k] = INFO.sa; await guardaYa();
   }
   /* Subida por pedazos de 8 MB que se reanuda sola: si bloqueas el celular, se va la señal o sales de la app,
      al volver sigue desde el último pedazo (no empieza de cero). La sesión de subida de Drive dura una semana. */
   const CHUNK = 8 * 1048576;
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
   const awake = () => new Promise(r => { if (!document.hidden && navigator.onLine !== false) return r(); const f = () => { if (!document.hidden && navigator.onLine !== false) { document.removeEventListener('visibilitychange', f); removeEventListener('online', f); r(); } }; document.addEventListener('visibilitychange', f); addEventListener('online', f); });
   function xput(loc, headers, body, onp) {
     return new Promise((ok, ko) => {
       const x = new XMLHttpRequest(); x.open('PUT', loc); Object.keys(headers).forEach(k => x.setRequestHeader(k, headers[k]));
-      if (onp) x.upload.onprogress = e => e.lengthComputable && onp(e.loaded);
+      // vigilante: 45 s sin mandar nada (6 s si acabas de volver a la app) = conexión muerta; se corta y sigue desde ahí
+      let mov = Date.now(); const corta = () => x.abort(), ve = () => { if (!document.hidden) mov = Date.now() - 39e3; }, vig = setInterval(() => { if (!document.hidden && Date.now() - mov > 45e3) corta(); }, 2e3);
+      cortes.add(corta); document.addEventListener('visibilitychange', ve);
+      x.onloadend = () => { clearInterval(vig); cortes.delete(corta); document.removeEventListener('visibilitychange', ve); };
+      x.upload.onprogress = e => { mov = Date.now(); if (onp && e.lengthComputable) onp(e.loaded); };
       x.onload = () => ok(x); x.onerror = x.ontimeout = x.onabort = () => ko(new Error('Se cortó la subida')); x.timeout = 5 * 6e4; x.send(body);
     });
   }
   const doneOf = x => { try { const j = JSON.parse(x.responseText); if (j.id) return j.id; } catch {} throw new Error('Drive sin id'); };
   const nextOf = (x, dflt) => { const h = x.getResponseHeader('range'), m = /bytes=0-(\d+)/.exec(h || ''); return m ? +m[1] + 1 : h == null ? dflt : 0; }; // sin el encabezado: lo último confirmado
-  async function putFile(f, parent, onp) {
-    const file = f.file, size = file.size;
-    if (!f.loc) {
-      const t = await driveToken();
-      const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {method: 'POST', headers: {authorization: 'Bearer ' + t, 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': file.type || 'application/octet-stream', 'x-upload-content-length': String(size)}, body: JSON.stringify({name: file.name, parents: [parent]})});
-      if (r.status === 401) { dropDrive(); throw new Error('Se venció el permiso de Drive. Toca «🔑 Dar permiso de Drive».'); }
-      if (!r.ok) throw new Error('Drive ' + r.status);
-      f.loc = r.headers.get('location'); f.off = 0; if (!f.loc) throw new Error('Drive no abrió la subida');
-    }
-    let fails = 0;
+  const alto = m => Object.assign(m instanceof Error ? m : new Error(m), {alto: true}); // no se arregla reintentando: necesita que hagas algo
+  async function abre(f, parent) { // abre la subida en Drive
+    const file = f.file;
+    if (!hasDrive() && fijo() && !(await deServidor()) && fijo()) throw new Error('Sin respuesta del servidor');
+    let t; try { t = await driveToken(); } catch (e) { throw alto(e); }
+    const r = await conCorte(fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {method: 'POST', headers: {authorization: 'Bearer ' + t, 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': file.type || 'application/octet-stream', 'x-upload-content-length': String(file.size)}, body: JSON.stringify({name: file.name, parents: [parent]})}), 30e3);
+    if (r.status === 401) { dropDrive(); const e = new Error('Se venció el permiso de Drive. Toca «🔑 Dar permiso de Drive».'); throw fijo() ? e : alto(e); }
+    if (!r.ok) { const x = await r.text().catch(() => ''); if (/storageQuota/i.test(x)) throw alto(LLENO); throw r.status < 500 && r.status !== 429 && !/rateLimit/i.test(x) ? alto('Drive ' + r.status) : new Error('Drive ' + r.status); }
+    f.loc = r.headers.get('location') || ''; f.off = 0; f.chk = false; if (!f.loc) throw new Error('Drive no abrió la subida');
+    if (upl && upl.files.includes(f)) guardaLista(); // si la app se cierra, al volver a elegir el archivo sigue desde donde iba
+  }
+  const LLENO = 'Tu Google Drive está lleno. Libera espacio y toca «Forzar subida».';
+  /* Android a veces le quita a la app el permiso de leer un archivo que ya habías elegido: reintentar no sirve, hay que elegirlo otra vez */
+  const seLee = async f => { try { await conCorte(f.file.slice(f.off || 0, (f.off || 0) + 1).arrayBuffer(), 8e3); return true; } catch (e) { return !/NotReadable|NotFound|Security/.test((e && e.name) || ''); } };
+  async function putFile(f, parent, onp, tope = 40) {
+    const file = f.file, size = file.size; let fails = 0, g = golpe, otra = 0;
     while (true) {
       try {
-        await awake();
+        await conCorte(awake()).catch(() => {}); // al forzar, lo intenta aunque el celular diga que no hay internet
+        if (!f.loc) await abre(f, parent);
         if (f.chk) { // ¿hasta dónde llegó? (después de un corte)
           const x = await xput(f.loc, {'content-range': 'bytes */' + size}, null);
           if (x.status === 200 || x.status === 201) return doneOf(x);
-          if (x.status === 404 || x.status === 410) { f.loc = ''; throw new Error('La subida caducó, la reinicio'); }
-          f.off = nextOf(x, f.off || 0); f.chk = false;
+          if (x.status >= 400 && x.status < 500 && x.status !== 429 && x.status !== 408) { f.loc = ''; if (++otra > 3) throw alto('Drive ' + x.status); continue; }
+          if (x.status !== 308) throw new Error('Drive ' + x.status);
+          f.off = nextOf(x, f.off || 0); f.chk = false; onp(f.off / Math.max(1, size));
         }
         const start = f.off || 0, end = Math.min(size, start + CHUNK);
         const x = await xput(f.loc, size ? {'content-range': `bytes ${start}-${end - 1}/${size}`} : {}, file.slice(start, end), n => onp((start + n) / Math.max(1, size)));
         if (x.status === 200 || x.status === 201) { onp(1); return doneOf(x); }
         if (x.status === 308) { f.off = nextOf(x, end); fails = 0; onp(f.off / Math.max(1, size)); continue; }
-        if (x.status === 404 || x.status === 410) { f.loc = ''; return putFile(f, parent, onp); }
+        if (/storageQuota/i.test(x.responseText || '')) throw alto(LLENO);
+        if (x.status >= 400 && x.status < 500 && x.status !== 429 && x.status !== 408) { f.loc = ''; if (++otra > 3) throw alto('Drive ' + x.status); continue; }
         throw new Error('Drive ' + x.status);
       } catch (e) {
-        if (!f.loc) return putFile(f, parent, onp);
-        if (++fails > 40) throw e;
-        f.chk = true; const msg = document.hidden ? '⏸️ En pausa: sigue sola cuando vuelvas a abrir la app' : '📶 Se cortó la señal… reintentando'; if (upl) upl.note = msg; if (f.onNote) f.onNote(msg); paintUp();
-        await sleep(Math.min(30e3, 1500 * fails));
+        if (e.alto) throw e;
+        if (!(await seLee(f))) throw Object.assign(new Error(`El celular ya no deja leer «${file.name}». Vuelve a elegirlo.`), {alto: true, perdido: true});
+        f.chk = !!f.loc;
+        if (golpe !== g) { g = golpe; fails = 0; continue; } // «Forzar subida»: sin esperar
+        if (++fails >= tope) throw e;
+        const msg = document.hidden ? '⏸️ En pausa: sigue sola cuando vuelvas a abrir la app' : '📶 Se cortó la señal… reintentando'; if (upl) upl.note = msg; if (f.onNote) f.onNote(msg); paintUp();
+        await conCorte(sleep(Math.min(30e3, 1500 * fails))).catch(() => {});
       }
     }
   }
@@ -396,15 +426,16 @@
     return ps.length ? `<div class="x-solo">${fold('nuevo', '➕', 'Nuevo proyecto', '', form)}</div><h3 class="x-h">Mis proyectos</h3>${ps.map(line).join('')}`
       : `<div class="x-card"><h3 class="x-t">Crea tu primer proyecto</h3><p class="x-m">Uno por tatuaje, cliente o tema. El material de cada uno no se revuelve con otro.</p>${form}</div>`;
   }
+  const trabada = () => !!(upl && upl.busy && movio && Date.now() - movio > 12e3);
   function upStatus(u) {
     const g = u.files.filter(f => f.ghost).length, n = u.files.length - g, d = u.files.filter(f => f.done).length;
     if (u.err && !u.busy) return `⚠ ${esc(u.err)}`;
     if (!u.busy && g && d === n) return `📝 Lo que escribiste está guardado. ${g === 1 ? 'Falta 1 archivo' : `Faltan ${g} archivos`} por subir: ${g === 1 ? 'vuelve a elegirlo y conserva su descripción' : 'vuelve a elegirlos y conservan su descripción'}.`;
     if (!u.busy) return d === n ? `✅ Listo: ${n} archivo(s) en tu Drive. Escribe con calma qué es cada uno, se guarda solo: el equipo empieza 10 min después de lo último que escribas.` : `${n - d} archivo(s) por subir.`;
     const fs = u.files.filter(f => !f.ghost), bytes = fs.reduce((a, f) => a + f.file.size, 0) || 1, up = fs.reduce((a, f) => a + f.file.size * (f.done ? 1 : f.p || 0), 0);
-    return `⬆️ Subiendo ${Math.min(n, d + 1)} de ${n} · <b>${Math.floor(up / bytes * 100)}%</b><br><small class="x-m">${u.note ? esc(u.note) : 'Puedes salir de la app o bloquear el celular: si Android la pausa, sigue sola desde donde se quedó al volver a abrirla.'}</small>`;
+    return `⬆️ Subiendo ${Math.min(n, d + 1)} de ${n} · <b>${Math.floor(up / bytes * 100)}%</b><br><small class="x-m">${navigator.onLine === false ? 'Sin internet: sigue sola en cuanto vuelva la señal.' : trabada() ? 'No avanza. Toca «Forzar subida» y sigue desde donde se quedó.' : u.note ? esc(u.note) : 'Puedes salir de la app o bloquear el celular: si Android la pausa, sigue sola desde donde se quedó al volver a abrirla.'}</small>`;
   }
-  function paintUp() { if (!upl) return; const el = $('.ex-upst'); if (el) el.innerHTML = upStatus(upl); upl.files.forEach((f, i) => { const b = $(`.ex-bar i[data-bi="${i}"]`); if (b) b.style.width = Math.round((f.done ? 1 : f.p || 0) * 100) + '%'; }); }
+  function paintUp() { if (!upl) return; const el = $('.ex-upst'); if (el) el.innerHTML = upStatus(upl); const fz = $('[data-a="exForce"]'); if (fz) fz.classList.toggle('pri', trabada()); upl.files.forEach((f, i) => { const b = $(`.ex-bar i[data-bi="${i}"]`); if (b) b.style.width = Math.round((f.done ? 1 : f.p || 0) * 100) + '%'; const n = f.done && $(`[data-bn="${i}"]`); if (n && n.textContent !== '✅') { n.textContent = '✅'; const m = $(`[data-bs="${i}"]`); if (m) m.textContent = (f.file.size / 1048576).toFixed(1) + ' MB · subido'; } }); }
   function vProyecto(id) {
     const p = projById(id); if (!p || p.deleted) return '<p class="x-card">Ese proyecto ya no existe. <a href="#/exito/proyectos">Ver proyectos</a></p>';
     rescata(id); const hb = borr(HK(id));
@@ -415,9 +446,11 @@
       <div class="x-card"><h3 class="x-t">Subir material</h3><p class="x-m">Súbelos en el orden en que pasó. Todo se usa en un solo Reel que cuenta la historia.</p>
       <div class="x-two"><button class="btn ${u.files.length ? '' : 'pri'} ex-pick" data-a="exPick" data-t="video" data-pid="${id}">🎬 Videos</button><button class="btn ${u.files.length ? '' : 'pri'} ex-pick-f" data-a="exPick" data-t="image" data-pid="${id}">📷 Fotos</button></div>
       ${u.files.length ? `<div class="ex-upst ex-alert">${upStatus(u)}</div>
-        ${!u.busy && left ? `<button class="btn pri" data-a="exSend" data-pid="${id}">${hasDrive() ? '🚀 Subir ' : '🔑 Dar permiso de Drive y subir '}${left} ${left === 1 ? 'archivo' : 'archivos'}</button>` : ''}` : ''}
-      <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file"><div class="x-th">${!f.url ? (vid(f) ? '🎬' : '📷') : vid(f) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span>${f.done ? '✅' : i + 1}</span></div>
-        <div><b>${esc(f.file.name)}</b><small>${(f.file.size / 1048576).toFixed(1)} MB${f.done ? ' · subido' : f.ghost ? ' · falta subirlo: vuelve a elegirlo' : ''}</small></div><button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button>
+        ${u.busy ? `<button class="btn ${trabada() ? 'pri' : ''}" data-a="exForce">Forzar subida</button>` : ''}
+        ${!u.busy && ghosts ? `<button class="btn ${left ? '' : 'pri'}" data-a="exPick" data-t="${u.files.some(f => f.ghost && vid(f)) ? 'video' : 'image'}" data-pid="${id}">Elegir lo que falta y subirlo</button>` : ''}
+        ${!u.busy && left ? `<button class="btn pri" data-a="exSend" data-pid="${id}">${hasDrive() ? (u.err ? 'Forzar subida · ' : '🚀 Subir ') : '🔑 Dar permiso de Drive y subir '}${left} ${left === 1 ? 'archivo' : 'archivos'}</button>` : ''}` : ''}
+      <div class="ex-files">${u.files.map((f, i) => `<div class="ex-file"><div class="x-th">${!f.url ? (vid(f) ? '🎬' : '📷') : vid(f) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span data-bn="${i}">${f.done ? '✅' : i + 1}</span></div>
+        <div><b>${esc(f.file.name)}</b><small data-bs="${i}">${(f.file.size / 1048576).toFixed(1)} MB${f.done ? ' · subido' : f.ghost ? ' · falta subirlo: vuelve a elegirlo' : ''}</small></div><button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button>
         <div class="x-wide"><div class="ex-bar"><i data-bi="${i}" style="width:${Math.round((f.done ? 1 : f.p || 0) * 100)}%"></i></div><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué es? Ej. plantilla, sombras…" value="${esc(f.note || '')}">
         ${vid(f) ? `<label class="x-sw"><span>Es un Reel viral de otra cuenta<small>No se publica: solo copiamos su ritmo</small></span><input type="checkbox" data-a="exRefCk" data-i="${i}" ${f.ref ? 'checked' : ''}></label>` : ''}</div></div>`).join('')}</div>
       ${u.files.length && !u.busy && !left && !ghosts ? `<button class="btn" data-a="exClr">✓ Listo, limpiar lista</button>` : ''}</div>
@@ -583,7 +616,7 @@
     try {
       if (a === 'exRm') {
         const i = +b.dataset.i, f = upl && upl.files[i]; if (!f) return;
-        if (upl.busy && !f.done && upl.files.find(x => !x.done) === f) return toast('Ese archivo se está subiendo; espera a que termine');
+        if (upl.busy && !f.done && upl.cur === f) return toast('Ese archivo se está subiendo; espera a que termine');
         if (f.done && f.saved) { const r = savedRec(f); if (r) { r.deleted = Date.now(); await save(); } }
         URL.revokeObjectURL(f.url); upl.files.splice(i, 1); guardaLista(); if (!upl.files.length && !upl.busy) upl = null; paint();
       }
@@ -594,6 +627,7 @@
         const x = p.files.indexOf(vis[i]), y = p.files.indexOf(o); [p.files[x], p.files[y]] = [p.files[y], p.files[x]]; await save(); paint();
       }
       else if (a === 'exSend') await send(b.dataset.pid);
+      else if (a === 'exForce') { if (upl && upl.busy) { upl.note = 'Forzando la subida…'; forzar(); paintUp(); } }
       else if (a === 'exPNew') {
         const n = ($('[data-a="exPName"]').value || '').trim(); if (!n) return toast('Ponle nombre al proyecto');
         const pid = 'p' + uid(); D.projects.push({id: pid, name: n.slice(0, 60), about: ($('[data-a="exPAbout"]').value || '').trim().slice(0, 2000), emoji: EMOJIS[D.projects.length % EMOJIS.length], files: [], at: Date.now()});
@@ -675,7 +709,7 @@
     list.forEach(f => { // si la app se cerró a medias y los vuelves a elegir: conserva su descripción y no sube dos veces lo mismo
       if (upl.files.some(x => x.done && x.file.size === f.size && x.file.name === f.name)) { ya++; return; }
       const g = upl.files.find(x => x.ghost && x.file.size === f.size);
-      if (g) Object.assign(g, {file: f, url: URL.createObjectURL(f), ghost: false}); else upl.files.push({file: f, note: '', url: URL.createObjectURL(f)});
+      if (g) Object.assign(g, {loc: g.file.name === f.name ? g.loc : '', chk: true, file: f, url: URL.createObjectURL(f), ghost: false}); else upl.files.push({file: f, note: '', url: URL.createObjectURL(f)});
     });
     if (ya) toast(ya === 1 ? 'Ese archivo ya estaba subido' : `${ya} archivos ya estaban subidos`); upl.err = ''; guardaLista();
     paint();
@@ -695,23 +729,34 @@
   async function send(pid) {
     if (!upl || upl.pid !== pid || upl.busy || !upl.files.some(falta) || !projById(pid)) return;
     upl.busy = true; upl.err = ''; upl.note = ''; paint();
-    const u = upl; let n = 0;
+    const u = upl; let n = 0; u.files.forEach(f => { f.saltos = 0; }); movio = Date.now(); const reloj = setInterval(paintUp, 3e3);
     try {
-      const fid = await projFolder(projById(pid));
-      for (let f; upl === u && (f = u.files.find(falta));) {
-        f.p = f.p || 0; u.note = ''; paintUp();
-        const driveId = await putFile(f, fid, x => { f.p = x; paintUp(); });
+      if (!hasDrive()) await driveToken();
+      let fid = ''; for (let k = 0; !fid; k++) try { fid = await projFolder(projById(pid)); } catch (e) { if (k >= 4 || !hasDrive()) throw e; u.note = '📶 Se cortó la señal… reintentando'; paintUp(); await conCorte(sleep(2e3 * (k + 1))).catch(() => {}); }
+      while (upl === u) { // si uno se atora, sigue con los demás y al final regresa por él
+        const pend = u.files.filter(falta); if (!pend.length) break;
+        const f = pend.reduce((a, b) => ((b.saltos || 0) < (a.saltos || 0) ? b : a)); u.cur = f; f.p = f.p || 0; u.note = ''; paintUp();
+        let driveId; try { driveId = await putFile(f, fid, x => { if (x !== f.p) { movio = Date.now(); u.note = ''; } f.p = x; paintUp(); }, pend.length > 1 ? 4 : 12); }
+        catch (e) {
+          if (e.perdido) { URL.revokeObjectURL(f.url); Object.assign(f, {ghost: true, url: '', p: 0, file: {name: f.file.name, size: f.file.size, type: f.file.type}}); guardaLista(); suave(paint); continue; }
+          if (e.alto) throw e; f.saltos = (f.saltos || 0) + 1; if (f.saltos >= 5) throw new Error('La señal no alcanzó para terminar. Lo que ya subió está guardado; toca «Forzar subida» para seguir con lo que falta.'); continue;
+        }
         const rec = {driveId, name: f.file.name, type: f.file.type || (/\.(mp4|mov|m4v|webm|3gp)$/i.test(f.file.name) ? 'video/mp4' : 'image/jpeg'), size: f.file.size, note: f.note || '', ref: !!f.ref, at: Date.now()};
-        const p = projById(pid); if (p) { p.files = p.files || []; if (!p.files.some(x => x.driveId === driveId)) p.files.push(rec); }
-        f.done = true; f.saved = rec; f.p = 1; n++; guardaLista();
-        await save(); // se guarda uno por uno: si se corta la señal no pierdes lo ya subido
-        paintUp();
+        const p = projById(pid); if (p) { // en su lugar de la historia, aunque haya terminado después que los siguientes
+          p.files = p.files || []; const sig = u.files.slice(u.files.indexOf(f) + 1).filter(x => x.saved).map(x => x.saved.driveId), i = p.files.findIndex(x => sig.includes(x.driveId));
+          if (!p.files.some(x => x.driveId === driveId)) p.files.splice(i < 0 ? p.files.length : i, 0, rec);
+        }
+        f.done = true; f.saved = rec; f.p = 1; f.loc = ''; n++; movio = Date.now(); guardaLista();
+        await guardaYa(); // se guarda uno por uno: si se corta la señal no pierdes lo ya subido
+        movio = Date.now(); paintUp();
       }
       u.busy = false; paintUp();
-      const p = projById(pid), msg = 'Subido a «' + (p ? p.name : '') + '». Vamos a crear tu contenido: regresa en unos 30–60 minutos.';
+      const p = projById(pid), faltan = u.files.filter(f => f.ghost).length, msg = 'Subido a «' + (p ? p.name : '') + '». Vamos a crear tu contenido: regresa en unos 30–60 minutos.';
+      if (faltan) { suave(paint); toast(`⚠ ${faltan === 1 ? 'Falta 1 archivo' : `Faltan ${faltan} archivos`}: vuelve a elegirlo${faltan === 1 ? '' : 's'}`); return; }
       if (escribe()) toast('✅ Ya se subió todo. Sigue escribiendo con calma'); suave(() => { paint(); doneSheet(p, n); });
       if (document.hidden && n && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification('✅ Material subido', {body: msg, tag: 'exito-up'})).catch(() => {});
     } catch (err) { u.busy = false; u.err = (err && err.message) || String(err); paintUp(); suave(paint); toast('⚠ ' + u.err); }
+    finally { clearInterval(reloj); u.cur = null; }
   }
   addEventListener('beforeunload', e => { if (upl && upl.busy) { e.preventDefault(); e.returnValue = ''; } });
   /* ───────── ☁️ Reels en la nube (botón «En la nube» del Creador de Reels de INKBOT) ─────────
