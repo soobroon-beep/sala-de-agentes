@@ -159,3 +159,12 @@ test('Google: se conecta una vez; solo pide reconectar si de verdad canceló el 
     F.goog.j = {access_token: 't', refresh_token_expires_in: 604799}; const g2 = []; await F.N.saludVuelta(S, sec, NOW + 12 * H, async d => g2.push(d)); assert.ok(g2[0].gd.vence > Date.now() + 6 * DAY); assert.ok(!S.salud.gd);
   } finally { F.fin(); }
 });
+test('banco de episodios: en orden, sin repetir, lo ya visto al final y uno al día', async () => {
+  const N = await load(), M = require('../server/nahual/motor.js'), eps = [{n: 1}, {n: 2, tema: 'La corriente'}, {n: 3}], st = p => p.e || 'publicado', l = (id, x) => Object.assign({id, kind: 'leccion'}, x);
+  assert.equal(M.delBanco([], st, {}, []), null); assert.deepEqual(M.delBanco([], st, {}, eps), {ep: eps[0], quedan: 2}); assert.equal(M.delBanco([l('a', {ep: 1})], st, {}, eps).ep.n, 2);
+  const c = l('c', {serie: 'La corriente'}), I = [l('a', {ep: 1}), c]; assert.equal(M.delBanco(I, st, {c: {x: {st: 'ok'}}}, eps).ep.n, 3); assert.equal(M.delBanco(I, () => 'programado', {}, eps).ep.n, 3); assert.equal(M.delBanco(I, () => 'parte', {c: {x: {st: 'toca'}}}, eps).ep.n, 2, 'lo que no llegó a salir no cuenta');
+  assert.equal(M.delBanco([1, 2, 3].map(n => l('e' + n, {ep: n})), st, {}, eps), null);
+  const it = {}, act = {}; for (let i = 0; i < 4; i++) { it['p_v' + i] = pza('p_v' + i, {kind: 'leccion', at: NOW - i}); act['p_v' + i] = {s: 'si'}; } const horas = v => { const {plan} = N.agenda({items: it, act, pub: {}, cfg: N.cleanCfg({videos: v})}, NOW); return plan.map(x => x[2]).sort((a, b) => a - b); }, D = 864e5;
+  const u = horas(1); for (let i = 1; i < 4; i++) assert.equal(u[i] - u[i - 1], D); const d = horas(2); assert.ok(d[3] - d[0] < 2 * D);
+  const S = require('../server/nahual/serie.js'), R = ['yt', 'tt', 'x', 'dc']; assert.equal(new Set(S.eps.map(e => e.n)).size, S.eps.length); for (const e of S.eps) { assert.ok(e.bytes > 0 && /\.mp4$/.test(e.f) && e.publica.titulo, 'episodio ' + e.n); for (const r of R) assert.ok(e.publica.txt[r] && !N.insegura(e.publica.txt[r]), `episodio ${e.n} ${r}`); }
+});
