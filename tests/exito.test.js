@@ -316,6 +316,16 @@ test('widget «Mis pendientes»: dice quién espera algo de Víctor y no abre si
   assert.equal((await call({}, {})).status, 401);
   assert.equal((await call({authorization: 'Bearer ' + 'a'.repeat(64)}, {})).status, 503);
 });
+test('widgets «Cabina Nahual» y «Mi vida»: sin una llave tuya no enseñan nada', async () => {
+  const W = (await load()).default, KEY = {authorization: 'Bearer ' + 'a'.repeat(64)}, sa = {private_key: 'x', client_email: 'x', project_id: 'p'}, pide = (p, h, env, method = 'GET') => W.fetch(new Request('https://x.dev/widget/' + p, {headers: h, method}), env, {}), real = globalThis.fetch;
+  for (const p of ['nahual', 'vida']) { assert.equal((await pide(p, {}, {})).status, 401); assert.equal((await pide(p, KEY, {}, 'POST')).status, 401); assert.equal((await pide(p, KEY, {})).status, 503); }
+  const crypto = require('node:crypto'), {encode} = await import('../worker/fbauth.mjs'), {privateKey} = crypto.generateKeyPairSync('rsa', {modulusLength: 2048, privateKeyEncoding: {type: 'pkcs8', format: 'pem'}, publicKeyEncoding: {type: 'spki', format: 'pem'}}), sha = s => crypto.createHash('sha256').update(s).digest('hex'), docs = {'exito/config': {uid: 'u1', email: 'Yo@x.mx'}, 'users/u1/data/nahual_cfg': {at: 1}};
+  globalThis.fetch = async u => { u = String(u); if (u.includes('oauth2')) return new Response(JSON.stringify({access_token: 't', expires_in: 3600})); const d = docs[decodeURIComponent(new URL(u).pathname.split('/documents/')[1] || '')]; return d ? new Response(JSON.stringify({fields: Object.fromEntries(Object.entries(d).map(([k, v]) => [k, encode(v)]))})) : new Response('{}', {status: 404}); };
+  try {
+    const env = who => ({FB_SA: JSON.stringify(Object.assign({}, sa, {private_key: privateKey})), NOVA: {fetch: async u => new Response(JSON.stringify(u.endsWith('/quien') ? who : {read: true, tareas: 3}))}});
+    for (const p of ['nahual', 'vida']) { for (const w of [{linked: false, read: false}, {read: true, mail: sha('otro@x.mx')}, {read: true, mail: ''}]) assert.deepEqual(await (await pide(p, KEY, env(w))).json(), {read: false}); const r = await pide(p, KEY, env({read: true, mail: sha('yo@x.mx')})); assert.equal(r.status, 200); assert.equal((await r.json()).read, true); }
+  } finally { globalThis.fetch = real; }
+});
 
 test('Google: página de inicio y de privacidad de Nova agents', async () => {
   const W = (await load()).default, ve = async p => { const r = await W.fetch(new Request('https://x.dev' + p), {}, {}); return [r.status, await r.text()]; };

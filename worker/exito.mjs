@@ -13,8 +13,8 @@ import {verifyIdToken, saOf, fsGet, fsMerge, b64u, accessToken, encode, decode} 
 import {pushAll, addSub, vapidKeys} from './webpush.mjs';
 import {verifyGitHub} from './ghoidc.mjs';
 import {groqJSON, setBackup} from './groq.mjs';
-import {personalRoute, vuelta} from './zelda.mjs';
-import {nahualRoute, vueltaNahual} from './nahual.mjs';
+import {personalRoute, vuelta, leeVida} from './zelda.mjs';
+import {nahualRoute, vueltaNahual, leeCabina} from './nahual.mjs';
 
 export const SALA = 'https://soobroon-beep.github.io/sala-de-agentes/';
 const GRAPH = 'https://graph.instagram.com/v25.0';
@@ -539,15 +539,25 @@ export function clientesPendientes(dm, now = Date.now()) {
   }
   out.sort((a, b) => b.at - a.at); return {n: out.length, items: out.slice(0, 12)};
 }
-async function widgetClientes(req, env) {
-  const J = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: {'content-type': 'application/json', 'cache-control': 'no-store'}});
-  const a = req.headers.get('authorization') || ''; if (req.method !== 'GET' || !/^Bearer [0-9a-f]{64}$/.test(a)) return J({error: 'No autorizado'}, 401);
-  const sa = saOf(env); if (!sa || !env.NOVA) return J({error: 'Servidor sin configurar'}, 503);
+const JW = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: {'content-type': 'application/json', 'cache-control': 'no-store'}});
+async function duenoWidget(req, env) { // → {sa, cfg, a} si la llave es de un widget tuyo con permiso de lectura; si no, {r: respuesta}
+  const a = req.headers.get('authorization') || ''; if (req.method !== 'GET' || !/^Bearer [0-9a-f]{64}$/.test(a)) return {r: JW({error: 'No autorizado'}, 401)};
+  const sa = saOf(env); if (!sa || !env.NOVA) return {r: JW({error: 'Servidor sin configurar'}, 503)};
   const r = await env.NOVA.fetch('https://nova-hub-push/widget/quien', {headers: {authorization: a}}), who = await r.json().catch(() => ({}));
-  if (!r.ok) return J({error: 'Nova Hub no respondió'}, 502);
+  if (!r.ok) return {r: JW({error: 'Nova Hub no respondió'}, 502)};
   const cfg = await config(sa), mine = cfg.email ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(String(cfg.email).toLowerCase())))].map(b => b.toString(16).padStart(2, '0')).join('') : '';
-  if (!who.read || !who.mail || !mine || !cfg.uid || !sameStr(who.mail, mine)) return J({read: false});
-  return J({read: true, ...clientesPendientes(await fsGet(sa, `users/${cfg.uid}/data/exito_dm`))});
+  return !who.read || !who.mail || !mine || !cfg.uid || !sameStr(who.mail, mine) ? {r: JW({read: false})} : {sa, cfg, a};
+}
+async function widgetClientes(req, env) {
+  const w = await duenoWidget(req, env); return w.r || JW({read: true, ...clientesPendientes(await fsGet(w.sa, `users/${w.cfg.uid}/data/exito_dm`))});
+}
+async function widgetCabina(req, env) { // «Cabina Nahual»: qué se publica, a qué hora y en qué red
+  const w = await duenoWidget(req, env); return w.r || JW({read: true, ...await leeCabina(w.sa, w.cfg.uid)});
+}
+async function widgetVida(req, env) { // «Mi vida»: agenda, pendientes y Nova Hub en una sola respuesta
+  const w = await duenoWidget(req, env); if (w.r) return w.r;
+  const hub = await env.NOVA.fetch('https://nova-hub-push/widget/resumen', {headers: {authorization: w.a}}).then(r => r.ok ? r.json() : null).catch(() => null);
+  return JW({read: true, ...await leeVida(w.sa, w.cfg, gToken, hub)});
 }
 async function srv(req, env, path) {
   if (!await trusted(req, env)) return new Response('No autorizado', {status: 401});
@@ -681,6 +691,8 @@ export default {
       if (path.startsWith('/personal/')) return personalRoute(req, env, ctx, path, {config, cors, gToken, ias: misIAs}); // «Tareas y Pendientes»
       if (path.startsWith('/nahual/') || path.startsWith('/nsrv/')) return nahualRoute(req, env, ctx, path, {config, cors, trusted}); // «Cripto Nahual»
       if (path === '/widget/clientes') return widgetClientes(req, env);
+      if (path === '/widget/nahual') return widgetCabina(req, env);
+      if (path === '/widget/vida') return widgetVida(req, env);
       if (path.startsWith('/srv/')) return srv(req, env, path);
       if (path === '/up/open' && req.method === 'POST') return upOpen(req, env);
       if (path.startsWith('/up/') && req.method === 'POST') return upPart(req, env, path.slice(4), ctx);

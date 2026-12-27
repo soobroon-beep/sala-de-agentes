@@ -252,6 +252,24 @@ export async function vueltaNahual(env, deps, {now = Date.now()} = {}) {
   delete S.toca; await patch(sa, D(uid, 'srv'), {s: JSON.stringify(Object.assign({}, S, {at: now})), at: now}); return S;
 }
 
+/* ───────── widget «Cabina Nahual» (pantalla de inicio): qué sale, a qué hora y en qué red. Solo lectura, sin textos ni llaves ─────────
+   Cada red: '' sale sola · 'tu' no está conectada, la compartes tú · 'va' saliendo · 'ok' publicada · 'toca' te toca · 'mal' no salió */
+export function cabina({items, act, pub, cfg: c, srv, sec}, now = Date.now()) {
+  const cfg = cleanCfg(c), b = obj(sec && sec.bf), d = obj(sec && sec.dc), salud = obj(obj(srv).salud), cae = (k, o) => { const x = obj(salud[k]); return !!x.m && num(x.at) > num(o.at); }, hoy = localMs(local(now).day);
+  const sola = n => n === 'dc' ? !!(d.token && d.publica) && !cae('dc', d) : !!b.key && !cae('bf', b) && !!obj(obj(b.redes)[n]).id && !obj(obj(b.redes)[n]).caida, COD = {ok: 'ok', error: 'mal', toca: 'toca', publicando: 'va', enviando: 'va'}, L = Object.values(limpios(items || {})), out = []; let revisar = 0;
+  for (const p of L) {
+    const a = obj(obj(act)[p.id]), e = obj(obj(pub)[p.id]), st = estado(p, a, e, cfg, now); if (st === 'revisar') revisar++; if (!['programado', 'parte', 'publicado'].includes(st)) continue;
+    const red = redesDe(p, a).map(n => [n, COD[obj(e[n]).st] || (sola(n) ? '' : 'tu')]), ult = Math.max(0, ...REDES.map(n => num(obj(e[n]).at))), w = a.now ? num(a.at) : num(a.when) || num(e.when), falta = red.some(([, k]) => k === 'mal' || k === 'toca');
+    if (st === 'publicado' && ult < hoy || st === 'parte' && Math.max(ult, w) < (falta ? now - 3 * DAY : hoy)) continue;
+    out.push({id: p.id, t: clip(p.titulo || 'Publicación', 90), k: ['leccion', 'corte', 'mercado'].includes(p.kind) ? p.kind : 'post', ep: num(p.ep), w: st === 'publicado' ? ult || w : w, st, red});
+  }
+  out.sort((x, y) => (x.w || 9e15) - (y.w || 9e15)); const bk = L.filter(p => p.ep).sort((x, y) => num(y.at) - num(x.at))[0];
+  return {on: !!obj(c).at && cfg.on, auto: cfg.modo === 'auto', at: num(obj(srv).at), revisar, banco: bk ? num(bk.quedan) : 0, items: out.slice(0, 40)};
+}
+export async function leeCabina(sa, uid, now = Date.now()) {
+  const [items, act, pub, cfg, s, sec] = await Promise.all(['items', 'act', 'pub', 'cfg', 'srv'].map(n => D(uid, n)).concat(SEC).map(d => fsGet(sa, d).then(x => x || {}))); return cabina({items, act, pub, cfg, srv: J(s.s), sec}, now);
+}
+
 /* ───────── rutas /nahual/* (tu app) y /nsrv/* (el servidor que hace los videos) ───────── */
 export async function nahualRoute(req, env, ctx, path, deps) {
   const now = Date.now(), H0 = Object.assign({'content-type': 'application/json', 'cache-control': 'no-store'}, deps.cors(req)), R = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: H0}), sa = saOf(env); if (!sa) return R({error: 'Servidor sin configurar'}, 503);

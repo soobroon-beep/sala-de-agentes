@@ -321,6 +321,21 @@ export function ingestFields(kind, b, now) {
   return f;
 }
 
+/* ───────── widget «Mi vida» (pantalla de inicio): agenda de tus calendarios, pendientes de esta sala y lo de Nova Hub ─────────
+   Solo lectura. El dinero no va al widget: esa pantalla la ve cualquiera. */
+export function vida({cal, inn, srv, act, hub}, now = Date.now()) {
+  const doc = J(obj2(srv).s), i = obj2(inn), hoy = localMs(local(now).day), acts = Object.fromEntries(Object.entries(obj2(act)).filter(([, v]) => v && typeof v === 'object')), tipo = e => e.tattoo || /tatuaj/i.test(e.cal || '') ? 'tat' : /horario|rutina/i.test(e.cal || '') ? 'hor' : 'per';
+  const ag = mergeEvents(cal, J(i.gcal).items).map(e => ({t: clip(mask(e.title) || 'Sin nombre', 80), s: num(e.start), e: num(e.end) || num(e.start) + H, d: !!e.allDay, k: tipo(e)})).filter(e => e.e > hoy && e.s < hoy + (e.k === 'tat' ? 16 : 8) * DAY).slice(0, 90);
+  const en = /^cal_(ya|hoy|man)_/, open = arr(doc.items).filter(x => !x.money && !en.test(x.id || '') && !(x.exp && x.exp <= now) && isOpen(x, acts, now)), u = obj2(hub), lee = u.read === true;
+  const url = x => x.src === 'hub' ? HUB : /^#\//.test(x.url || '') ? APP.replace('#/zelda', x.url) : /^https:\/\/soobroon-beep\.github\.io\//.test(x.url || '') ? x.url : APP;
+  return {agAt: num(i.beat_gmail), tat: Array.isArray(cal), ag, pendAt: num(doc.at), pendN: open.length, pend: open.slice(0, 20).map(x => ({t: clip(mask(x.t), 110), n: clip(mask(x.n), 110), k: clip(x.k, 6), hot: !!x.now || num(x.p) >= 70, u: url(x)})), falla: Object.entries(obj2(doc.st)).filter(([, v]) => v === 'err' || v === 'old').map(([k]) => SRC[k]).filter(Boolean),
+    hub: lee ? {tareas: num(u.tareas), bandeja: num(u.bandeja), rec: arr(u.rec).slice(0, 8).map(r => ({t: clip(r.t, 90), s: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.f || '') ? localMs(r.f.slice(0, 10), r.f.slice(11)) : 0})).filter(r => r.s), proy: arr(u.proy).slice(0, 12).map(p => ({n: clip(p.n, 60), c: num(p.c), t: clip(p.t, 90), due: /^\d{4}-\d{2}-\d{2}$/.test(p.due || '') ? p.due : ''})), hab: (Array.isArray(u.hab) ? u.hab : []).slice(0, 12).map(h => clip(h, 60)), habTotal: num(u.habTotal), habFaltan: num(u.habFaltan)} : null};
+}
+const obj2 = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+export async function leeVida(sa, gc, gToken, hub, now = Date.now()) {
+  const [inn, srv, act, cal] = await Promise.all(['personal_in', 'personal_srv', 'personal_act'].map(n => fsGet(sa, D(gc.uid, n)).then(x => x || {})).concat(gc.calendarId ? leerCal(sa, gc.calendarId, now, gToken).catch(() => null) : null)); return vida({cal, inn, srv, act, hub}, now);
+}
+
 /* ───────── rutas /personal/* ───────── */
 const LAST = new Map(); const fast = (k, ms) => { const t = Date.now(); if (t - (LAST.get(k) || 0) < ms) return false; LAST.set(k, t); return true; };
 const pinta = (doc, act, now) => Object.assign({}, doc, {tri: undefined, sent: undefined, items: arr(doc.items).map(i => { const a = act[i.id]; return Object.assign({}, i, {st: !a || a.s === 'open' ? 'open' : a.s === 'done' ? 'done' : num(a.u) > now ? 'snooze' : 'open', until: a && a.s === 'snooze' ? num(a.u) : 0}); })});

@@ -166,3 +166,13 @@ test('banco de episodios: en orden, sin repetir y uno al día; todos los textos 
   const u = horas(1); for (let i = 1; i < 4; i++) assert.equal(u[i] - u[i - 1], D); const d = horas(2); assert.ok(d[3] - d[0] < 2 * D);
   const S = require('../server/nahual/serie.js'), R = ['yt', 'tt', 'x', 'dc'], T = require('../server/nahual/lecciones.js').map(x => x.titulo); assert.equal(S.eps.length, 30); assert.ok(S.eps.every(e => (!e.tema || T.includes(e.tema)) && N.largoX(e.publica.txt.x) <= 280 && e.titulo.length <= 60)); assert.equal(new Set(S.eps.map(e => e.n)).size, S.eps.length); for (const e of S.eps) { assert.ok(e.bytes > 0 && /\.mp4$/.test(e.f) && e.publica.titulo, 'episodio ' + e.n); for (const r of R) assert.ok(e.publica.txt[r] && !N.insegura(e.publica.txt[r]), `episodio ${e.n} ${r}`); }
 });
+test('widget «Cabina Nahual»: hora y estado de cada red, sin textos ni llaves', async () => {
+  const N = await load(), items = {
+    p_a: pza('p_a', {titulo: 'Sale solo', kind: 'leccion', ep: 2, quedan: 28, nets: ['yt', 'tt', 'x', 'dc'], txt: {x: 'secreto x', dc: 'secreto dc', yt: 'y', tt: 't'}}), p_b: pza('p_b', {titulo: 'Ya salió'}), p_c: pza('p_c', {titulo: 'Falló'}), p_d: pza('p_d', {titulo: 'Por aprobar'}), p_e: pza('p_e', {titulo: 'De ayer'}), p_f: pza('p_f', {titulo: 'Descartado'})};
+  const act = {p_a: {s: 'si'}, p_b: {s: 'si', when: NOW - 6 * H}, p_c: {s: 'si', when: NOW - H}, p_e: {s: 'si', when: NOW - 30 * H}, p_f: {s: 'no'}}, ok = t => ({x: {st: 'ok', at: t}, dc: {st: 'ok', at: t}});
+  const pub = {p_a: {when: NOW + 3 * H}, p_b: ok(NOW - 6 * H), p_c: {x: {st: 'error', at: NOW - H, err: 'privado'}, dc: {st: 'ok', at: NOW - H}}, p_e: ok(NOW - 30 * H)};
+  const sec = {dc: {token: 'LLAVE', publica: '9'}, bf: {key: 'LLAVE', redes: {x: {id: 'c'}, yt: {id: 'd', caida: true}}}}, r = N.cabina({items, act, pub, cfg: {at: 1}, srv: {at: 5}, sec}, NOW);
+  assert.deepEqual(r.items.map(i => i.t), ['Ya salió', 'Falló', 'Sale solo']); assert.deepEqual(r.items[2].red, [['yt', 'tu'], ['tt', 'tu'], ['x', ''], ['dc', '']]); assert.deepEqual(r.items[1].red, [['x', 'mal'], ['dc', 'ok']]);
+  assert.equal(r.items[2].w, NOW + 3 * H); assert.equal(r.items[2].ep, 2); assert.deepEqual([r.revisar, r.banco, r.on, r.at], [1, 28, true, 5]); assert.ok(!/secreto|LLAVE|privado/.test(JSON.stringify(r)));
+  assert.equal(N.cabina({items, act, pub, cfg: {at: 1}, srv: {at: 5, salud: {dc: {m: 'caído', at: 9}}}, sec}, NOW).items[2].red[3][1], 'tu', 'si la conexión se cayó, no promete que sale sola'); assert.deepEqual(N.cabina({}, NOW).items, []);
+});
