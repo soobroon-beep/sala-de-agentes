@@ -134,7 +134,7 @@ test('el botón de prueba manda el resumen de verdad y no gasta el de su hora', 
 });
 test('icono de los avisos: en Android sin el segundo icono, en PC con el de la app', async () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../sw.js'), 'utf8');
-  for (const [ua, ico] of [['Mozilla/5.0 (Linux; Android 16) Chrome/140', /sin-icono/], ['Mozilla/5.0 (Windows NT 10.0) Chrome/140', /app4-192/]]) {
+  for (const [ua, ico] of [['Mozilla/5.0 (Linux; Android 16) Chrome/140', /sin-icono/], ['Mozilla/5.0 (Windows NT 10.0) Chrome/140', /app5-192/]]) {
     const on = {}, vistos = [], esp = [], self = {navigator: {userAgent: ua}, addEventListener: (k, f) => { on[k] = f; }, registration: {showNotification: async (ti, o) => void vistos.push(o)}};
     new Function('self', 'caches', src)(self, {open: async () => ({match: async () => null})}); on.push({data: {json: () => ({title: 'a', body: 'b'})}, waitUntil: p => esp.push(p)}); await Promise.all(esp); assert.match(vistos[0].icon, ico); assert.match(vistos[0].badge, /insignia/);
   }
