@@ -102,7 +102,7 @@
     const rv = R.REVISION; out.push({r: rv, href: '#/revision', badge: ['cada 2 h', true], lr: lastRunOf(rv.id), sub: 'Abren todas tus apps y te dicen qué hay que arreglar'});
     const EX = window.SalaExito && window.SalaExito.team; if (EX) { const t = EX.filter(a => a.g === 'v'); out.push({r: {id: 'exito', name: 'Agentes del Éxito', icon: 'cohete', color: '#E8B64A', agents: t, flow: t.map(a => a.id)}, href: '#/exito', badge: ['24/7', true], sub: 'Editan tus videos, los publican y contestan a tus clientes'}); }
     const RA = window.SalaRadar && window.SalaRadar.agents; if (RA) out.push({r: {id: 'radar', name: 'Ojos de Dios', icon: RA[0].icon, color: '#e879f9', agents: RA, flow: RA.map(a => a.id)}, href: '#/radar', badge: ['cada 30 min', true], sub: 'Vigilan cripto y bolsa, y te avisan si se junta algo fuerte'});
-    const NA = window.SalaNahual && window.SalaNahual.team; if (NA) out.unshift({r: {id: 'nahual', name: 'Cripto Nahual', icon: NA[0].icon, color: '#8b5cf6', agents: NA, flow: NA.map(a => a.id)}, href: '#/nahual', badge: ['24/7', true], sub: window.SalaNahual.resumen() || 'Preparan videos y posts, publican lo que apruebas y contestan a tu comunidad.'});
+    const NA = window.SalaNahual && window.SalaNahual.team; if (NA) out.unshift({n: window.SalaNahual.avisos(), r: {id: 'nahual', name: 'Cripto Nahual', icon: NA[0].icon, color: '#8b5cf6', agents: NA, flow: NA.map(a => a.id)}, href: '#/nahual', badge: ['24/7', true], sub: window.SalaNahual.resumen() || 'Preparan videos y posts, publican lo que apruebas y contestan a tu comunidad.'});
     const DI = window.SalaDia && window.SalaDia.team; if (DI) out.unshift({r: {id: 'zelda', name: 'Tareas y Pendientes', icon: DI[0].icon, color: '#a78bfa', zelda: true, agents: DI, flow: DI.map(a => a.id)}, href: '#/zelda', badge: ['24/7', true], sub: window.SalaDia.resumen() || 'Revisan tus mensajes, citas, proyectos, pagos y apps, y te dicen qué hacer primero'});
     return out;
   }
@@ -113,12 +113,12 @@
         <div class="hi-t"><h1>¿Qué equipo armamos hoy?</h1><p>${solos} de tus ${sp.length} equipos trabajan solos, aunque no abras la app.</p>
           <form class="hi-in" id="hiAsk"><input name="t" autocomplete="off" maxlength="300" placeholder="Quiero una sala que…" aria-label="Dile a Zelda qué sala quieres"><button class="btn pri" type="submit">Crear con Zelda</button></form></div></div>
       <div class="sec-h"><h2>Tus equipos</h2><a href="#/editor/nueva">${ic('plus', 15)}Armar uno paso a paso</a></div>
-      <div class="crews">${sp.map(({r, href, badge, lr, sub}) => { const o = lr && (OUT[lr.outcome] || [lr.outcome || '', '']); return `<a class="crew-c" href="${href}" style="--c:${r.color}">
-          <span class="badge ${badge[1] ? 'live' : ''}">${badge[1] ? '<i class="ld"></i>' : ''}${esc(badge[1] ? 'Solo, ' + badge[0] : 'Cuando lo pides')}</span>
+      <div class="crews">${sp.map(({r, href, badge, lr, sub, n}) => { const o = lr && (OUT[lr.outcome] || [lr.outcome || '', '']); return `<a class="crew-c" href="${href}" style="--c:${r.color}">
+          <span class="badge ${badge[1] ? 'live' : ''}">${badge[1] ? '<i class="ld"></i>' : ''}${badge[1] ? '<span class="bg-s">Solo, </span>' : ''}${esc(badge[1] ? badge[0] : 'Cuando lo pides')}</span>${n ? `<span class="cc-n" aria-label="${n} por ver">${n}</span>` : ''}
           ${crewHTML(r)}
           <div class="cc-t"><b>${esc(r.name)}</b><p>${esc(sub || clipS(String(r.desc || '').split(/(?<=\.)\s/)[0], 140))}</p>
           <small>${r.agents.length} agentes${lr ? `<i></i>${o && o[0] ? `<span class="${o[1]}">${esc(o[0])}</span> ` : ''}${ago(lr.at)}` : ''}</small></div></a>`; }).join('')}
-      </div></section>`;
+        <a class="crew-c crew-new" href="#/editor/nueva"><i>${ic('plus', 26)}</i><b>Nuevo equipo</b></a></div></section>`;
   }
 
   function autoStrip() { // Taller automático: crea y prueba bots solo, cada 3 h, aunque no abras la app

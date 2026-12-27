@@ -22,7 +22,7 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 ## Reglas del proyecto
 - Los cambios van a `main` (se publica solo si pasan las pruebas): `node --test tests/*.test.js`. Al cambiar archivos, sube `CACHE` en `sw.js` y el `?v=` en `index.html`.
 - Todo lo de aquí vive en este repo con sus propios secretos. No meter mano al repo de VORTEX por algo de la Sala.
-- Aspecto actual: noche azul con las 20 criaturas espaciales en 3D como protagonistas; verde lima solo para lo que se toca o está encendido. Todo muy fácil de entender: poco texto, resultados claros.
+- Aspecto actual: noche azul con las 20 criaturas espaciales en 3D como protagonistas; verde lima solo para lo que se toca o está encendido. Todo muy fácil de entender: poco texto, resultados claros. En el celular el inicio enseña todas las salas de un vistazo, en cuadritos de dos en dos.
 - Los agentes hacen trabajo real; no agregar salas de adorno. La revisión de apps nunca ataca ni cambia nada: solo reporta.
 - Ojos de Dios: BTC, cripto, S&P y Nasdaq en 4 h, solo fuentes gratis y pocas alertas, solo cuando hay confluencia fuerte.
 - Tareas y Pendientes: máximo 5 cosas por aviso; el dinero se procesa con reglas, nunca con IA; nada se envía solo (solo borradores); si una fuente no contestó, se dice.
@@ -38,6 +38,7 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 - Todo gratis. Nada se publica sin su Sí (o en modo Automático, si él lo elige). Lo aprobado sale solo a la mejor hora. Todo lo que va a X va también a Discord, y los videos también.
 - X, TikTok y Shorts salen por el plan gratis de Buffer; si no está conectado, se le avisa a su hora y comparte con un toque. No usar formas no oficiales de publicar.
 - Al decir Sí siempre se ve qué pasó: animación, «En camino» con la hora y el estado de cada red, y antes de aprobar se avisa si una red no está conectada. «Publicado» solo cuando la red lo confirma (`confirmaVuelta`). Se publica con turno (`turno`) para que nunca salga doble.
+- YouTube: máximo 1 video cada 24 horas (límite del plan gratis de Buffer) y solo ahí; las demás redes salen a su hora. Lo que no cabe queda en `espera` y sale solo en su turno (`colaYT`: primero lo que caduca, luego lo más viejo). Lo que habla del precio o de estos días no se guarda de más (`caduca`, `deActualidad`; queda en `paso`). En la app es una sola línea, «videos guardados», que se abre al tocarla.
 - Google se conecta una sola vez: el servidor guarda el permiso permanente y renueva la llave (`gTok`, `/nahual/gtoken`); la ventana de cada hora queda solo de respaldo. `saludVuelta` vigila las conexiones cada 3 horas.
 - Nunca órdenes de compra o venta, promesas de ganancia ni cifras inventadas (`insegura` en `worker/nahual.mjs` e `inventa` en `server/nahual/redactor.js`). Los bots dicen que son bots. En X no se contesta en automático.
 - La miniserie conserva lo del piloto: el Criptonahual enseña, Nexus Pixel se equivoca, gráfico real de VORTEX, voces de `voz.py`, subtítulos y de 35 a 55 segundos. Es el Criptonahual (negro, gafas futuristas), NO el Criptochamán. No usar su nombre real.

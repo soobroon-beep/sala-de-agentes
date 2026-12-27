@@ -67,11 +67,47 @@ export const esVideo = p => p.kind !== 'post';
 export function estado(p, a, pub, cfg, now) { // qué pasa con una pieza: revisar · cambio · programado · parte · publicado · descartado
   a = obj(a); pub = obj(pub); const nets = redesDe(p, a), st = nets.map(n => obj(pub[n]).st || '');
   if (a.s === 'no') return 'descartado'; if (p.exp && now > p.exp && !st.some(Boolean)) return 'vencido'; if (a.s === 'cambio') return 'cambio';
-  if (st.length && st.every(s => s === 'ok')) return 'publicado'; if (st.some(Boolean)) return 'parte';
+  if (st.length && st.every(s => s === 'ok' || s === 'paso')) return st.includes('ok') ? 'publicado' : 'vencido'; if (st.some(Boolean)) return 'parte';
   if (a.s === 'si' || (cfg.modo === 'auto' && p.ok !== false && now - num(p.at) > 2 * H)) return 'programado'; return 'revisar';
 }
 export const redesDe = (p, a) => { const n = Array.isArray(obj(a).nets) ? a.nets : p.nets || []; return REDES.filter(r => n.includes(r) && (p.nets || []).includes(r)); };
 export const textoDe = (p, a, net) => String(obj(obj(a).txt)[net] ?? obj(p.txt)[net] ?? obj(p.txt).x ?? '');
+
+/* ───────── Guardado para después ─────────
+   YouTube: el plan gratis de Buffer acepta 1 video cada 24 horas. Lo que no cabe se queda en 'espera' y sale en su turno; en las demás redes todo sigue a su hora.
+   Lo que habla del precio o de lo que está pasando se guarda poco: si ya no es actual, se marca 'paso' y no se publica. */
+export const YT_CADA = DAY;
+export const esLimite = e => /limit|l[ií]mite|quota|cuota|too many|per 24 hours/i.test(e || '') && !/character|caracter|size|tama[nñ]o|length|duration|duraci[oó]n|resolution|unlimited/i.test(e || ''), dudoso = e => /may have (been )?published|did not receive confirmation|timed out/i.test(e || '');
+export const deActualidad = t => { const n = String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return /\b\d{2,3}[.,]\d{3}\b|\b\d{2,3} mil\b|precio actual|\b(ahorita|en este momento|ahora mismo|esta (semana|noche|manana)|este (mes|fin de semana)|acaba de|ultima hora|noticias?)\b|\bhoy,? (el |la )?(btc|bitcoin|eth|ethereum|mercado|precio|cerro|bajo|subio|cayo|rompio)\b/.test(n); };
+/* Hasta cuándo tiene sentido publicarla (0 = no caduca). Los archivos de video se guardan 40 días. */
+export function caduca(p) {
+  const L = []; if (num(p.exp)) L.push(num(p.exp)); if (num(p.hasta)) L.push(num(p.hasta)); else if (p.kind === 'corte' && deActualidad([p.titulo, p.serie, p.gancho, p.por, ...Object.values(obj(p.txt))].join(' '))) L.push(num(p.at) + 3 * DAY);
+  if (p.media) L.push(num(p.at) + 38 * DAY); return L.length ? Math.min(...L) : 0;
+}
+/* Desde cuándo vuelve a haber lugar en YouTube */
+export function libreYT(pub) { let t = 0; for (const e of Object.values(obj(pub))) { const y = obj(obj(e).yt); if (['ok', 'enviando', 'publicando'].includes(y.st) && !y.tu) t = Math.max(t, num(y.at) + YT_CADA); if (num(y.lim)) t = Math.max(t, num(y.lim) + 3 * H); } return t; }
+/* El turno de cada video en YouTube: primero lo que caduca, luego lo que lleva más tiempo esperando. → [{id, when}] en orden */
+export function colaYT({items, act, pub, cfg}, now) {
+  const Q = [], out = []; let libre = libreYT(pub);
+  for (const p of Object.values(items)) {
+    if (!p || !p.id) continue; const a = obj(act[p.id]), e = obj(pub[p.id]), st = obj(e.yt).st || ''; if (!redesDe(p, a).includes('yt') || !['programado', 'parte'].includes(estado(p, a, e, cfg, now)) || (st && st !== 'espera')) continue;
+    const w = a.now ? now : num(a.when) || num(e.when) || now; Q.push({id: p.id, cad: caduca(p) || Infinity, r: st ? 0 : Math.max(w, now), ya: !st && !!a.now, fijo: !st && num(a.when) > now, orden: num(a.when) || num(e.when) || num(p.at)});
+  }
+  const buena = t => { let d = local(t - DAY).day; for (let i = 0; i < 4; i++, d = addDays(d, 1)) for (const h of cfg.horasVideo) { const x = localMs(d, h); if (x >= t - 45 * MIN) return Math.max(x, t); } return t; };
+  while (Q.length && out.length < 60) {
+    const base = Math.max(now, libre), L = Q.map(q => ({q, t: q.r >= base ? q.r : buena(base)})), t0 = Math.min(...L.map(x => x.t));
+    const pasa = L.filter(x => x.t < t0 + YT_CADA && ((x.q.fijo && x.t === x.q.r) || (x.q.cad < t0 + YT_CADA && x.q.cad >= x.t))), cerca = L.filter(x => x.t <= t0 + 15 * MIN), por = (x, y) => (y.q.ya - x.q.ya) || (x.q.cad === y.q.cad ? 0 : x.q.cad - y.q.cad) || x.q.orden - y.q.orden;
+    const g = cerca.find(x => x.q.ya) || pasa.sort((x, y) => x.t - y.t || por(x, y))[0] || cerca.sort(por)[0]; Q.splice(Q.indexOf(g.q), 1); if (g.t > g.q.cad) continue; // ya no alcanza a salir a tiempo
+    out.push({id: g.q.id, when: g.t}); libre = g.t + YT_CADA;
+  }
+  return out;
+}
+/* Una publicación que no salió: ¿se guarda, se revisa a mano o de verdad falló? */
+export function trasError(n, s, err, now) {
+  s = obj(s); const k = num(s.n); err = clip(err, 160); if (dudoso(err)) return {st: 'toca', at: now, dudo: true, err: 'No se supo si salió. Revisa la red antes de publicarlo tú.'};
+  if (esLimite(err)) return n === 'yt' ? {st: 'espera', at: now, n: Math.max(0, k - 1), lim: now} : {st: 'espera', at: now, n: Math.max(0, k - 1), when: now + 6 * H};
+  return n === 'yt' && k < 3 ? {st: 'espera', at: now, n: k, err} : {st: 'error', at: now, n: k, err};
+}
 
 /* ───────── Discord ───────── */
 const DC = 'https://discord.com/api/v10';
@@ -103,8 +139,8 @@ export function bufferInput(net, canal, p, texto, when) {
   if (net === 'yt') inp.metadata = {youtube: {title: clip(p.titulo, 95), categoryId: '27', privacy: 'public', madeForKids: false, isAiGenerated: true, type: 'short'}};
   return inp;
 }
-async function bufferManda(key, net, canal, p, texto) {
-  const d = await buffer(key, 'mutation P($i:CreatePostInput!){createPost(input:$i){... on PostActionSuccess{post{id status}} ... on MutationError{message}}}', {i: bufferInput(net, canal, p, texto, Date.now() + 2 * MIN)}), r = obj(d.createPost);
+async function bufferManda(key, net, canal, p, texto, when) {
+  const d = await buffer(key, 'mutation P($i:CreatePostInput!){createPost(input:$i){... on PostActionSuccess{post{id status}} ... on MutationError{message}}}', {i: bufferInput(net, canal, p, texto, Math.max(num(when), Date.now() + 2 * MIN))}), r = obj(d.createPost);
   if (!r.post) throw new Error('Buffer: ' + clip(r.message || 'no aceptó la publicación', 160)); return r.post.id;
 }
 
@@ -190,30 +226,43 @@ export function agenda({items, act, pub, cfg}, now) {
   return {plan, nuevos};
 }
 export async function publicaVuelta(env, X, now, via, solo = '') { // X = {items, act, pub, cfg, sec}; devuelve avisos
-  const {pub, cfg, sec} = X, av = [], bf = obj(sec.bf), d = obj(sec.dc), {plan, nuevos} = agenda(X, now); let hechas = 0; for (const id of nuevos) await X.save(id);
+  const {pub, cfg, sec} = X, av = [], bf = obj(sec.bf), d = obj(sec.dc); let hechas = 0;
+  /* lo que se quedó por el límite del día se guarda solo; lo que ya no es actual no sale */
+  for (const [id, p] of Object.entries(X.items)) { const e = obj(pub[id]); let c = false; for (const n of redesDe(p, X.act[id])) { const s = obj(e[n]), cad = caduca(p); if (s.st === 'error' && num(s.n) < 9 && esLimite(s.err)) { e[n] = trasError(n, s, s.err, now); if (n === 'yt') delete e[n].lim; c = true; } if (cad && now > cad && (obj(e[n]).st === 'espera' || (s.st === 'error' && num(s.n) < 9))) { e[n] = {st: 'paso', at: now}; c = true; } } if (c) await X.save(id); }
+  const {plan, nuevos} = agenda(X, now); for (const id of nuevos) await X.save(id);
+  const yt1 = !!(bf.key && obj(obj(bf.redes).yt).id && !bf.redes.yt.caida), sigue = yt1 && colaYT(X, now)[0], turnoYT = sigue && sigue.when <= now + 15 * MIN ? sigue : null; // si YouTube se desconecta, lo guardado espera
+  if (turnoYT) plan.sort((x, y) => (y[0].id === turnoYT.id) - (x[0].id === turnoYT.id)); // el que tiene el turno pasa primero
   for (const [p, a, w] of plan) {
     if (solo && p.id !== solo) continue; const e = pub[p.id] = obj(pub[p.id]);
-    if (!(a.now || w <= now) || hechas >= 2) continue; const quedan = redesDe(p, a).filter(n => { const s = obj(e[n]); return !s.st || (s.st === 'error' && num(s.n) < 3 && now - num(s.at) > 20 * MIN) || (s.st === 'publicando' && now - num(s.at) > 30 * MIN && !s.dudo); }); if (!quedan.length) continue;
-    hechas++; for (const n of quedan) {
+    if (!(a.now || w <= now) || hechas >= 2) continue; const quedan = redesDe(p, a).filter(n => { const s = obj(e[n]); return !s.st || (s.st === 'espera' && (n === 'yt' ? turnoYT && turnoYT.id === p.id : now >= num(s.when))) || (s.st === 'error' && num(s.n) < 3 && now - num(s.at) > 20 * MIN) || (s.st === 'publicando' && now - num(s.at) > 30 * MIN && !s.dudo); }); if (!quedan.length) continue;
+    hechas++; const guardo = []; for (const n of quedan) {
       const s = e[n] = obj(e[n]); if (s.st === 'publicando') { e[n] = {st: 'toca', at: now, dudo: true, err: 'Se cortó a la mitad. Revisa si ya salió antes de publicarlo tú.'}; await X.save(p.id); continue; } // jamás se sube dos veces a ciegas
       const red = obj(obj(bf.redes)[n]), auto = n === 'dc' ? d.token && d.publica : bf.key && red.id && !red.caida, txt = n === 'x' ? cabeX(textoDe(p, a, n)) : textoDe(p, a, n), mal = insegura(txt);
       if (mal) { e[n] = {st: 'error', n: 9, at: now, err: 'No lo publiqué porque ' + mal + '. Edita el texto.'}; await X.save(p.id); av.push(p.titulo); continue; }
       if (!auto) { e[n] = Object.assign({st: 'toca', at: now}, red.caida ? {err: `${NOMBRE[n]} se desconectó en Buffer`} : {}); await X.save(p.id); continue; }
-      e[n] = {st: 'publicando', at: now, n: num(s.n) + 1}; await X.save(p.id);
-      try { const r = await via[n === 'dc' ? 'dc' : 'bf'](p, n, txt); e[n] = Object.assign({st: 'ok', at: now}, r); } catch (x) { e[n] = {st: 'error', at: now, n: num(s.n) + 1, err: clip(x.message, 160)}; }
+      if (n === 'yt' && !(turnoYT && turnoYT.id === p.id)) { e[n] = {st: 'espera', at: now, n: num(s.n)}; await X.save(p.id); continue; } // hoy ya hay uno en YouTube
+      const at = n === 'yt' ? Math.max(now, turnoYT.when) : now; e[n] = {st: 'publicando', at, n: num(s.n) + 1}; await X.save(p.id);
+      try { const r = await via[n === 'dc' ? 'dc' : 'bf'](p, n, txt, at); e[n] = Object.assign({st: 'ok', at, n: num(s.n) + 1}, r); } catch (x) { e[n] = trasError(n, e[n], x.message, now); if (e[n].st === 'espera') guardo.push(n); }
       await X.save(p.id);
     }
-    const toca = redesDe(p, a).filter(n => obj(e[n]).st === 'toca'), err = redesDe(p, a).filter(n => obj(e[n]).st === 'error'); if (toca.length) av.push({title: 'Te toca publicar: ' + clip(p.titulo, 50), body: 'Es buena hora. Abre y compártelo en ' + toca.map(n => NOMBRE[n]).join(', ') + '.', tag: 'nahual-toca', url: APP}); if (err.length) av.push(avisoError(p, err, e)); if (!solo && cfg.avisar && estado(p, a, e, cfg, now) === 'publicado') av.push(avisoOk(p, redesDe(p, a)));
+    const de = k => quedan.filter(n => obj(e[n]).st === k), toca = de('toca'), err = de('error'); if (toca.length) av.push({title: 'Te toca publicar: ' + clip(p.titulo, 50), body: 'Es buena hora. Abre y compártelo en ' + toca.map(n => NOMBRE[n]).join(', ') + '.', tag: 'nahual-toca', url: APP}); if (err.length) av.push(avisoError(p, err, e));
+    if (guardo.length) av.push(avisoGuarda(p, guardo, X, now)); else if (!solo && cfg.avisar && completo(p, a, e) && de('ok').length) av.push(avisoOk(p, de('ok'), X, now));
   }
   return av.filter(x => typeof x === 'object');
 }
 const lista = L => L.map(n => NOMBRE[n]).join(', ').replace(/, ([^,]*)$/, ' y $1');
-const avisoOk = (p, L) => ({title: 'Ya se publicó', body: `${clip(p.titulo, 60)}, en ${lista(L)}.`, tag: 'nahual-ok', url: APP}), avisoError = (p, L, e) => ({title: 'No salió en ' + lista(L), body: clip(p.titulo, 60) + '. ' + clip(obj(e[L[0]]).err, 160), tag: 'nahual-error', url: APP});
+/* ya salió todo lo que tocaba hoy (lo guardado para YouTube no cuenta) */
+const completo = (p, a, e) => { const L = redesDe(p, a).map(n => obj(e[n]).st); return L.includes('ok') && L.every(s => ['ok', 'espera', 'paso'].includes(s)); };
+const dia = (t, now) => { const d = local(t), hoy = local(now).day; return `${d.day === hoy ? 'hoy' : d.day === addDays(hoy, 1) ? 'mañana' : 'el ' + new Intl.DateTimeFormat('es-MX', {weekday: 'long', day: 'numeric', timeZone: 'America/Mexico_City'}).format(t).replace(',', '')} a las ${new Intl.DateTimeFormat('es-MX', {hour: 'numeric', minute: '2-digit', timeZone: 'America/Mexico_City'}).format(t)}`; };
+const turnoDe = (p, X, now) => { const c = obj(X.pub[p.id]).yt, q = c && c.st === 'espera' && colaYT(X, now).find(x => x.id === p.id); return q ? dia(q.when, now) : ''; };
+const avisoGuarda = (p, L, X, now) => { const t = L.includes('yt') && turnoDe(p, X, now); return {title: 'Guardado para después', body: `${clip(p.titulo, 60)}. ${t ? `Sale en YouTube ${t}.` : `Se vuelve a intentar en ${lista(L)}.`}`, tag: 'nahual-guarda', url: APP}; };
+const avisoOk = (p, L, X, now) => { const t = turnoDe(p, X, now); return {title: 'Ya se publicó', body: `${clip(p.titulo, 60)}, en ${lista(L)}.${t ? ` En YouTube sale ${t}.` : ''}`, tag: 'nahual-ok', url: APP}; }, avisoError = (p, L, e) => ({title: 'No salió en ' + lista(L), body: clip(p.titulo, 60) + '. ' + clip(obj(e[L[0]]).err, 160), tag: 'nahual-error', url: APP});
 /* Lo que Buffer aceptó pero todavía no confirma */
 export async function confirmaVuelta(X, now, mira) {
-  const av = []; let n = 0; for (const p of Object.values(X.items)) { const e = obj(X.pub[p && p.id]), L = REDES.filter(k => obj(e[k]).st === 'enviando'); if (!L.length) continue; const mal = [];
-    for (const k of L) { if (n++ >= 8) break; let x = null; try { x = await mira(e[k].ref); } catch {} if (!x && now - num(e[k].at) > 6 * H) x = {st: 'ok', duda: 'Buffer lo recibió, pero no confirmó si salió. Revísalo en la red.'}; if (!x) continue; if (x.st === 'error') mal.push(k); e[k] = Object.assign({}, e[k], x, {at: x.st === 'ok' ? num(e[k].at) : now}); await X.save(p.id); }
-    if (mal.length) av.push(avisoError(p, mal, e)); else if (X.cfg.avisar && estado(p, X.act[p.id], e, X.cfg, now) === 'publicado') av.push(avisoOk(p, redesDe(p, X.act[p.id]))); }
+  const av = []; let n = 0; for (const p of Object.values(X.items)) { const e = obj(X.pub[p && p.id]), L = REDES.filter(k => obj(e[k]).st === 'enviando'); if (!L.length) continue; const mal = [], guardo = []; let sale = false;
+    for (const k of L) { if (n++ >= 8) break; let x = null; try { x = await mira(e[k].ref); } catch {} if (!x && now - num(e[k].at) > 6 * H) x = {st: 'ok', duda: 'Buffer lo recibió, pero no confirmó si salió. Revísalo en la red.'}; if (!x) continue;
+      if (x.st === 'error') { e[k] = trasError(k, e[k], x.err, now); (e[k].st === 'espera' ? guardo : mal).push(k); } else { sale = true; e[k] = Object.assign({}, e[k], x, {at: num(e[k].at)}); } await X.save(p.id); }
+    if (mal.length) av.push(avisoError(p, mal, e)); if (guardo.length) av.push(avisoGuarda(p, guardo, X, now)); else if (sale && X.cfg.avisar && completo(p, X.act[p.id], e)) { const H3 = redesDe(p, X.act[p.id]).filter(k => obj(e[k]).st === 'ok' && now - num(e[k].at) < 7 * H); if (H3.length) av.push(avisoOk(p, H3, X, now)); } }
   return av;
 }
 /* Vigilante de las conexiones: cada 3 horas prueba cada una. Lo que se pueda arreglar solo se arregla; si algo de verdad se cayó, avisa una vez y antes de publicar. */
@@ -226,7 +275,7 @@ export async function saludVuelta(S, sec, now, guarda) {
   for (const k of ['yt', 'gd']) { const y = obj(sec[k]); if (!y.refresh) continue; await prueba(k, async () => { const t = await gTok(y); if (Math.abs(t.vence - num(y.vence)) > H) { y.vence = t.vence; await guarda({[k]: y}); } if (t.vence && t.vence - now < 36 * H && S.vence !== k + t.vence) { S.vence = k + t.vence; av.push({title: `Google va a cortar ${q[k]}`, body: 'Tu app de Google sigue en modo de prueba. Publícala y conecta una última vez.', tag: 'nahual-con', url: APP + '/conexiones'}); } }); }
   for (const k of Object.keys(hoy)) if (!antes[k]) av.push({title: q[k] + ' se desconectó', body: hoy[k].m, tag: 'nahual-con', url: APP + '/conexiones'}); S.salud = hoy; return av;
 }
-const viaDe = (env, sec) => ({dc: async (p, n, t) => { const f = p.media && p.media.chico ? await mediaBuf(env, p.media.chico) : null; const r = await dcManda(sec.dc.token, sec.dc.publica, t, f && {buf: f.buf, type: 'video/mp4', name: safeId(p.titulo).toLowerCase() + '.mp4'}); return {ref: r.id, url: `https://discord.com/channels/${sec.dc.guild}/${sec.dc.publica}/${r.id}`}; }, bf: async (p, n, t) => ({st: 'enviando', ref: await bufferManda(sec.bf.key, n, sec.bf.redes[n].id, p, t)})});
+const viaDe = (env, sec) => ({dc: async (p, n, t) => { const f = p.media && p.media.chico ? await mediaBuf(env, p.media.chico) : null; const r = await dcManda(sec.dc.token, sec.dc.publica, t, f && {buf: f.buf, type: 'video/mp4', name: safeId(p.titulo).toLowerCase() + '.mp4'}); return {ref: r.id, url: `https://discord.com/channels/${sec.dc.guild}/${sec.dc.publica}/${r.id}`}; }, bf: async (p, n, t, w) => ({st: 'enviando', ref: await bufferManda(sec.bf.key, n, sec.bf.redes[n].id, p, t, w)})});
 const limpios = I => Object.fromEntries(Object.entries(I).filter(([k, v]) => /^p_/.test(k) && v && v.id));
 /* «Ahora mismo»: sale en este momento, sin esperar la vuelta */
 async function publicaYa(env, sa, uid, id) {
@@ -256,12 +305,14 @@ export async function vueltaNahual(env, deps, {now = Date.now()} = {}) {
    Cada red: '' sale sola · 'tu' no está conectada, la compartes tú · 'va' saliendo · 'ok' publicada · 'toca' te toca · 'mal' no salió */
 export function cabina({items, act, pub, cfg: c, srv, sec}, now = Date.now()) {
   const cfg = cleanCfg(c), b = obj(sec && sec.bf), d = obj(sec && sec.dc), salud = obj(obj(srv).salud), cae = (k, o) => { const x = obj(salud[k]); return !!x.m && num(x.at) > num(o.at); }, hoy = localMs(local(now).day);
-  const sola = n => n === 'dc' ? !!(d.token && d.publica) && !cae('dc', d) : !!b.key && !cae('bf', b) && !!obj(obj(b.redes)[n]).id && !obj(obj(b.redes)[n]).caida, COD = {ok: 'ok', error: 'mal', toca: 'toca', publicando: 'va', enviando: 'va'}, L = Object.values(limpios(items || {})), out = []; let revisar = 0;
+  const sola = n => n === 'dc' ? !!(d.token && d.publica) && !cae('dc', d) : !!b.key && !cae('bf', b) && !!obj(obj(b.redes)[n]).id && !obj(obj(b.redes)[n]).caida, COD = {ok: 'ok', error: 'mal', toca: 'toca', publicando: 'va', enviando: 'va'}, turnos = Object.fromEntries(colaYT({items: limpios(items || {}), act: obj(act), pub: obj(pub), cfg}, now).map(q => [q.id, q.when])), L = Object.values(limpios(items || {})), out = []; let revisar = 0;
   for (const p of L) {
     const a = obj(obj(act)[p.id]), e = obj(obj(pub)[p.id]), st = estado(p, a, e, cfg, now); if (st === 'revisar') revisar++; if (!['programado', 'parte', 'publicado'].includes(st)) continue;
-    const red = redesDe(p, a).map(n => [n, COD[obj(e[n]).st] || (sola(n) ? '' : 'tu')]), ult = Math.max(0, ...REDES.map(n => num(obj(e[n]).at))), w = a.now ? num(a.at) : num(a.when) || num(e.when), falta = red.some(([, k]) => k === 'mal' || k === 'toca');
-    if (st === 'publicado' && ult < hoy || st === 'parte' && Math.max(ult, w) < (falta ? now - 3 * DAY : hoy)) continue;
-    out.push({id: p.id, t: clip(p.titulo || 'Publicación', 90), k: ['leccion', 'corte', 'mercado'].includes(p.kind) ? p.kind : 'post', ep: num(p.ep), w: st === 'publicado' ? ult || w : w, st, red});
+    const w = a.now ? num(a.at) : num(a.when) || num(e.when), k = ['leccion', 'corte', 'mercado'].includes(p.kind) ? p.kind : 'post', tw = num(turnos[p.id]), luego = tw && (obj(e.yt).st === 'espera' || tw > w + 45 * MIN) && sola('yt');
+    if (luego) out.push({id: p.id + '_yt', t: clip(p.titulo || 'Publicación', 90), k, ep: num(p.ep), w: tw, st: 'programado', red: [['yt', '']]}); // YouTube lleva su propio turno
+    const red = redesDe(p, a).filter(n => obj(e[n]).st !== 'paso' && !(luego && n === 'yt')).map(n => [n, COD[obj(e[n]).st] || (sola(n) ? '' : 'tu')]), ult = Math.max(0, ...REDES.filter(n => obj(e[n]).st !== 'espera').map(n => num(obj(e[n]).at))), falta = red.some(([, k]) => k === 'mal' || k === 'toca');
+    if (!red.length || st === 'publicado' && ult < hoy || st === 'parte' && Math.max(ult, w) < (falta ? now - 3 * DAY : hoy)) continue;
+    out.push({id: p.id, t: clip(p.titulo || 'Publicación', 90), k, ep: num(p.ep), w: st === 'publicado' ? ult || w : w, st, red});
   }
   out.sort((x, y) => (x.w || 9e15) - (y.w || 9e15)); const bk = L.filter(p => p.ep).sort((x, y) => num(y.at) - num(x.at))[0];
   return {on: !!obj(c).at && cfg.on, auto: cfg.modo === 'auto', at: num(obj(srv).at), revisar, banco: bk ? num(bk.quedan) : 0, items: out.slice(0, 40)};
@@ -292,9 +343,9 @@ export async function nahualRoute(req, env, ctx, path, deps) {
   const bearer = (/^Bearer (.+)$/.exec(req.headers.get('authorization') || '') || [])[1] || '', who = await (deps.verify || verifyIdToken)(bearer); if (!who || !uid || who.uid !== uid) return R({error: 'Inicia sesión con tu cuenta'}, 401);
   const op = path.slice('/nahual/'.length);
   const state = async () => {
-    const [items, act, pub, msg, s, c, long, sec, use] = await Promise.all([rd('items'), rd('act'), rd('pub'), rd('msg'), rd('srv'), rd('cfg'), rd('long'), secr(), fsGet(sa, `users/${uid}/data/usage`).catch(() => null)]), cfg = cleanCfg(c), t = Date.now(), srv = J(s.s), d = obj(sec.dc), bf = obj(sec.bf), y = obj(sec.yt), g = obj(sec.gd), mal = (k, o) => { const x = obj(obj(srv.salud)[k]); return x.m && num(x.at) > num(o.at) ? x.m : ''; }, subs = (await env.KV.get('push:subs', 'json')) || [];
-    return {ok: true, setup: !!c.at, now: t, cfg, push: subs.length, items: Object.values(items).filter(p => p && p.id).map(p => { const a = obj(act[p.id]), e = obj(pub[p.id]); return Object.assign({}, p, {st: estado(p, a, e, cfg, t), when: num(a.when) || num(e.when), nets: redesDe(p, a), todas: p.nets, txt: Object.fromEntries((p.nets || []).map(n => [n, textoDe(p, a, n)])), pub: Object.fromEntries(REDES.filter(n => e[n]).map(n => [n, e[n]])), nota: a.note || ''}); }),
-      msgs: Object.values(msg).filter(m => m && m.id && m.st !== 'nada').sort((p, q) => q.at - p.at).slice(0, 80), long: Object.values(long).filter(v => v && v.id).sort((p, q) => q.at - p.at).slice(0, 12), srv: {at: num(srv.at), num: srv.num || null, err: srv.err || {}, hoy: srv.hoy || {}}, uso: resumeUso(use),
+    const [items, act, pub, msg, s, c, long, sec, use] = await Promise.all([rd('items'), rd('act'), rd('pub'), rd('msg'), rd('srv'), rd('cfg'), rd('long'), secr(), fsGet(sa, `users/${uid}/data/usage`).catch(() => null)]), cfg = cleanCfg(c), t = Date.now(), srv = J(s.s), d = obj(sec.dc), bf = obj(sec.bf), y = obj(sec.yt), g = obj(sec.gd), mal = (k, o) => { const x = obj(obj(srv.salud)[k]); return x.m && num(x.at) > num(o.at) ? x.m : ''; }, cola = colaYT({items: limpios(items), act, pub, cfg}, t), turnos = Object.fromEntries(cola.map(q => [q.id, q.when])), subs = (await env.KV.get('push:subs', 'json')) || [];
+    return {ok: true, setup: !!c.at, now: t, cfg, push: subs.length, items: Object.values(items).filter(p => p && p.id).map(p => { const a = obj(act[p.id]), e = obj(pub[p.id]); return Object.assign({}, p, {st: estado(p, a, e, cfg, t), when: num(a.when) || num(e.when), ytw: num(turnos[p.id]), nets: redesDe(p, a), todas: p.nets, txt: Object.fromEntries((p.nets || []).map(n => [n, textoDe(p, a, n)])), pub: Object.fromEntries(REDES.filter(n => e[n]).map(n => [n, e[n]])), nota: a.note || ''}); }),
+      msgs: Object.values(msg).filter(m => m && m.id && m.st !== 'nada').sort((p, q) => q.at - p.at).slice(0, 80), long: Object.values(long).filter(v => v && v.id).sort((p, q) => q.at - p.at).slice(0, 12), ytLibre: Math.max(libreYT(pub), cola.length ? cola[cola.length - 1].when + YT_CADA : 0), srv: {at: num(srv.at), num: srv.num || null, err: srv.err || {}, hoy: srv.hoy || {}}, uso: resumeUso(use),
       con: {dc: d.token ? {name: d.name, app: d.app, guild: d.guildName || '', canales: d.canales || [], publica: d.publica || '', oye: d.oye || [], mal: mal('dc', d)} : null, bf: bf.key ? {redes: Object.fromEntries(Object.entries(obj(bf.redes)).map(([k, v]) => [k, v.name])), caidas: Object.entries(obj(bf.redes)).filter(([, v]) => v.caida).map(([k]) => k), mal: mal('bf', bf)} : null, yt: y.refresh ? {name: y.name, vence: num(y.vence), mal: mal('yt', y)} : null, gd: g.refresh ? {vence: num(g.vence), mal: mal('gd', g)} : null, gcli: !!((y.id && y.secret) || (g.id && g.secret))}};
   };
   if (req.method === 'GET') return op === 'state' ? R(await state()) : R({error: 'No existe'}, 404);
@@ -325,6 +376,11 @@ export async function nahualRoute(req, env, ctx, path, deps) {
     if (!j) return R({error: 'La IA gratis está ocupada. Intenta en un minuto.'}, 503); const txt = {}; for (const n of p.nets) { const t = String(j[n] || '').trim(); txt[n] = t && !insegura(t) ? (n === 'x' ? cabeX(t) : clip(t, 3000)) : textoDe(p, a, n); } return R({ok: true, txt});
   }
   if (op === 'done') { const p = await pieza(b.id); if (!p || !REDES.includes(b.net)) return R({error: 'No existe'}, 404); const e = obj((await rd('pub'))[p.id]); e[b.net] = {st: b.no ? 'toca' : 'ok', at: now, tu: true}; await patch(sa, D(uid, 'pub'), {[p.id]: e}); return R(await state()); }
+  if (op === 'guarda') { // «Dejar para después» lo que no salió, o quitarlo de la fila de YouTube
+    const p = await pieza(b.id); if (!p) return R({error: 'Esa publicación ya no está'}, 404); let suelta = null; for (let k = 0; k < 3 && !(suelta = await turno(sa, uid)); k++) await new Promise(o => setTimeout(o, 1500)); if (!suelta) return R({error: 'El equipo está publicando. Intenta en un minuto.'}, 409);
+    try { const e = obj((await rd('pub'))[p.id]), cad = caduca(p), t = Date.now(); if (b.quita) { if (obj(e.yt).st !== 'espera') return R({error: 'Ese video ya no está guardado'}, 409); e.yt = {st: 'paso', at: t, tu: true}; } else { if (cad && t > cad) return R({error: 'Habla de algo que ya pasó. Mejor no publicarlo después.'}, 409); for (const n of REDES) if (obj(e[n]).st === 'error' && num(e[n].n) < 9) e[n] = Object.assign({st: 'espera', at: t}, n === 'yt' ? {} : {when: t + 6 * H}); } await patch(sa, D(uid, 'pub'), {[p.id]: e}); } finally { await suelta(); }
+    return R(await state());
+  }
   if (op === 'reply') {
     const M = await rd('msg'), m = obj(M[safeId(b.id || '')]); if (!m.id) return R({error: 'Ese mensaje ya no está'}, 404); if (b.skip) { await patch(sa, D(uid, 'msg'), {[m.id]: Object.assign(m, {st: 'visto'})}); return R(await state()); } if (b.think) { const x = await piensa(env, {net: m.net, texto: m.text, nota: b.note}).catch(() => null); return x && x.r ? R({ok: true, text: x.r}) : R({error: x && x.por ? x.por : 'La IA gratis está ocupada'}, 503); }
     const t = String(b.text || '').trim().slice(0, 1500); if (!t) return R({error: 'Escribe la respuesta'}, 400); if (m.st === 'enviado') return R({error: 'Ya se contestó'}, 409); const sec = await secr();
