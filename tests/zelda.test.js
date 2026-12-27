@@ -71,6 +71,7 @@ async function mundo({groq = true, push = true} = {}) {
     if (u.includes('/calendar/v3/')) return calOk ? new Response(JSON.stringify({items: [{id: 'e1', summary: 'Cita con Ana', start: {dateTime: '2027-01-13T16:00:00-06:00'}, end: {dateTime: '2027-01-13T19:00:00-06:00'}, htmlLink: 'https://www.google.com/calendar/event?eid=1'}]})) : new Response('{}', {status: 500});
     if (u.includes('groq.com')) { if (u.endsWith('/models')) return new Response(JSON.stringify({data: [{id: 'llama-3.3-70b-versatile'}]})); ia.push(o.body); return new Response(JSON.stringify({choices: [{message: {content: JSON.stringify({texto: 'Empieza por la cita con Ana, que ya casi llega.', items: [{n: 1, tipo: 'contestar', que: 'Quiere saber del mural'}]})}}]})); }
     if (u.includes('fcm.googleapis.com')) { pushes.push(open(Buffer.from(o.body))); return new Response('', {status: 201}); }
+    if (u.includes('open-meteo.com')) return new Response(JSON.stringify({current: {temperature_2m: 21.4, weather_code: 0}, daily: {time: ['2027-01-13', '2027-01-14'], weather_code: [0, 61], temperature_2m_max: [23.6, 19], precipitation_probability_max: [5, 80]}}));
     throw new Error('red no simulada: ' + u); };
   store.set('exito/config', {uid: 'u1', igToken: 'x', calendarId: 'c1'});
   const deps = {config: async () => store.get('exito/config'), cors: () => ({}), gToken: async () => 't', verify: async t => t === 'yo' ? {uid: 'u1'} : t === 'otro' ? {uid: 'u2'} : null};
@@ -83,7 +84,7 @@ test('vuelta completa: avisa lo urgente una vez, manda el resumen una vez y resp
   reloj(t, NOW); const m = await mundo(); try {
     assert.equal(await m.Z.vuelta(m.env, m.deps), null, 'sin abrir la sala no hace nada'); const s = await m.api('start', {}); assert.equal(s.s, 200); assert.equal(m.pushes.length, 0, 'al abrir no avisa');
     m.store.set(m.U + 'exito_dm', {c_1: {id: '1', user: 'ana', stage: 'por_confirmar', msgs: [{f: 'c', t: 'ya deposité', at: NOW - H}], unread: true, updatedAt: NOW - H}});
-    await m.Z.vuelta(m.env, m.deps); assert.equal(m.pushes.length, 2); assert.match(m.pushes[0].title, /Cita con Ana, 4:00 p/); assert.match(m.pushes[1].title, /Zelda: \d pendientes/); assert.match(m.pushes[1].body, /^1\. Cita con Ana.*\n[\s\S]*depósito de @ana/); assert.match(m.pushes[1].url, /#\/zelda$/);
+    await m.Z.vuelta(m.env, m.deps); assert.equal(m.pushes.length, 2); assert.match(m.pushes[0].title, /Cita con Ana, 4:00 p/); assert.match(m.pushes[1].title, /Buenas tardes, /); assert.match(m.pushes[1].body, /^Está despejado y hay 21° en Orizaba\. Tienes una cita de tatuaje a las 4:00 p\. m\.: Cita con Ana\.\n\n[\s\S]*Todavía te falta:\n• .*depósito de @ana/); assert.match(m.pushes[1].url, /#\/zelda$/);
     await m.Z.vuelta(m.env, m.deps); assert.equal(m.pushes.length, 2, 'no repite');
     const id = (await m.api('state')).j.day.items.find(i => i.k === 'ig').id; await m.api('act', {id, s: 'done'}); assert.equal((await m.api('state')).j.day.items.find(i => i.id === id).st, 'done');
     await m.api('act', {id, s: 'snooze', u: NOW + H}); assert.equal((await m.api('state')).j.day.items.find(i => i.id === id).st, 'snooze');
@@ -111,6 +112,32 @@ test('correo y celular entran con su llave; códigos y cuentas no se guardan; el
     const mail = d.items.find(i => i.k === 'mail'); await m.api('gmail-draft', {id: mail.id, text: 'Claro'}); const c = (await m.api('ingest', {}, gk)).j.cmds; assert.equal(c[0].thread, 'abc123abc123'); assert.equal((await m.api('ingest', {done: [c[0].id]}, gk)).j.cmds.length, 0);
     await m.api('pair', {kind: 'gmail', off: true}); assert.equal((await m.api('ingest', {}, gk)).s, 401, 'desconectar apaga la llave');
   } finally { m.fin(); }
+});
+const W = {c: 'despejado', t: 14, hoy: {c: 'medio', max: 23, agua: false}, man: {c: 'lluvia', max: 19, agua: true}};
+test('el aviso cuenta el día: clima, agenda y máximo 5 cosas; de noche habla de mañana', async () => {
+  const Z = await load(), at = (d, h) => Z.localMs(d, h), e = (title, s, x = {}) => Object.assign({id: title, title, start: s, end: s + H, cal: 'Horario'}, x), evs = [e('Gimnasio', at('2027-01-13', '10:00')), e('Koi de Ana', at('2027-01-13', '17:00'), {tattoo: true}), e('Clase', at('2027-01-13', '20:00')), e('Junta', at('2027-01-13', '21:00')), e('Dragón', at('2027-01-14', '13:00'), {tattoo: true})];
+  const open = [{id: 'cal_hoy_1', a: 'pedro', k: 'cal', t: 'Koi de Ana, hoy'}, ...['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco'].map((t, i) => ({id: 'x' + i, a: 'a' + i, k: 'mio', t, n: 'Tel 272 123 4567'}))], r = (h, o = {}) => Z.resumen(Object.assign({open, events: evs, leida: true, w: W, text: 'Buenos días. Empieza por Uno.', falla: []}, o), at('2027-01-13', h));
+  const m = r('09:00'); assert.equal(m.title, '☀️ Buenos días, Víctor'); assert.match(m.body, /^Hoy es miércoles 13 de enero y está despejado en Orizaba, con 14° ahora y máxima de 23°\. Tienes una cita de tatuaje a las 5:00 p\. m\.: Koi de Ana\. También tienes Gimnasio a las 10:00 a\. m\., Clase a las 8:00 p\. m\. y una cosa más en tu horario\.\n\nEmpieza por Uno\.\n\nPor hacer:\n• Uno/);
+  assert.equal((m.body.match(/^• /gm) || []).length, 2); assert.match(m.body, /Y 3 cosas más en la app\.$/); assert.ok(!/123 4567|Koi de Ana, hoy|\.\./.test(m.body));
+  assert.match(r('18:30').body, /Tienes Clase a las 8:00 p\. m\./); assert.ok(!/Koi|Gimnasio/.test(r('18:30').body), 'lo que ya pasó no sale');
+  const n = r('21:30'); assert.match(n.title, /^🌙 Buenas noches/); assert.match(n.body, /^Mañana es jueves 14 de enero y se espera lluvia, con máxima de 19°\. Puede llover, tenlo en cuenta\. Te espera una cita de tatuaje a la 1:00 p\. m\.: Dragón\./);
+  const v = r('09:00', {open: [], events: [], w: null, falla: ['cal']}).body; assert.match(v, /^Hoy es miércoles 13 de enero\./); assert.match(v, /En lo que sí pude revisar no hay nada pendiente\. Ojo: no pude leer agenda de tatuajes\.$/);
+  assert.match(Z.resumen({open: [], events: [], leida: false, w: null, text: '', falla: []}, at('2027-01-13', '09:00')).body, /^Hoy es miércoles 13 de enero\.\n\nEstás al corriente/);
+});
+test('clima: si falla Open-Meteo usa el respaldo, y si fallan los dos no inventa', async () => {
+  const Z = await load(), ts = (h, t, c, mm = 0) => ({time: new Date(NOW + h * H).toISOString(), data: {instant: {details: {air_temperature: t}}, next_1_hours: {summary: {symbol_code: c}, details: {precipitation_amount: mm}}}});
+  const w = await Z.clima(NOW, async u => /open-meteo/.test(u) ? new Response('{}', {status: 429}) : new Response(JSON.stringify({properties: {timeseries: [ts(0, 20.6, 'partlycloudy_day'), ts(1, 22, 'fair_day'), ts(24, 17, 'heavyrain', 5)]}}))); assert.deepEqual([w.t, w.hoy.max, w.man.c, w.man.agua], [22, 22, 'lluvia', true]);
+  assert.equal(await Z.clima(NOW, async () => { throw new Error('sin red'); }), null); assert.deepEqual([0, 2, 45, 55, 81, 95, null].map(Z.deWMO), ['despejado', 'medio', 'niebla', 'llovizna', 'lluvia', 'tormenta', null]);
+});
+test('el botón de prueba manda el resumen de verdad y no gasta el de su hora', async t => {
+  reloj(t, NOW); const m = await mundo(); try { await m.api('start', {}); assert.equal((await m.api('test', {})).j.sent, 1); assert.equal(m.pushes[0].tag, 'zelda-prueba'); assert.match(m.pushes[0].body, /cita de tatuaje a las 4:00/); await m.Z.vuelta(m.env, m.deps); assert.ok(m.pushes.some(p => p.tag === 'zelda-resumen')); } finally { m.fin(); }
+});
+test('icono de los avisos: en Android sin el segundo icono, en PC con el de la app', async () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../sw.js'), 'utf8');
+  for (const [ua, ico] of [['Mozilla/5.0 (Linux; Android 16) Chrome/140', /sin-icono/], ['Mozilla/5.0 (Windows NT 10.0) Chrome/140', /app4-192/]]) {
+    const on = {}, vistos = [], esp = [], self = {navigator: {userAgent: ua}, addEventListener: (k, f) => { on[k] = f; }, registration: {showNotification: async (ti, o) => void vistos.push(o)}};
+    new Function('self', 'caches', src)(self, {open: async () => ({match: async () => null})}); on.push({data: {json: () => ({title: 'a', body: 'b'})}, waitUntil: p => esp.push(p)}); await Promise.all(esp); assert.match(vistos[0].icon, ico); assert.match(vistos[0].badge, /insignia/);
+  }
 });
 test('otra cuenta no entra', async t => { reloj(t, NOW); const m = await mundo(); try { for (const tok of ['otro', 'nada']) for (const op of ['run', 'cfg', 'act', 'draft', 'pair', 'add', 'hub', 'test']) assert.equal((await m.api(op, {}, tok)).s, 401); } finally { m.fin(); } });
 test('Ernesto trae lo que quedó a medias con tus IAs: un renglón por proyecto, sin lo viejo ni lo terminado', async () => {
