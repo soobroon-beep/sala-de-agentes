@@ -186,7 +186,7 @@ export function agenda({items, act, pub, cfg}, now) {
   const oc = {v: [], p: []}, plan = [], nuevos = [];
   for (const p of Object.values(items)) { if (!p || !p.id) continue; const a = obj(act[p.id]), st = estado(p, a, pub[p.id], cfg, now); if (st !== 'programado' && st !== 'parte') continue; const w = a.now ? num(a.at) || now : num(a.when) || num(obj(pub[p.id]).when); if (w && w > now - DAY && !a.now) oc[esVideo(p) ? 'v' : 'p'].push(w); plan.push([p, a, w]); }
   plan.sort((a, b) => num(a[0].at) - num(b[0].at));
-  for (const L of plan) if (!L[2]) { const p = L[0], k = esVideo(p) ? 'v' : 'p'; let w = hueco(k === 'v' ? cfg.horasVideo : cfg.horasPost, oc[k], now); if (p.exp && w > p.exp) w = now + 5 * MIN; /* lo del día sale hoy */ oc[k].push(w); L[2] = w; pub[p.id] = Object.assign(obj(pub[p.id]), {when: w}); nuevos.push(p.id); }
+  for (const L of plan) if (!L[2]) { const p = L[0], k = esVideo(p) ? 'v' : 'p'; let w = hueco(k === 'v' ? cfg.horasVideo.slice(0, Math.max(1, cfg.videos)) : cfg.horasPost, oc[k], now); /* con 1 video al día solo se usa el primer horario */ if (p.exp && w > p.exp) w = now + 5 * MIN; /* lo del día sale hoy */ oc[k].push(w); L[2] = w; pub[p.id] = Object.assign(obj(pub[p.id]), {when: w}); nuevos.push(p.id); }
   return {plan, nuevos};
 }
 export async function publicaVuelta(env, X, now, via, solo = '') { // X = {items, act, pub, cfg, sec}; devuelve avisos
