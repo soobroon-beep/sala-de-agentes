@@ -699,6 +699,7 @@ export default {
         return new Response(JSON.stringify({ok: true, sent: await pushAll(env, msgs)}), {headers: {'content-type': 'application/json'}});
       }
       if (path === '/privacidad') return new Response(PRIVACY, {headers: {'content-type': 'text/html; charset=utf-8'}});
+      if (path === '/nova-agents' || path === '/nova-agents/privacidad') return new Response(path === '/nova-agents' ? NOVA_INICIO : NOVA_PRIVACIDAD, {headers: {'content-type': 'text/html; charset=utf-8'}}); // las pide Google para publicar la app que conecta Drive
       return new Response('Agentes del Éxito · Sala de agentes', {status: path === '/' ? 200 : 404});
     } catch (e) { console.warn(path, e.message); return new Response('Error: ' + clip(e.message, 200), {status: 500}); }
   },
@@ -718,3 +719,19 @@ const PRIVACY = `<!doctype html><meta charset="utf-8"><meta name="viewport" cont
 <li><b>Cuánto tiempo:</b> mientras dure tu trámite de cita; puedes pedir que se borren en cualquier momento.</li>
 <li><b>Borrar tus datos:</b> escríbenos por Instagram a @v.sobrontt con el mensaje «borrar mis datos» y los eliminamos.</li></ul>
 <p>Última actualización: diciembre de 2026.</p></body>`;
+
+/* Páginas públicas de la app de Google «Nova agents» (Google Auth Platform › Información de la marca) */
+const novaHoja = (t, h) => `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t}</title>
+<body style="font:16px/1.6 system-ui;max-width:720px;margin:40px auto;padding:0 20px;color:#111">${h}</body></html>`;
+const NOVA_INICIO = novaHoja('Nova agents', `<h1>Nova agents</h1><p>Nova agents es una app personal con equipos de agentes de IA que ayudan a su dueño a preparar, revisar y publicar su propio contenido. Es de uso privado: no se vende y no está abierta a otras personas.</p>
+<p><b>Para qué usa Google Drive:</b> guarda en el Drive del dueño las fotos y los videos que él sube desde la app, para que el equipo los edite.</p>
+<p><a href="/nova-agents/privacidad">Política de privacidad</a></p>`);
+const NOVA_PRIVACIDAD = novaHoja('Política de privacidad · Nova agents', `<h1>Política de privacidad · Nova agents</h1><p>Nova agents es una app personal que solo usa su dueño.</p>
+<ul><li><b>Google Drive:</b> la app pide el permiso «drive.file». Solo puede ver y cambiar los archivos y carpetas que ella misma crea o que el dueño abre con ella. No ve el resto de su Drive.</li>
+<li><b>YouTube (opcional):</b> si el dueño lo conecta, la app lee los comentarios y los números de su propio canal y puede contestar comentarios.</li>
+<li><b>Para qué se usan los datos:</b> guardar sus fotos y videos, editarlos, enseñárselos para que los apruebe y publicarlos en sus propias redes.</li>
+<li><b>Con quién se comparten:</b> no se venden ni se usan para publicidad. Se procesan en los servicios que hacen funcionar la app (Google, Cloudflare y GitHub), en servicios de IA que ayudan a analizar y editar el contenido, y en las redes donde el dueño decide publicar.</li>
+<li><b>Dónde se guarda el permiso:</b> en el servidor de la app, para no pedirlo cada vez. Las copias de videos ya editados se borran solas a los 40 días.</li>
+<li><b>Cómo quitar el acceso:</b> con «Desconectar» dentro de la app o en <a href="https://myaccount.google.com/permissions">los permisos de tu cuenta de Google</a>. Los archivos se quedan en Drive y su dueño puede borrarlos cuando quiera.</li></ul>
+<p>El uso de la información que se recibe de las API de Google cumple la <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Datos del Usuario de los Servicios de las API de Google</a>, incluidos los requisitos de uso limitado.</p>
+<p><a href="/nova-agents">Nova agents</a> · Última actualización: diciembre de 2026.</p>`);

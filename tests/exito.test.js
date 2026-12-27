@@ -316,3 +316,10 @@ test('widget «Mis pendientes»: dice quién espera algo de Víctor y no abre si
   assert.equal((await call({}, {})).status, 401);
   assert.equal((await call({authorization: 'Bearer ' + 'a'.repeat(64)}, {})).status, 503);
 });
+
+test('Google: página de inicio y de privacidad de Nova agents', async () => {
+  const W = (await load()).default, ve = async p => { const r = await W.fetch(new Request('https://x.dev' + p), {}, {}); return [r.status, await r.text()]; };
+  const [a, inicio] = await ve('/nova-agents'), [b, priv] = await ve('/nova-agents/privacidad'), [c, ig] = await ve('/privacidad');
+  assert.deepEqual([a, b, c], [200, 200, 200]); assert.match(inicio, /href="\/nova-agents\/privacidad"/); assert.match(priv, /drive\.file/); assert.match(ig, /Victor Tattoo Bot/);
+  assert.ok(!/@gmail|github\.io/.test(inicio + priv));
+});
