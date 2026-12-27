@@ -113,3 +113,22 @@ test('correo y celular entran con su llave; códigos y cuentas no se guardan; el
   } finally { m.fin(); }
 });
 test('otra cuenta no entra', async t => { reloj(t, NOW); const m = await mundo(); try { for (const tok of ['otro', 'nada']) for (const op of ['run', 'cfg', 'act', 'draft', 'pair', 'add', 'hub', 'test']) assert.equal((await m.api(op, {}, tok)).s, 401); } finally { m.fin(); } });
+test('Ernesto trae lo que quedó a medias con tus IAs: un renglón por proyecto, sin lo viejo ni lo terminado', async () => {
+  const Z = await load(), c = (proyecto, pend, dias, ia = 'claude') => ({proyecto, pend, at: NOW - dias * DAY, ia, title: 'x'});
+  const L = Z.conIAs([c('Alfa', ['Probar el pago', 'Subir icono'], 1), c('alfa', ['Probar el pago', 'Otra cosa'], 3, 'gemini'), c('Beta', [], 1), c('Vieja', ['Algo'], 40), c('Gama', ['Llamar al 272 123 4567'], 2, 'chatgpt'), c('D', ['d'], 4), c('E', ['e'], 5)], NOW);
+  assert.equal(L.length, 3); assert.equal(L[0].t, 'Alfa: Probar el pago'); assert.match(L[0].n, /con Claude el .*Faltan 2 cosas más/); assert.ok(!/4567/.test(L[1].t)); assert.match(L[1].n, /ChatGPT/);
+  assert.equal(new Set(L.map(i => i.id)).size, 3); assert.ok(L.every(i => i.p < 38), 'nunca van antes que lo que tú anotaste'); assert.deepEqual(Z.conIAs(null, NOW), []);
+});
+test('Neural Brain conectado: sus pendientes entran a la vuelta; si no contesta, se dice', async t => {
+  reloj(t, NOW); const m = await mundo({}); try {
+    await m.api('start', {}); const con = m.deps.config; m.deps.config = async sa => Object.assign({}, await con(sa), {nbUid: 'nb1'});
+    m.deps.ias = async () => [{ia: 'gemini', proyecto: 'Alfa', title: '', at: NOW - DAY, pend: ['Probar el pago']}];
+    let d = await m.Z.vuelta(m.env, m.deps); assert.equal(d.st.ias, 'ok'); assert.ok(d.items.some(i => i.t === 'Alfa: Probar el pago' && i.src === 'ias'));
+    m.deps.ias = async () => { throw new Error('caído'); }; d = await m.Z.vuelta(m.env, m.deps, {quiet: true}); assert.equal(d.st.ias, 'err'); assert.ok(d.checks.some(k => !k.ok && /Neural Brain/.test(k.n)));
+  } finally { m.fin(); }
+});
+test('misIAs solo pide tus charlas y deja fuera lo ya hecho', async () => {
+  const {misIAs} = await import('../worker/exito.mjs'), s = v => ({stringValue: v}), p = (t, ok) => ({mapValue: {fields: {t: s(t), ok: {booleanValue: ok}}}}); let url = '';
+  const L = await misIAs({}, {nbUid: 'nb1'}, async (sa, u) => { url = u; return [{document: {name: 'x/1', fields: {ia: s('claude'), proyecto: s('Alfa'), at: {integerValue: '5'}, pendientes: {arrayValue: {values: [p('a', false), p('b', true)]}}}}}, {readTime: 'x'}]; });
+  assert.match(url, /neural-brain-148a4.*users\/nb1\/brains\/ias:runQuery$/); assert.deepEqual(L, [{ia: 'claude', proyecto: 'Alfa', title: '', at: 5, pend: ['a']}]);
+});

@@ -25,3 +25,11 @@ test('revisión: fallas nuevas, que siguen y resueltas', () => {
   assert.equal(b[0].status, 'sigue'); assert.equal(b[0].seen, 2);
   const c = RV.mergeIssues(b, [], t0 + 2); assert.equal(c[0].status, 'resuelta');
 });
+test('Centinela: conexiones al día quedan bien y las caídas se avisan', () => {
+  const {conexiones} = require('../server/revision.js'), H = 36e5, now = Date.now(), bien = {st: {novahub: {at: now - H}, vortex: {at: now - H}}, info: {ok: true, ai: true, ig: {connected: true, exp: now + 30 * 24 * H}}, ia: {ready: true, separada: true}, mcp: {status: 403}, fallas: {'a.js': {n: 0}}};
+  const a = conexiones(bien, now); assert.deepEqual(a.alerts, []); assert.equal(a.ok.length, 5);
+  const T = o => conexiones(Object.assign({}, bien, o), now).alerts.map(x => x.title).join(' | ');
+  assert.match(T({st: {novahub: {at: now - 9 * H}, vortex: {at: now}}}), /^Nova Hub dejó de mandar/); assert.match(T({st: {err: 'x'}}), /No pude leer Neural Brain/); assert.match(T({mcp: {status: 500}}), /Claude, ChatGPT y Gemini no contesta/);
+  assert.match(T({ia: {ready: true, separada: false}}), /propia cuenta/); assert.match(T({info: {ok: true, ai: true, ig: {connected: false}}}), /Instagram está desconectado/); assert.match(T({info: {ok: true, ai: true, ig: {connected: true, exp: now + 3 * 24 * H}}}), /por vencer/); assert.match(T({info: {ok: false, status: 0}}), /sala-exito/);
+  assert.match(T({fallas: {'bots-learn.js': {n: 3, at: now, m: 'x'}}}), /bots-learn/);
+});

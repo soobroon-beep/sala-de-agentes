@@ -520,6 +520,11 @@ async function nbUser(sa, cfg) {
   const d = (j || []).find(x => x.document); if (!d) throw new Error('No encontré tu cuenta de Neural Brain con ese correo (entra una vez a Neural Brain)');
   const uid = d.document.name.split('/').pop(); await fsMerge(sa, 'exito/config', {nbUid: uid}); return uid;
 }
+/* «Mis IAs»: lo que Claude, ChatGPT y Gemini guardaron en tu cerebro y quedó sin terminar. Solo lectura; lo usa Ernesto en Tareas y Pendientes. */
+export async function misIAs(sa, cfg, get = nbFetch) {
+  const uid = await nbUser(sa, cfg), j = await get(sa, `${NBDOC}/users/${uid}/brains/ias:runQuery`, {structuredQuery: {from: [{collectionId: 'charlas'}], orderBy: [{field: {fieldPath: 'at'}, direction: 'DESCENDING'}], limit: 30}});
+  return (Array.isArray(j) ? j : []).map(x => x.document).filter(Boolean).map(d => { const v = Object.fromEntries(Object.entries(d.fields || {}).map(([k, f]) => [k, decode(f)])); return {ia: v.ia || '', proyecto: v.proyecto || '', title: v.title || '', at: +v.at || 0, pend: (Array.isArray(v.pendientes) ? v.pendientes : []).filter(p => p && !p.ok && p.t).map(p => String(p.t))}; });
+}
 /* ───────── widget «Mis pendientes» (pantalla de inicio): quién espera respuesta tuya en Instagram ─────────
    Solo lectura. La llave del widget la comprueba el servidor de Nova Hub (enlace NOVA) y su correo tiene que ser el del dueño de la Sala. */
 const TE_TOCA = {por_cotizar: 'Cotizar', por_confirmar: 'Confirmar depósito', agendando: 'Dar fecha'};
@@ -673,7 +678,7 @@ export default {
         const subs = (await env.KV.get('push:subs', 'json').catch(() => null)) || [];
         return new Response(JSON.stringify({ok: true, sa: sa ? sa.client_email : '', ig: {connected: !!cfg.igToken, username: cfg.igUsername || '', exp: cfg.igExp || 0}, secret: !!env.IG_APP_SECRET, ai: !!env.GROQ_KEY, owner: !!cfg.uid, calendar: !!cfg.calendarId, push: subs.length}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
-      if (path.startsWith('/personal/')) return personalRoute(req, env, ctx, path, {config, cors, gToken}); // «Tareas y Pendientes»
+      if (path.startsWith('/personal/')) return personalRoute(req, env, ctx, path, {config, cors, gToken, ias: misIAs}); // «Tareas y Pendientes»
       if (path.startsWith('/nahual/') || path.startsWith('/nsrv/')) return nahualRoute(req, env, ctx, path, {config, cors, trusted}); // «Cripto Nahual»
       if (path === '/widget/clientes') return widgetClientes(req, env);
       if (path.startsWith('/srv/')) return srv(req, env, path);
@@ -707,7 +712,7 @@ export default {
     setBackup(env.NOVA);
     if (ev.cron === '17 9 * * *') ctx.waitUntil(refreshToken(env).catch(e => console.warn('token', e.message)));
     else if (Math.floor((ev.scheduledTime || Date.now()) / 6e4) % 10 >= 5) ctx.waitUntil(vueltaNahual(env, {config}).catch(e => console.warn('nahual', clip(e.message, 80)))); // su propia vuelta (:05, :15, :25…): no le quita tiempo a Zelda ni al Vigía
-    else ctx.waitUntil(vuelta(env, {config, gToken}).catch(e => console.warn('zelda', clip(e.message, 80))).then(() => vigia(env)).catch(e => console.warn('vigía', e.message)));
+    else ctx.waitUntil(vuelta(env, {config, gToken, ias: misIAs}).catch(e => console.warn('zelda', clip(e.message, 80))).then(() => vigia(env)).catch(e => console.warn('vigía', e.message)));
   }
 };
 

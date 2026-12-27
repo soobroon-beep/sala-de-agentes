@@ -117,6 +117,33 @@ function inspectText(o) {
   return L2.join('\n');
 }
 
+/* ───────── Centinela: conexiones entre tus apps ─────────
+   Que una página abra no quiere decir que los datos lleguen. Aquí se mira cuándo llegó lo último a Neural Brain, si contesta el conector de
+   Claude, ChatGPT y Gemini, y si algo está por vencer. Solo lee; a Neural Brain no se le escribe nada. */
+function conexiones({st, info, ia, mcp, fallas}, now) {
+  const alerts = [], ok = [], add = (sev, title, ev) => alerts.push({sev, title, ev: clip(ev, 260)});
+  if (st && !st.err) for (const [k, n, max] of [['novahub', 'Nova Hub', 6 * H], ['vortex', 'VORTEX', 4 * H]]) { const t = +(st[k] && st[k].at) || 0; if (!t || now - t > max) add('alta', `${n} dejó de mandar a Neural Brain`, `Lo último llegó hace ${ago(t)}. Revisa la tarea «Cerebro · conector» en GitHub.`); else ok.push(`${n} → Neural Brain al día (hace ${ago(t)})`); }
+  else if (st) add('media', 'No pude leer Neural Brain', st.err);
+  if (mcp) { if (mcp.status === 403) ok.push('Conector de Claude, ChatGPT y Gemini contesta'); else add('alta', 'El conector de Claude, ChatGPT y Gemini no contesta', `nova-hub-push /ias respondió ${mcp.status || mcp.err || 'nada'}`); } // 403 = vivo y con la base conectada: rechazó una llave inventada
+  if (ia) { if (!ia.ready) add('alta', 'La IA de tus apps personales no tiene llaves', 'nova-hub-push /ai/status'); else if (!ia.separada) add('alta', 'La IA personal perdió su propia cuenta de Cloudflare', 'Faltan AI_CF_TOKEN y AI_CF_ACCOUNT en Nova-HUB.'); else ok.push('IA personal con su propia cuenta, aparte de VORTEX'); }
+  if (info) {
+    if (!info.ok) add('alta', 'No contesta el servidor de Nova Agents (sala-exito)', info.err || 'sin respuesta');
+    else { const ig = info.ig || {}, d = Math.floor((+ig.exp - now) / 864e5); if (!ig.connected) add('alta', 'Instagram está desconectado', 'Conéctalo otra vez en Agentes del Éxito › Ajustes.'); else if (ig.exp && d < 10) add('alta', 'El permiso de Instagram está por vencer', `Quedan ${Math.max(0, d)} días y se renueva solo cada día: algo lo está impidiendo.`); else ok.push('Instagram conectado' + (ig.exp ? ` (permiso para ${d} días, se renueva solo)` : '')); if (!info.ai) add('media', 'Nova Agents se quedó sin llave de IA', 'Secreto GROQ_KEY de sala-de-agentes.'); }
+  }
+  for (const [k, f] of Object.entries(fallas || {})) if (f && f.n >= 2 && now - (+f.at || 0) < 30 * H) add('alta', `Falla seguido «${k}» en el Motor de VORTEX`, `${f.n} veces seguidas. ${f.m || ''}`);
+  return {alerts, ok};
+}
+async function leeConexiones(db, admin) {
+  const j = async (u, o) => { try { const r = await fetch(u, Object.assign({signal: AbortSignal.timeout(15000)}, o)); return Object.assign({ok: r.ok, status: r.status}, await r.json().catch(() => ({}))); } catch (e) { return {ok: false, status: 0, err: clip(e.message, 80)}; } };
+  const NH = 'https://nova-hub-push.soobroon.workers.dev';
+  const [info, ia, m, mo] = await Promise.all([j('https://sala-exito.soobroon.workers.dev/info'), j(NH + '/ai/status'), j(`${NH}/ias/${'0'.repeat(64)}/mcp`, {method: 'POST', headers: {'content-type': 'application/json'}, body: '{"jsonrpc":"2.0","id":1,"method":"ping"}'}), db.doc('server/motor').get().then(d => d.data() || {}).catch(() => ({}))]);
+  let st = null; try {
+    const cfg = (await db.doc('exito/config').get()).data() || {};
+    if (cfg.nbUid) { const a = admin.apps.find(x => x && x.name === 'nb') || admin.initializeApp({credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)), projectId: 'neural-brain-148a4'}, 'nb'); st = (await a.firestore().doc(`users/${cfg.nbUid}/settings/status`).get()).data() || {}; }
+  } catch (e) { st = {err: clip(e.message, 100)}; }
+  return {info, ia, mcp: {status: m.status, err: m.err}, fallas: mo.fallas, st};
+}
+
 /* ───────── Centinela: bots y servidores ───────── */
 async function sentinel(db, uid, admin, prev) {
   const alerts = [], ok = [], data = {};
@@ -124,6 +151,8 @@ async function sentinel(db, uid, admin, prev) {
   try { const mo = (await db.doc('server/motor').get()).data() || {}; data.motor = mo.beat || 0; if (!mo.beat || Date.now() - mo.beat > 25 * 6e4) add('alta', 'El Motor de VORTEX no da señales', 'Último latido hace ' + ago(mo.beat) + '. Sin Motor no avanzan tus bots, alertas ni Claudio.'); else ok.push('Motor de VORTEX latiendo (hace ' + ago(mo.beat) + ')'); } catch (e) { add('media', 'No se pudo leer el Motor', e.message); }
   try { const c = (await db.doc('candles/BTCUSDT_1h').get()).data(); data.candles = c && c.at; if (!c || Date.now() - c.at > 3 * H) add('alta', 'Las velas de VORTEX no se actualizan', 'BTC 1h guardadas hace ' + ago(c && c.at)); else ok.push('Velas al día'); } catch {}
   for (const [n, u] of [['servidor de avisos y señales (vortex-push)', 'https://vortex-push.soobroon.workers.dev/scr/state'], ['servidor de Nova HUB (nova-hub-push)', 'https://nova-hub-push.soobroon.workers.dev/ai/status']]) { const p = await ping(u); if (!p.ok) add('alta', 'No responde el ' + n, `${p.status || p.err || 'sin respuesta'}`); else ok.push(n + ' responde (' + p.ms + ' ms)'); }
+
+  try { const c = conexiones(await leeConexiones(db, admin), Date.now()); alerts.push(...c.alerts); ok.push(...c.ok); } catch (e) { add('media', 'No se pudieron revisar las conexiones', e.message); }
 
   /* tus bots */
   const now = Date.now(), live = {}, IV = {'1m': 6e4, '5m': 3e5, '15m': 9e5, '30m': 18e5, '1h': H, '2h': 2 * H, '4h': 4 * H, '1d': 24 * H};
@@ -296,5 +325,5 @@ async function main() {
   if (fresh.length) await L.push(fresh.slice(0, 3).map(i => ({title: 'Sala de agentes · ' + clip(i.title, 60), body: clip(i.ev, 200) + ' · Detalles en Sala de agentes › Revisión de apps.', tag: 'sala-rev-' + i.id.slice(0, 40)})));
 }
 
-module.exports = {issuesOf, mergeIssues, inspectText, retestText, inspectApp, retest, securityScan, SECRETS};
+module.exports = {conexiones, issuesOf, mergeIssues, inspectText, retestText, inspectApp, retest, securityScan, SECRETS};
 if (require.main === module) main().then(() => process.exit(0), e => { console.error('Error:', e.stack || e.message); process.exit(1); });

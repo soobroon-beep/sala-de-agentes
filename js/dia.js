@@ -8,12 +8,12 @@
   const AG = [
     {id: 'juan', name: 'Juan', role: 'Mensajes', icon: 'satelite', color: '#fb8a6b', what: 'Busca a quién le debes respuesta', reads: ['ig', 'gmail', 'phone'], none: 'Nadie está esperando tu respuesta'},
     {id: 'pedro', name: 'Pedro', role: 'Agenda', icon: 'capsula', color: '#f5b942', what: 'Cuida tus citas, choques de horario y diseños por mandar', reads: ['cal', 'gmail'], none: 'Tu agenda está en orden'},
-    {id: 'ernesto', name: 'Ernesto', role: 'Proyectos', icon: 'rover', color: '#5fa8ff', what: 'Encuentra lo que dejaste a medias', reads: ['hub'], none: 'Nada a medias por ahora'},
+    {id: 'ernesto', name: 'Ernesto', role: 'Proyectos', icon: 'rover', color: '#5fa8ff', what: 'Encuentra lo que dejaste a medias', reads: ['hub', 'ias'], none: 'Nada a medias por ahora'},
     {id: 'sofia', name: 'Sofía', role: 'Dinero', icon: 'estrella', color: '#ffd166', what: 'Te avisa de pagos, cargos y depósitos', reads: ['gmail', 'phone'], none: 'Sin pagos ni movimientos por revisar'},
     {id: 'nico', name: 'Nico', role: 'Tus apps', icon: 'nave', color: '#a78bfa', what: 'Vigila que tus apps y agentes sigan funcionando', reads: ['apps'], none: 'Tus apps están funcionando'},
     {id: 'bere', name: 'Bere', role: 'Revisora', icon: 'prisma', color: '#4fd6b8', what: 'Revisa el trabajo de los demás antes de que Zelda te escriba', reads: [], none: ''}
   ];
-  const by = id => AG.find(a => a.id === id) || AG[0], SRC = {ig: 'Instagram', gmail: 'Correo y calendarios', phone: 'WhatsApp y banco', cal: 'Agenda de tatuajes', hub: 'Nova Hub', apps: 'Revisión de apps'}, STX = {ok: 'Al día', old: 'Sin señal', err: 'No contestó', off: 'Sin conectar'};
+  const by = id => AG.find(a => a.id === id) || AG[0], SRC = {ig: 'Instagram', gmail: 'Correo y calendarios', phone: 'WhatsApp y banco', cal: 'Agenda de tatuajes', hub: 'Nova Hub', ias: 'Tus IAs (Neural Brain)', apps: 'Revisión de apps'}, STX = {ok: 'Al día', old: 'Sin señal', err: 'No contestó', off: 'Sin conectar'};
   const ago = t => { if (!t) return 'todavía no'; const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'ahora' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días`; };
   const mxn = n => '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2}), t12 = s => { const [h, m] = s.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'a. m.' : 'p. m.'}`; };
   const P = {ok: 'M5 12.5l4.5 4.5L19 7.5', clock: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', wand: 'M5 19L16 8M14 4v3M12.5 5.5h3M19 10v3M17.5 11.5h3', open: 'M14 5h5v5M19 5l-8 8M10 6H6v12h12v-4', x: 'M6 6l12 12M18 6L6 18', re: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6', back: 'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10'};

@@ -1,7 +1,8 @@
 /* NOVA AGENTS · «Tareas y Pendientes» — la sala que revisa tus cosas 24/7 (corre dentro del Worker «sala-exito», cada 10 min).
    · Juan (mensajes): Instagram, correo y avisos de WhatsApp del celular → a quién le debes respuesta
    · Pedro (agenda): citas de hoy y mañana, choques de horario, depósitos y diseños por mandar
-   · Ernesto (proyectos): recordatorios, tareas y proyectos sin moverse de Nova Hub, y lo que tú le cuentas a Zelda
+   · Ernesto (proyectos): recordatorios, tareas y proyectos sin moverse de Nova Hub, lo que tú le cuentas a Zelda y lo que dejaste a medias
+     con Claude, ChatGPT y Gemini (cerebro «Mis IAs» de Neural Brain; solo se lee)
    · Sofía (dinero): pagos que vencen, cargos y depósitos
    · Nico (apps): fallas de tus apps y procesos que dejaron de correr
    · Bere (revisora): revisa a los otros cinco: quita repetidos y lo ya pasado, y dice qué fuente NO se pudo leer
@@ -124,8 +125,19 @@ export function pedro(events, now) {
 }
 
 /* ═════════ Ernesto · proyectos y pendientes ═════════ */
-export function ernesto({hub, ctx, mine}, now) {
+/* Lo que quedó a medias con tus IAs: un renglón por proyecto (lo más nuevo primero), máximo 3, para que no tapen lo demás */
+const IA_N = {claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini'}, CEREBRO = 'https://soobroon-beep.github.io/Neural-Brain-Claude/';
+export function conIAs(ias, now) {
+  const P = new Map();
+  for (const c of arr(ias).sort((a, b) => num(b.at) - num(a.at))) {
+    if (now - num(c.at) > 21 * DAY) continue; const n = clip(c.proyecto || c.title, 60), pend = (Array.isArray(c.pend) ? c.pend : []).map(t => clip(mask(t), 110)).filter(Boolean); if (!n || !pend.length) continue;
+    const k = n.toLowerCase(), p = P.get(k) || {n, at: num(c.at), ia: IA_N[c.ia] || 'tu IA', L: []}; for (const t of pend) if (!p.L.includes(t)) p.L.push(t); P.set(k, p);
+  }
+  return [...P.values()].slice(0, 3).map(p => ({id: safeId(`ias_${hash(p.n)}_${hash(p.L[0])}`), a: 'ernesto', k: 'ias', t: `${p.n}: ${p.L[0]}`, n: `Quedó a medias con ${p.ia} el ${fecha(local(p.at).day)}${p.L.length > 1 ? `. ${p.L.length === 2 ? 'Falta 1 cosa más' : `Faltan ${p.L.length - 1} cosas más`}` : ''}`, p: 34, at: p.at, src: 'ias', url: CEREBRO, do: ''}));
+}
+export function ernesto({hub, ctx, mine, ias}, now) {
   const out = [], hoy = local(now).day, lh = local(now);
+  out.push(...conIAs(ias, now));
   for (const m of arr(mine)) { const due = num(m.due); out.push({id: safeId(m.id), a: 'ernesto', k: 'mio', t: clip(m.t, 110), n: due ? (due < now ? 'Se pasó: era ' : 'Para ') + cuando(due, now) : 'Se lo contaste a Zelda', p: due ? (due < now ? 70 : due - now < DAY ? 66 : 36) : 38, at: num(m.at), due, src: 'mio', do: 'plan', now: !!due && due <= now && now - due < 2 * H}); }
   if (hub && hub.read) {
     for (const r of arr(hub.rec)) { if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.f || '')) continue; const due = localMs(r.f.slice(0, 10), r.f.slice(11)); if (r.f.slice(0, 10) !== hoy && lh.h < 17) continue;
@@ -191,8 +203,8 @@ export function nico({rev, radar}, now) {
 }
 
 /* ═════════ Bere · revisa el trabajo de los demás ═════════ */
-const FRESH = {gmail: 90 * MIN, phone: 26 * H, ig: 15 * MIN, cal: 15 * MIN, hub: 15 * MIN, apps: 9 * H};
-export const SRC = {ig: 'Instagram', gmail: 'Correo y calendarios', phone: 'WhatsApp y banco del celular', cal: 'Agenda de tatuajes', hub: 'Nova Hub', apps: 'Tus apps'};
+const FRESH = {gmail: 90 * MIN, phone: 26 * H, ig: 15 * MIN, cal: 15 * MIN, hub: 15 * MIN, ias: 15 * MIN, apps: 9 * H};
+export const SRC = {ig: 'Instagram', gmail: 'Correo y calendarios', phone: 'WhatsApp y banco del celular', cal: 'Agenda de tatuajes', hub: 'Nova Hub', ias: 'Neural Brain', apps: 'Tus apps'};
 export function bere(items, sources, acts, now) {
   const checks = [], start = items.length;
   let L = items.filter(i => i && i.id && i.t && isFinite(i.p) && i.a); const rotos = start - L.length;
@@ -248,15 +260,16 @@ export async function vuelta(env, deps, {now = Date.now(), quiet = false} = {}) 
   const pc = (await fsGet(sa, D(uid, 'personal_cfg'))) || {}; if (!pc.at) return null; // hasta que abras la sala por primera vez no hace nada
   const cfg = cleanCfg(pc), sources = {}, take = async (k, on, fn) => { const s = sources[k] = {on: !!on, at: now}; if (!on) return null; try { return await fn(s); } catch { s.err = true; return null; } };
   const [inn, act, prev] = await Promise.all(['personal_in', 'personal_act', 'personal_srv'].map(n => fsGet(sa, D(uid, n)).then(x => x || {}))), old = J(prev.s), acts = Object.fromEntries(Object.entries(act).filter(([, v]) => v && typeof v === 'object'));
-  const [dm, rev, radar, ctx, hub, cal] = await Promise.all([
+  const [dm, rev, radar, ctx, hub, cal, ias] = await Promise.all([
     take('ig', gc.igToken, () => fsGet(sa, D(uid, 'exito_dm'))), take('apps', true, async s => { const d = await fsGet(sa, D(uid, 'sala_revision')); s.at = num(d && d.at); if (!d) s.on = false; return d; }),
     fsGet(sa, D(uid, 'radar_srv')).catch(() => null), fsGet(sa, D(uid, 'sala_ctx')).catch(() => null),
     take('hub', pc.hubKey && env.NOVA, async s => { const r = await env.NOVA.fetch('https://nova-hub-push/widget/resumen', {headers: {authorization: 'Bearer ' + pc.hubKey}}), j = await r.json(); if (!r.ok) throw new Error('hub'); if (!j.read) s.on = false; return j; }),
-    take('cal', gc.calendarId, () => leerCal(sa, gc.calendarId, now, deps.gToken))]);
+    take('cal', gc.calendarId, () => leerCal(sa, gc.calendarId, now, deps.gToken)),
+    take('ias', deps.ias && (gc.nbUid || gc.email), () => deps.ias(sa, gc))]);
   const G = J(inn.gmail), GC = J(inn.gcal), notis = Object.entries(inn).filter(([k]) => /^w_/.test(k)).map(([, v]) => v), mon = Object.entries(inn).filter(([k]) => /^m_/.test(k)).map(([, v]) => v), mine = Object.entries(inn).filter(([k]) => /^mio_/.test(k)).map(([, v]) => v);
   sources.gmail = {on: !!num(inn.beat_gmail), at: num(inn.beat_gmail)}; sources.phone = {on: !!num(inn.beat_phone), at: num(inn.beat_phone)};
   const mails = arr(G.items), tri = cfg.mailAI ? await triage(env, mails, old.tri, now) : {}, money = mergeMoney(mon).slice(0, 80);
-  const run = {juan: () => juan({dm, mails, tri, notis}, now), pedro: () => pedro(mergeEvents(cal, GC.items), now), ernesto: () => ernesto({hub, ctx: ctx && ctx.novahub, mine}, now), sofia: () => sofia({money, pays: cfg.pays, dm}, cfg, now), nico: () => nico({rev, radar}, now)};
+  const run = {juan: () => juan({dm, mails, tri, notis}, now), pedro: () => pedro(mergeEvents(cal, GC.items), now), ernesto: () => ernesto({hub, ctx: ctx && ctx.novahub, mine, ias}, now), sofia: () => sofia({money, pays: cfg.pays, dm}, cfg, now), nico: () => nico({rev, radar}, now)};
   const got = {}, raw = [], rotas = []; for (const [k, f] of Object.entries(run)) { try { got[k] = f(); raw.push(...got[k]); } catch { got[k] = null; rotas.push(k); } } // si un agente truena, los demás siguen
   const R = bere(raw, sources, acts, now); if (rotas.length) R.checks.unshift({t: 'Los cinco agentes terminaron', ok: false, n: 'Falló: ' + rotas.map(k => ({juan: 'Juan', pedro: 'Pedro', ernesto: 'Ernesto', sofia: 'Sofía', nico: 'Nico'})[k]).join(', ')}); else R.checks.unshift({t: 'Los cinco agentes terminaron', ok: true, n: ''});
   const open = R.items.filter(i => isOpen(i, acts, now)), sent = Object.fromEntries(Object.entries(old.sent || {}).filter(([, t]) => now - num(t) < 4 * DAY)); let digest = old.digest || null, hist = arr(old.hist), push = old.push || {};
