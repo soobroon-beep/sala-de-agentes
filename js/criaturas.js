@@ -1,8 +1,8 @@
-/* NOVA AGENTS · criaturas espaciales en 3D (los 20 personajes de Víctor).
+/* NOVA AGENTS · criaturas espaciales en 3D: los 20 dibujos de Víctor tal cual, puestos sobre su volumen y animados.
    Uso: <nova-bot tipo="orbita" k="id-del-agente" mood="idle" style="--s:96px"></nova-bot>
    · mood: idle (respira, mira y parpadea) · think (trabaja) · talk (habla) · happy (celebra) · sad (algo salió mal)
    · Te siguen con la mirada, saludan si pasas el cursor y saltan si los tocas.
-   · Ligero: un solo motor 3D para todos (js/criaturas-3d.js, se carga hasta que se necesita) y solo se dibujan los que están en pantalla.
+   · Ligero: un solo motor 3D para todos (js/criaturas-3d.js y el dibujo de cada uno en criaturas/, se cargan hasta que se necesitan) y solo se dibujan los que están en pantalla.
    · Sin 3D (equipo viejo, «reducir movimiento» o tamaños muy chicos) se ve su retrato fijo sin fondo: icons/nova/. */
 (function () {
   'use strict';
@@ -11,7 +11,7 @@
   const NAMES = {orbita: 'Órbita', asteroide: 'Magma', nebulosa: 'Nébula', saturno: 'Saturno', agujero: 'Abismo', cristal: 'Amatista', mercurio: 'Mercurio', sol: 'Sol', rover: 'Rover', cometa: 'Cometa', estrella: 'Topacio', capsula: 'Engrane', galaxia: 'Galaxia', satelite: 'Coral', brote: 'Brote', astronauta: 'Astro', prisma: 'Prisma', circuito: 'Circuito', nave: 'Nave', vortice: 'Vórtice'};
   const IDS = Object.keys(NAMES), OLD = () => (window.SalaRooms && window.SalaRooms.ICON_OLD) || {};
   const id = k => NAMES[k] ? k : OLD()[k] || 'orbita';
-  const img = k => `${BASE}icons/nova/${id(k)}.webp`;
+  const img = k => `${BASE}icons/nova/${id(k)}.webp?v=2`;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const html = (k, s, o) => `<nova-bot tipo="${id(k)}"${o && o.k ? ` k="${esc(o.k)}"` : ''}${o && o.mood ? ` mood="${o.mood}"` : ''}${o && o.still ? ' still' : ''} style="--s:${typeof s === 'number' ? s + 'px' : s}"></nova-bot>`;
   const css = document.createElement('style');
@@ -25,7 +25,7 @@
     if (state) return; state = 1;
     try { const c = document.createElement('canvas'); if (!(c.getContext('webgl2'))) { state = -1; return; } } catch (e) { state = -1; return; }
     const s = document.createElement('script'); s.src = BASE + 'js/criaturas-3d.js' + (VER ? '?' + VER : ''); s.async = true;
-    s.onload = () => { try { engine = window.NovaBots3D.start({live, off: () => { state = -1; engine = null; live.forEach(b => b.apaga()); live.clear(); }}); state = 2; } catch (e) { console.warn('Sin 3D: se usan los retratos', e); state = -1; } };
+    s.onload = () => { try { engine = window.NovaBots3D.start({live, base: BASE, off: () => { state = -1; engine = null; live.forEach(b => b.apaga()); live.clear(); }}); state = 2; } catch (e) { console.warn('Sin 3D: se usan los retratos', e); state = -1; } };
     s.onerror = () => { state = -1; }; document.head.appendChild(s);
   }
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { for (const e of es) { const b = e.target; b.enVista = e.isIntersecting; if (e.isIntersecting && b.puede3d()) { live.add(b); if (!state) (window.requestIdleCallback || setTimeout)(boot, {timeout: 600}); } else live.delete(b); } }, {rootMargin: '60px'}) : null;

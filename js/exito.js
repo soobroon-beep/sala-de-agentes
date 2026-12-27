@@ -47,7 +47,7 @@
     {id: 'sofi', g: 'c', name: 'Sofi', role: 'Recepcionista', icon: 'orbita', color: '#00A86B', what: 'Contesta Instagram y junta la info para cotizar'}
   ];
   const AG = Object.fromEntries(TEAM.map(a => [a.name, a]));
-  const av = (a, n) => `<span class="av" style="--c:${a.color};width:${n}px;height:${n}px">${window.NovaBots ? window.NovaBots.html(a.icon, n, {k: a.id}) : `<img src="${BASE}icons/nova/${a.icon}.webp" alt="">`}</span>`;
+  const av = (a, n) => `<span class="av" style="--c:${a.color};width:${n}px;height:${n}px">${window.NovaBots ? window.NovaBots.html(a.icon, n, {k: a.id}) : `<img src="${BASE}icons/nova/${a.icon}.webp?v=2" alt="">`}</span>`;
   const STAGE = {nuevo: ['Nuevo', ''], recopilando: ['Sofi le pregunta', 'run'], por_cotizar: ['🖋️ Te toca cotizar', 'tu'], cotizado: ['Cotizado', ''], espera_deposito: ['Esperando depósito', 'run'],
     por_confirmar: ['💸 Dice que depositó', 'tu'], agendando: ['Agendando fecha', 'tu'], agendado: ['📅 Agendado', 'ok'], manual: ['Lo llevas tú', ''], no_cliente: ['Otro tema (Sofi no contesta)', 'mute']};
   const ST = {nuevo: ['En fila', ''], editando: ['Editando…', 'run'], revisar: ['Para revisar', 'tu'], aprobado: ['Programado', 'ok'], publicando: ['Publicando…', 'run'], publicado: ['Publicado', 'ok'], descartado: ['Descartado', 'mute'], error: ['Con error', 'bad']};
