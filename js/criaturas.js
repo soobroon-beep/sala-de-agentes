@@ -1,7 +1,7 @@
 /* NOVA AGENTS · criaturas espaciales en 3D: los 20 dibujos de Víctor tal cual, puestos sobre su volumen y animados.
    Uso: <nova-bot tipo="orbita" k="id-del-agente" mood="idle" style="--s:96px"></nova-bot>
    · mood: idle (respira, mira y parpadea) · think (trabaja) · talk (habla) · happy (celebra) · sad (algo salió mal)
-   · Te siguen con la mirada, saludan si pasas el cursor y saltan si los tocas.
+   · En PC te siguen con la mirada, saludan si pasas el cursor y saltan al hacer clic. En el celular no reaccionan al dedo: flotan y saludan solos, por turnos (js/fluidez.js).
    · Ligero: un solo motor 3D para todos (js/criaturas-3d.js y el dibujo de cada uno en criaturas/, se cargan hasta que se necesitan) y solo se dibujan los que están en pantalla.
    · Sin 3D (equipo viejo, «reducir movimiento» o tamaños muy chicos) se ve su retrato fijo sin fondo: icons/nova/. */
 (function () {
@@ -54,10 +54,12 @@
     puede3d() { return this.isConnected && this.tam >= MIN && ok3d() && !this.hasAttribute('still'); }
     lienzo(px) { if (!this.cv) { this.cv = document.createElement('canvas'); this.appendChild(this.cv); const v = kept.get(this.clave()); if (v) v.cv = this.cv; } if (this.cv.width !== px) this.cv.width = this.cv.height = px; return this.cv; }
     apaga() { this.classList.remove('vivo'); if (this.cv) { this.cv.remove(); this.cv = null; } }
+    saluda() { if (this.st) this.st.hola = performance.now(); }
+    ve(x) { if (this.st) this.st.ve = [x, performance.now() + 1700]; }
     salta() { if (this.st) this.st.salto = performance.now(); }
   }
   customElements.define('nova-bot', NovaBot);
-  /* tocar a un agente (o su tarjeta) lo hace saltar */
-  document.addEventListener('pointerdown', e => { const z = e.target.closest && e.target.closest('nova-bot, .pod, .bx-ag, .crew-c'); const b = z && (z.matches('nova-bot') ? z : z.querySelector('nova-bot')); if (b && b.salta) b.salta(); }, {passive: true});
+  /* en PC, el clic en un agente (o su tarjeta) lo hace saltar */
+  if (!matchMedia('(pointer: coarse)').matches) document.addEventListener('pointerdown', e => { const z = e.target.closest && e.target.closest('nova-bot, .pod, .bx-ag, .crew-c'); const b = z && (z.matches('nova-bot') ? z : z.querySelector('nova-bot')); if (b && b.salta) b.salta(); }, {passive: true});
   window.NovaBots = {IDS, NAMES, id, img, html, get estado() { return state; }};
 })();

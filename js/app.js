@@ -111,7 +111,7 @@
     view.innerHTML = `<section class="home">
       <div class="hi"><div class="hi-f"><i></i><zelda-bot view="full" k="inicio" play style="width:var(--hs);height:var(--hs)"></zelda-bot></div>
         <div class="hi-t"><h1>¿Qué equipo armamos hoy?</h1><p>${solos} de tus ${sp.length} equipos trabajan solos, aunque no abras la app.</p>
-          <form class="hi-in" id="hiAsk"><input name="t" autocomplete="off" maxlength="300" placeholder="Quiero una sala que…" aria-label="Dile a Zelda qué sala quieres"><button class="btn pri" type="submit">Crear con Zelda</button></form></div></div>
+          <form class="hi-in" id="hiAsk"><input name="t" autocomplete="off" maxlength="300" placeholder="Quiero una sala que…" aria-label="Dile a Zelda qué sala quieres"><button class="btn pri" type="submit" aria-label="Crear con Zelda"><span>Crear con Zelda</span>${ic('send', 19)}</button></form></div></div>
       <div class="sec-h"><h2>Tus equipos</h2><a href="#/editor/nueva">${ic('plus', 15)}Armar uno paso a paso</a></div>
       <div class="crews">${sp.map(({r, href, badge, lr, sub, n}) => { const o = lr && (OUT[lr.outcome] || [lr.outcome || '', '']); return `<a class="crew-c" href="${href}" style="--c:${r.color}">
           <span class="badge ${badge[1] ? 'live' : ''}">${badge[1] ? '<i class="ld"></i>' : ''}${badge[1] ? '<span class="bg-s">Solo, </span>' : ''}${esc(badge[1] ? badge[0] : 'Cuando lo pides')}</span>${n ? `<span class="cc-n" aria-label="${n} por ver">${n}</span>` : ''}
