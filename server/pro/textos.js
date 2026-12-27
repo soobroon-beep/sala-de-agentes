@@ -13,7 +13,7 @@ function sinChoques(O) {
   return O.map(o => N.has(o) ? N.get(o) && Object.assign({}, o, {from: N.get(o).a, to: N.get(o).b}) : o).filter(Boolean);
 }
 function textos(c) {
-  const {d, L, rec, tit, body, acc, r, K, sty, exact, fin, ft, set, oculto, nid, n, dim, tomas, foto, B, falla, W, H, ORO, PAPEL} = c, h = [], bajo = [], O = exact ? d.overlays || [] : sinChoques(d.overlays || []);
+  const {d, L, rec, tit, body, acc, r, K, sty, exact, fin, ft, set, oculto, nid, n, dim, tomas, foto, B, falla, W, H, ORO, PAPEL, limpio: aseado} = c, h = [], bajo = [], O = exact ? d.overlays || [] : sinChoques(d.overlays || []);
   const claro = acc === '#C8102E' ? PAPEL : acc, trazo = ['anton', 'marker', 'mont', 'bebas', 'oswald'].includes(tit) && !L.suave, fuerte = ['viral', 'oscuro', 'manga'].includes(sty.key);
   const ver = (s, a, b) => { if (a > .001) set(s, {visibility: 'visible'}, a); if (b < fin - .001) set(s, {visibility: 'hidden'}, b); };
   const caja = (a, b, st, dentro, cls) => { const i = nid('t'); ver('#' + i, a, b); h.push(`<div id="${i}" class="tx ${cls || ''}" style="${oculto(a)}${st}">${dentro}</div>`); return i; };
@@ -123,13 +123,13 @@ function textos(c) {
     const G = o.groups || [], modo = o.mode || 'karaoke', COMUN = /^(cuando|porque|entonces|despu[eé]s|todav[ií]a|primero|tambi[eé]n|siempre|nunca|quer[ií]a|estaba|tiene[ns]?|puede[ns]?|quedar?|hacer|donde|desde|hasta|sobre|entre|ellos|ustedes|nosotros|pidieron|mientras|aunque)$/i;
     // sin palabra marcada: resalta la de más peso, un grupo sí y uno no (que tenga ritmo y no canse)
     if (modo === 'karaoke' || modo === 'neon') { let ult = -9; G.forEach((g, i) => { if (g.some(x => x.key)) { ult = i; return; } if (i - ult < 2) return; const q = g.map(x => ({x, p: x.w.replace(/[^\p{L}\d]/gu, '')})).filter(z => (z.p.length >= 6 || /\d/.test(z.p)) && !COMUN.test(z.p)).sort((m, z) => z.p.length - m.p.length)[0]; if (q) { q.x.key = true; ult = i; } }); }
-    const y = H * (o.y || (modo === 'clean' ? .755 : modo === 'word' ? .62 : .635));
+    const y = H * (aseado ? .745 : o.y || (modo === 'clean' ? .755 : modo === 'word' ? .62 : .635)); // en edición limpia van abajo: el tatuaje queda libre
     G.forEach((g, gi) => {
       const a = Math.max(0, g[0].a - .05), u = g[g.length - 1], sig = G[gi + 1], b = Math.min(t9 < fin ? Math.max(t9, a + .2) : fin, sig ? Math.min(sig[0].a - .055, u.b + .45) : u.b + .5); if (b - a < .08 || a >= fin - .1) return;
       if (modo === 'word') { // palabra grande, una por una
         const tx = g.map(x => x.w).join(' ').toUpperCase(), key = g.some(x => x.key), px = Math.min(178, 900 / ancho(tx, 'anton', 1)), i = nid('e'); caja(a, b, `left:0;width:${W}px;top:${Math.round(y)}px;transform:translateY(-50%);text-align:center`, `<div id="${i}" class="gr" style="font:400 ${n(px)}px/1.05 Anton;color:${key ? claro : '#fff'}">${esc(tx)}</div>`); ft('#' + i, {scale: .72, rotation: gi % 2 ? 4 : -4}, {scale: 1, rotation: gi % 2 ? 1.2 : -1.2}, a, .2, 'back.out(2.6)'); return;
       }
-      const limpio = modo === 'clean', cajaB = modo === 'box', base = limpio ? 63 : cajaB ? 62 : 76, ff = limpio || cajaB ? (cajaB ? 'mont8' : 'montl') : body === 'montl' ? 'montl' : 'mont8', fk = limpio || cajaB ? ff : tit, sube = limpio || cajaB ? 1 : ({bebas: 1.95, anton: 1.55, oswald: 1.5, serif: 1.3, marker: 1.45, montl: 1.18, mont: 1.35, mont8: 1.3}[tit] || 1.3);
+      const limpio = modo === 'clean', cajaB = modo === 'box', base = limpio ? 63 : cajaB ? 62 : aseado ? 64 : 76, ff = limpio || cajaB ? (cajaB ? 'mont8' : 'montl') : body === 'montl' ? 'montl' : 'mont8', fk = limpio || cajaB ? ff : tit, sube = limpio || cajaB ? 1 : (aseado ? .82 : 1) * ({bebas: 1.95, anton: 1.55, oswald: 1.5, serif: 1.3, marker: 1.45, montl: 1.18, mont: 1.35, mont8: 1.3}[tit] || 1.3);
       const it = g.map(x => { const t0 = x.key && !limpio && !cajaB && T.MAY[fk] ? x.w.toUpperCase() : x.w, f = x.key ? fk : ff; let px = x.key ? base * sube : base; const w0 = ancho(t0, f, 1) + (x.key && L.marca === 'pincel' ? .3 : 0); px = Math.min(px, 860 / w0); return {t0, f, px, w: w0 * px, x}; }), ren = [[]]; let c0 = 0;
       it.forEach(q => { if (c0 + q.w > 880 && ren[ren.length - 1].length) { ren.push([]); c0 = 0; } ren[ren.length - 1].push(q); c0 += q.w + base * .3; });
       const cuerpo = ren.map(l => `<div class="rs">${l.map(q => { const i = nid('e'), t0 = Math.max(a, q.x.a - .05), marcada = q.x.key && !limpio && !cajaB;

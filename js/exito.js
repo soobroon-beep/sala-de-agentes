@@ -116,11 +116,11 @@
     if (ch) await save(); return ch;
   }
   function anota(f) { guardaLista(); if (!f.done) return; notas.add(f); clearTimeout(notaT); notaT = setTimeout(() => guardaNotas().catch(() => {}), 1500); }
-  const HK = pid => 'h:' + pid;
+  const HK = pid => 'h:' + pid, HN = pid => 'v:' + pid; // borradores: la historia y lo que quiere que narre la voz
   async function guardaHistoria() {
-    clearTimeout(histT); const pid = histPid, b = pid && borr(HK(pid)), p = b && projById(pid); histPid = ''; if (!p) return false;
-    const t = b.t.trim().slice(0, 2000), ch = t !== (p.about || ''); if (ch) { p.about = t; p.aboutAt = Date.now(); await save(); }
-    const n = borr(HK(pid)); if (n && n.t === b.t) borrSet(HK(pid), null); return ch;
+    clearTimeout(histT); const pid = histPid, L = pid ? [[HK(pid), 'about'], [HN(pid), 'narra']].map(([k, c]) => ({k, c, b: borr(k)})).filter(x => x.b) : [], p = L.length && projById(pid); histPid = ''; if (!p) return false; let ch = false;
+    L.forEach(x => { const t = x.b.t.trim().slice(0, 2000); if (t !== (p[x.c] || '')) { p[x.c] = t; ch = true; } }); if (ch) { p.aboutAt = Date.now(); await save(); }
+    L.forEach(x => { const n = borr(x.k); if (n && n.t === x.b.t) borrSet(x.k, null); }); return ch;
   }
   /* descripción de un archivo ya subido, desde «Material subido» */
   let matT = 0;
@@ -133,7 +133,7 @@
   }
   function rescata(id) {
     const p = projById(id); if (!p || !loaded) return; if (!escribe()) guardaMat().catch(() => {});
-    const h = borr(HK(id)); if (h && !histPid) { if ((p.aboutAt || 0) > h.at) borrSet(HK(id), null); else { histPid = id; guardaHistoria().catch(() => {}); } }
+    if (!histPid) { [HK(id), HN(id)].forEach(k => { const h = borr(k); if (h && (p.aboutAt || 0) > h.at) borrSet(k, null); }); if (borr(HK(id)) || borr(HN(id))) { histPid = id; guardaHistoria().catch(() => {}); } }
     if (upl && (upl.pid === id || upl.busy || upl.files.some(falta))) return;
     const b = borr(id); if (!b || !b.files) return; const old = Date.now() - b.at > 864e5; let anotado = false;
     const files = b.files.map(x => {
@@ -325,6 +325,7 @@
   .ex .x-chips{display:flex;flex-wrap:wrap;gap:8px}
   .ex .x-chips button{flex:1 1 auto;min-height:40px;padding:8px 12px;border-radius:20px;border:1px solid var(--ln);background:transparent;color:var(--tx);font-family:inherit;font-weight:500;font-size:13.5px;line-height:1.2;cursor:pointer}
   .ex .x-chips button:hover{border-color:var(--a)}
+  .ex .x-chips button.on{background:var(--a);border-color:var(--a);color:#000;font-weight:700}
   .ex .x-date{position:relative;overflow:hidden}.ex .x-date input{position:absolute!important;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;border:0!important}
   /* campos */
   .ex .in{display:block;width:100%;margin:0;padding:11px 12px;border-radius:12px;border:1px solid var(--ln)!important;background:var(--in)!important;color:var(--tx);font-family:inherit;font-weight:400;font-size:16px;line-height:1.4;resize:vertical}
@@ -448,12 +449,18 @@
   }
 
   /* ───────── Proyectos ───────── */
+  const EJ_H = 'Ej. Lo tatué en una expo. Es el perrito de mi cliente y quería llevarlo siempre con él.', EJ_N = 'Ej. Cuenta cómo me fue en la expo, en qué categoría concursé y qué sentí. Al final enseña al perrito terminado.';
+  const DURA = [[0, 'Automática'], [30, '30 s'], [45, '45 s'], [60, '1 min'], [90, '1:30'], [120, '2 min']];
+  /* lo que va a decir la voz y cuánto dura: manda sobre lo que se le ocurra al equipo */
+  const cNarra = (p, v) => `<label class="x-f"><span>¿Qué quieres que narre la voz?</span><small>De qué va el video y qué datos debe decir. Esto manda sobre todo lo demás.</small><textarea class="in" rows="4" data-pn="${p.id}" placeholder="${EJ_N}">${esc(v ? v.t : p.narra || '')}</textarea></label>
+      <div class="x-f"><span>Duración del video</span><small>Automática: corto si subes poco, más largo si subes mucho.</small></div><div class="x-chips" style="margin-bottom:14px">${DURA.map(([n, t]) => `<button data-a="exSecs" data-id="${p.id}" data-n="${n}" class="${(+p.secs || 0) === n ? 'on' : ''}" aria-pressed="${(+p.secs || 0) === n}">${t}</button>`).join('')}</div>`;
   function vProyectos() {
     const ps = projs().sort((a, b) => (b.at || 0) - (a.at || 0));
     const line = p => { const pc = pieces().filter(x => x.s.projectId === p.id), rev = pc.filter(needsYou).length, pub = pc.filter(x => x.s.status === 'publicado').length, wk = pc.filter(x => ['nuevo', 'editando'].includes(x.s.status)).length, nf = (p.files || []).filter(f => !f.deleted).length;
       return `<a class="ex-proj" href="#/exito/proyectos/${p.id}"><span class="ex-pe">${firma(p)}</span><div><b>${esc(p.name)}</b><small>${[nf ? nf + (nf === 1 ? ' archivo' : ' archivos') : 'Sin material', wk ? 'editando…' : '', pub ? pub + (pub === 1 ? ' publicado' : ' publicados') : ''].filter(Boolean).join(' · ')}</small>${rev ? `<small><em>${rev} por revisar</em></small>` : ''}</div><span>›</span></a>`; };
     const nv = borr('nuevo') || {}, form = `<label class="x-f"><span>Nombre</span><input class="in" data-a="exPName" placeholder="Ej. Koi en antebrazo" value="${esc(nv.n || '')}"></label>
-      <label class="x-f"><span>¿Cuál es la historia?</span><small>Quién es, por qué se lo hizo y cuál fue el reto.</small><textarea class="in" rows="4" data-a="exPAbout" placeholder="Ej. Llevaba años haciéndose tatuajes chiquitos y por fin se animó a una pieza grande.">${esc(nv.t || '')}</textarea></label>
+      <label class="x-f"><span>¿Cuál es la historia?</span><small>Dónde fue, quién es el cliente y por qué eligió ese tatuaje.</small><textarea class="in" rows="4" data-a="exPAbout" placeholder="${EJ_H}">${esc(nv.t || '')}</textarea></label>
+      <label class="x-f"><span>¿Qué quieres que narre la voz?</span><small>De qué va el video y qué datos debe decir.</small><textarea class="in" rows="4" data-a="exPNarra" placeholder="${EJ_N}">${esc(nv.v || '')}</textarea></label>
       <button class="btn pri" data-a="exPNew">Crear proyecto</button>`;
     return ps.length ? `<div class="x-solo">${fold('nuevo', '➕', 'Nuevo proyecto', '', form)}</div><h3 class="x-h">Mis proyectos</h3>${ps.map(line).join('')}`
       : `<div class="x-card"><h3 class="x-t">Crea tu primer proyecto</h3><p class="x-m">Uno por tatuaje, cliente o tema. El material de cada uno no se revuelve con otro.</p>${form}</div>`;
@@ -475,7 +482,7 @@
     const left = u.files.filter(falta).length, ghosts = u.files.some(f => f.ghost), vid = f => /^video/.test(f.file.type) || /\.(mp4|mov|m4v|webm|3gp)$/i.test(f.file.name);
     if (INK) return proyectoPasos(p, u, files, pc, left, ghosts, vid, hb);
     return `<div class="x-card"><div class="x-ph"><button class="ex-pe" data-a="exPEmoji" data-id="${id}" aria-label="Cambiar ícono">${firma(p)}</button><div><h3 class="x-t">${esc(p.name)}</h3><p class="x-m">${files.length} ${files.length === 1 ? 'archivo' : 'archivos'} · ${pc.length} ${pc.length === 1 ? 'pieza' : 'piezas'}</p></div></div>
-      <label class="x-f"><span>¿Cuál es la historia?</span><small>¿Quién es el cliente, por qué se lo hizo y cuál fue el reto? Entre más cuentes, mejor queda el video.</small><textarea class="in" rows="4" data-pa="${id}" placeholder="Ej. Llevaba años haciéndose tatuajes chiquitos y por fin se animó a una pieza grande: vamos a cubrirlos todos con una catrina.">${esc(hb ? hb.t : p.about || '')}</textarea></label></div>
+      <label class="x-f"><span>¿Cuál es la historia?</span><small>Dónde fue, quién es el cliente y por qué eligió ese tatuaje.</small><textarea class="in" rows="4" data-pa="${id}" placeholder="${EJ_H}">${esc(hb ? hb.t : p.about || '')}</textarea></label>${cNarra(p, borr(HN(id)))}</div>
       <div class="x-card"><h3 class="x-t">Subir material</h3><p class="x-m">Súbelos en el orden en que pasó. Todo se usa en un solo Reel que cuenta la historia.</p>
       <div class="x-two"><button class="btn ${u.files.length ? '' : 'pri'} ex-pick" data-a="exPick" data-t="video" data-pid="${id}">🎬 Videos</button><button class="btn ${u.files.length ? '' : 'pri'} ex-pick-f" data-a="exPick" data-t="image" data-pid="${id}">📷 Fotos</button></div>
       ${u.files.length ? `<div class="ex-upst ex-alert">${upStatus(u)}</div>
@@ -497,9 +504,9 @@
 /* Dentro de INKBOT el proyecto va por pasos: contar la historia → subir y describir → tu contenido. Lo terminado se sella y se recoge. */
   let pasoP = '', pasoN = 0, pasoDe = 0;
   function proyectoPasos(p, u, files, pc, left, ghosts, vid, hb) {
-    const id = p.id, about = hb ? hb.t : p.about || '', rev = pc.filter(needsYou).length, subio = files.length > 0 && !u.busy && !left && !ghosts, mk = u.busy ? '' : makingCard(p);
-    if (pasoP !== id) { pasoP = id; pasoDe = 0; pasoN = u.files.length ? 2 : rev || files.length ? 3 : about.trim() ? 2 : 1; }
-    const ok = {1: !!about.trim(), 2: subio && !u.files.length, 3: false}, n = pasoN;
+    const id = p.id, about = hb ? hb.t : p.about || '', nb = borr(HN(id)), narra = nb ? nb.t : p.narra || '', rev = pc.filter(needsYou).length, subio = files.length > 0 && !u.busy && !left && !ghosts, mk = u.busy ? '' : makingCard(p);
+    if (pasoP !== id) { pasoP = id; pasoDe = 0; pasoN = u.files.length ? 2 : rev || files.length ? 3 : about.trim() && narra.trim() ? 2 : 1; }
+    const ok = {1: !!(about.trim() || narra.trim()), 2: subio && !u.files.length, 3: false}, n = pasoN;
     const paso = (k, t, res, body) => `<section class="paso ${k === n ? 'on listo' : ok[k] ? 'ok' : 'wait'}" data-k="${k}"><button type="button" class="paso-h" data-a="exPaso" data-n="${k}" aria-expanded="${k === n}">${INK.sello(k)}<span><b>${t}</b><em>${res}</em></span>${INK.ic('editar', 's')}</button><div class="paso-c"><div class="paso-in"><div class="paso-pad">${k === n ? body : ''}</div></div></div></section>`;
     const fila = (f, i) => `<div class="ex-file"><div class="x-th">${!f.url ? (vid(f) ? '🎬' : '📷') : vid(f) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span data-bn="${i}"${f.done ? ' data-ok="1"' : ''}>${f.done ? '✅' : i + 1}</span></div>
         <div><b>${esc(f.file.name)}</b><small data-bs="${i}">${(f.file.size / 1048576).toFixed(1)} MB${f.done ? ' · subido' : f.ghost ? ' · falta subirlo' : ''}</small></div><button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button>
@@ -507,7 +514,7 @@
         ${vid(f) ? `<label class="x-sw"><span>Es un Reel viral de otra cuenta<small>No se publica, solo copiamos su ritmo</small></span><input type="checkbox" data-a="exRefCk" data-i="${i}" ${f.ref ? 'checked' : ''}></label>` : ''}</div></div>`;
     const desc = u.files.filter(f => (f.note || '').trim()).length;
     return `<div class="x-ph x-solo-ph"><button class="ex-pe" data-a="exPEmoji" data-id="${id}" aria-label="Cambiar color">${firma(p)}</button><div><h3 class="x-t">${esc(p.name)}</h3><p class="x-m">${files.length} ${files.length === 1 ? 'archivo' : 'archivos'}, ${pc.length} ${pc.length === 1 ? 'pieza' : 'piezas'}</p></div></div>
-      <div class="pasos">${paso(1, 'Cuenta la historia', esc(about.trim().slice(0, 90)) || 'Quién es y por qué se lo hizo', `<p class="x-m">¿Quién es el cliente, por qué se lo hizo y cuál fue el reto? Entre más cuentes, mejor queda.</p><textarea class="in" rows="5" data-pa="${id}" placeholder="Ej. Llevaba años haciéndose tatuajes chiquitos y por fin se animó a una pieza grande: vamos a cubrirlos todos con una catrina.">${esc(about)}</textarea><button class="btn pri" data-a="exPaso" data-n="2">Continuar</button>`)}
+      <div class="pasos">${paso(1, 'Historia y narración', esc((narra.trim() || about.trim()).slice(0, 90)) || 'De qué va el video y qué dice la voz', `<label class="x-f"><span>¿Cuál es la historia?</span><small>Dónde fue, quién es el cliente y por qué eligió ese tatuaje.</small><textarea class="in" rows="4" data-pa="${id}" placeholder="${EJ_H}">${esc(about)}</textarea></label>${cNarra(p, nb)}<button class="btn pri" data-a="exPaso" data-n="2">Continuar</button>`)}
       ${paso(2, 'Sube y describe', u.busy ? 'Subiendo…' : files.length ? files.length + (files.length === 1 ? ' archivo subido' : ' archivos subidos') : 'Videos y fotos del tatuaje', `<p class="x-m">Súbelos en el orden en que pasó: juntos cuentan la historia.</p>
         <div class="x-two">${[['video', '🎬', 'Videos'], ['image', '📷', 'Fotos']].map(([t, e, l]) => `<button class="btn x-sube" data-a="exPick" data-t="${t}" data-pid="${id}">${e}<b>${l}</b></button>`).join('')}</div>
         ${u.files.length ? `<div class="ex-upst ex-alert" role="status">${upStatus(u)}</div>
@@ -701,9 +708,10 @@
       else if (a === 'exForce') { if (upl && upl.busy) { upl.note = 'Forzando la subida…'; forzar(); paintUp(); } }
       else if (a === 'exPNew') {
         const n = ($('[data-a="exPName"]').value || '').trim(); if (!n) return toast('Ponle nombre al proyecto');
-        const pid = 'p' + uid(); D.projects.push({id: pid, name: n.slice(0, 60), about: ($('[data-a="exPAbout"]').value || '').trim().slice(0, 2000), emoji: EMOJIS[D.projects.length % EMOJIS.length], files: [], at: Date.now()});
+        const pid = 'p' + uid(); D.projects.push({id: pid, name: n.slice(0, 60), about: ($('[data-a="exPAbout"]').value || '').trim().slice(0, 2000), narra: ($('[data-a="exPNarra"]').value || '').trim().slice(0, 2000), emoji: EMOJIS[D.projects.length % EMOJIS.length], files: [], at: Date.now()});
         await save(); borrSet('nuevo', null); location.hash = '#/exito/proyectos/' + pid;
       }
+      else if (a === 'exSecs') { const p = projById(id), n = +b.dataset.n; await guardaHistoria().catch(() => {}); p.secs = n; await save(); $$('[data-a="exSecs"]').forEach(x => { const on = +x.dataset.n === n; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); toast(n ? 'Tus próximos videos de este proyecto duran ' + (DURA.find(x => x[0] === n) || [])[1] : 'Duración automática'); }
       else if (a === 'exPEmoji') { const p = projById(id), k = EMOJIS.indexOf(p.emoji); p.emoji = EMOJIS[(k + 1) % EMOJIS.length]; await save(); paint(); }
       else if (a === 'exMore') { projById(id).more = Date.now(); await save(); toast('✨ Listo: en la siguiente vuelta (máx. 1 hora) el equipo saca más contenido con ángulos nuevos.'); }
       else if (a === 'exPDel') { if (!confirm('¿Borrar este proyecto y su contenido de la Sala? (Tus archivos se quedan en tu Drive.)')) return; projById(id).deleted = Date.now(); await save(); location.hash = '#/exito/proyectos'; }
@@ -746,7 +754,7 @@
     }
     if (t.dataset.a === 'exWhen' && t.value) { setDec(t.dataset.id, {when: Date.parse(t.value + ':00-06:00')}); await save(); toast('📅 Fecha cambiada'); }
     else if (t.dataset.mn) await guardaMat().then(ch => ch && toast('Guardado')).catch(err => toast('⚠ ' + err.message));
-    else if (t.dataset.pa) { histPid = t.dataset.pa; borrSet(HK(histPid), {t: t.value, at: Date.now()}); await guardaHistoria().then(ch => ch && toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
+    else if (t.dataset.pa || t.dataset.pn) { histPid = t.dataset.pa || t.dataset.pn; borrSet((t.dataset.pa ? HK : HN)(histPid), {t: t.value, at: Date.now()}); await guardaHistoria().then(ch => ch && toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
     else if (t.dataset.c) { const k = t.dataset.c; D.cfg[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? +t.value : t.value.trim(); await save().then(() => toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
   });
   document.addEventListener('input', e => {
@@ -756,8 +764,8 @@
       borrSet('n:' + t.dataset.mn, {t: t.value, at: Date.now()}); clearTimeout(matT); matT = setTimeout(() => guardaMat().catch(() => {}), 1500);
       const f = upl && upl.files.find(x => x.saved && x.saved.driveId === t.dataset.mn); if (f) { f.note = t.value; guardaLista(); }
     }
-    else if (t.dataset.pa) { histPid = t.dataset.pa; borrSet(HK(histPid), {t: t.value, at: Date.now()}); clearTimeout(histT); histT = setTimeout(() => guardaHistoria().catch(() => {}), 1500); }
-    else if (t.dataset.a === 'exPName' || t.dataset.a === 'exPAbout') borrSet('nuevo', {n: $('[data-a="exPName"]').value, t: $('[data-a="exPAbout"]').value});
+    else if (t.dataset.pa || t.dataset.pn) { histPid = t.dataset.pa || t.dataset.pn; borrSet((t.dataset.pa ? HK : HN)(histPid), {t: t.value, at: Date.now()}); clearTimeout(histT); histT = setTimeout(() => guardaHistoria().catch(() => {}), 1500); }
+    else if (['exPName', 'exPAbout', 'exPNarra'].includes(t.dataset.a)) borrSet('nuevo', {n: $('[data-a="exPName"]').value, t: $('[data-a="exPAbout"]').value, v: $('[data-a="exPNarra"]').value});
   });
 
   /* El selector de archivos vive FUERA de la pantalla que se redibuja: si paint() lo reemplaza mientras eliges

@@ -31,6 +31,8 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 ## Agentes del Éxito (contenido)
 - Nada se publica sin su Sí. Publicar a la hora programada, con portada llamativa. En TikTok solo se deja en borradores.
 - 4–5 publicaciones por semana. InkBot decide tomas, voz, música y textos (`server/inkbot-render.js`) y el Editor Pro hace la edición final con HyperFrames (`server/pro/`); si falla, termina InkBot. No agregar otro editor. La edición la dirige el equipo, toma por toma: Ciro la idea, Remi cortes y cámara, Dara composición y texto, Iris revisa. Nunca al azar ni con plantillas fijas; aprende de lo que él califica o pide cambiar, y al rehacer cambia solo lo que pidió.
+- Edición limpia por defecto (receta `efectos: limpio`, tabla `LIMPIO` de `banco.js`, `revisaLimpio`): pantalla completa, cortes directos, 2 fundidos como mucho, sin composiciones ni golpes, y el resultado solo al final. Transiciones y composiciones solo si él las pide (`quiereEfectos`). En el proyecto, `narra` es lo que quiere que diga la voz y `secs` la duración exacta.
+- En `tomas.js` el estabilizador lleva `copy` antes: sin eso, ffmpeg 8 deshace la imagen.
 
 ## Cripto Nahual (`#/nahual`)
 - Todo gratis. Nada se publica sin su Sí (o en modo Automático, si él lo elige). Lo aprobado sale solo a la mejor hora. Todo lo que va a X va también a Discord, y los videos también.

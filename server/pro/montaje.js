@@ -32,7 +32,7 @@ function pasosDe(d, hasta) {
   while (v.length > 4) v.splice(v.findIndex(x => !x.nombre) >= 0 ? v.findIndex(x => !x.nombre) : 1, 1); return v;
 }
 function elige(d) {
-  const E = escenas(d); E.forEach(e => { e.m = ''; }); if (d.exact || d.shots.some(s => s.exact) || (d.overlays || []).some(o => o.type === 'split')) return E;
+  const E = escenas(d); E.forEach(e => { e.m = ''; }); if ((d.receta || {}).efectos === 'limpio' || d.exact || d.shots.some(s => s.exact) || (d.overlays || []).some(o => o.type === 'split')) return E;
   const pon = (e, m) => { const i = E.indexOf(e); if (i < 0 || e.m || E.filter(x => x.m).length >= MAXIMO || E.filter(x => x.m === m).length >= (m === 'marco' ? 2 : 1) || (E[i - 1] || {}).m || (E[i + 1] || {}).m || !cabe(d, e, m)) return false; e.m = m; return true; };
   E.forEach(e => { const s = (d.scenes || [])[e.scene]; if (s && s.montaje) pon(e, s.montaje); }); // lo que pidió la IA
   const pro = E.filter(e => e.role === 'process'), rev = E.filter(e => e.role === 'reveal'), r = rng(d.seed || 7), min = d.T > 24 ? 2 : 1, R = (d.receta || {}).montajes || [], hay = () => E.filter(e => e.m).length;

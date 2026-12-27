@@ -45,8 +45,8 @@ async function toma(j) {
   const k = nudos(j.s || {speed: 1}, j.D, j.pre || 0, j.post || 0), a = j.start + k[0][0], ss = Math.max(0, a), off = j.start - ss, need = k[k.length - 1][0] - k[0][0], tot = (j.pre || 0) + j.D + (j.post || 0);
   const ar = j.ow / j.oh, cov = j.w0 / j.h0 > ar ? [j.h0 * ar, j.h0] : [j.w0, j.w0 / ar], cw = par(cl(cov[0] / j.z, 16, j.w0)), ch = par(cl(cov[1] / j.z, 16, j.h0)); // recorte en el archivo original
   const {expr} = setpts(k, off), v = []; let trf = '';
-  if (j.stab) { // estabilizador de dos pasadas (solo clips movidos)
-    trf = j.out + '.trf'; try { await ff(['-ss', n4(ss), '-t', n4(need + .4), '-i', j.src, '-vf', `vidstabdetect=shakiness=5:accuracy=6:stepsize=12:result=${trf}`, '-f', 'null', '-']); v.push(`vidstabtransform=input=${trf}:smoothing=18:zoom=3:optzoom=0:interpol=bilinear`); } catch { trf = ''; }
+  if (j.stab) { // estabilizador de dos pasadas (solo clips movidos). «copy» es obligatorio: sin él, ffmpeg 8 escribe sobre los cuadros que el decodificador aún usa y la toma se deshace
+    trf = j.out + '.trf'; try { await ff(['-ss', n4(ss), '-t', n4(need + .4), '-i', j.src, '-vf', `vidstabdetect=shakiness=5:accuracy=6:stepsize=12:result=${trf}`, '-f', 'null', '-']); v.push('copy', `vidstabtransform=input=${trf}:smoothing=18:zoom=3:optzoom=0:interpol=bilinear`); } catch { trf = ''; }
   }
   v.push(`crop=w=${cw}:h=${ch}:x='clip((${sigue(j.track, 1, j.cx, ss)})*iw-ow/2,0,iw-ow)':y='clip((${sigue(j.track, 2, j.cy, ss)})*ih-oh/2,0,ih-oh)'`);
   if ((j.s && j.s.speed || 1) >= 1.6) v.push('tmix=frames=2'); // lo rápido lleva desenfoque de movimiento natural

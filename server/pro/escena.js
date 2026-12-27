@@ -17,7 +17,11 @@ const LOOK = {
   lujo: {tit: 'serif', sub: 'montl', tinta: '#F0C869', marca: 'color', mancha: 'humo', borde: '#E8B64A', suave: 1}
 };
 
+/* edición limpia: sin golpes, destellos, pulsos ni ruido, y con los colores reales del tatuaje */
+const aseo = d => Object.assign({}, d, {impacts: [], beats: [], downs: [], heart: null, speedAt: null, grade: ['base', 'calido', 'suave'].includes(d.grade) ? d.grade : 'base', shots: d.shots.map(s => Object.assign({}, s, {flash: false, hit: false, punch: false})),
+  sty: Object.assign({}, d.sty, {leaks: 0, scan: 0, halftone: false, bars: false, beatZoom: 0, beatFlash: 0, hanko: false, grain: .02, k: .6})});
 function arma(d, dims) { // dims: {archivo: {w, h, dur}} tamaño real de cada archivo
+  const limpio = (d.receta || {}).efectos === 'limpio'; if (limpio) d = aseo(d);
   const sty = d.sty || {}, L = LOOK[sty.key] || LOOK.viral, K = cl(sty.k || 1, .5, 1.5), exact = !!d.exact, r = M.rng((d.seed || 1) + 5), FPS = d.fps || 30, fin = d.T;
   const tit = T.F[(sty.hook || {}).font] ? sty.hook.font : L.tit, body = T.F[(sty.text || {}).font] ? sty.text.font : L.sub, acc = sty.accent && sty.accent !== '#ffffff' ? sty.accent : L.tinta;
   const B = M.bloques(d), OPS = [], CAPAS = [], TX = [], tomas = [], medios = [];
@@ -54,7 +58,7 @@ function arma(d, dims) { // dims: {archivo: {w, h, dur}} tamaño real de cada ar
   const TODO = {w: W, h: H};
   /* ── cámara: movimientos que pide Remi. Todo se mueve sobre una toma ya encuadrada, con margen para que nunca se vea la orilla ── */
   let lado = 1;
-  function camara(sel, cam, a, D, box, fuerza = 1) {
+  function camara(sel, cam, a, D, box, fuerza = limpio ? .5 : 1) {
     const mx = box.w, my = box.h, z = v => ({scale: n(v)}); lado = -lado;
     if (cam === 'empujon') { const q = Math.min(.55, D * .4); ft(sel, z(1), z(1 + .09 * fuerza), a, q, 'expo.out'); ft(sel, z(1 + .09 * fuerza), z(1 + .125 * fuerza), a + q, D - q, 'none'); }
     else if (cam === 'acerca') ft(sel, z(1), z(1 + .15 * fuerza), a, D, 'power1.in');
@@ -126,7 +130,7 @@ function arma(d, dims) { // dims: {archivo: {w, h, dur}} tamaño real de cada ar
     else if (tr === 'brush') { mancha('brocha', '#r' + i, t0, D * .86); mancha('brocha', N, t0 + D * .14, D * .86); ft(N, {scale: 1.08}, {scale: 1}, t0, D + .3, 'power2.out'); }
     else if (tr === 'blinds') { mancha('persiana', N, t0, D); ft(N, {scale: 1.12}, {scale: 1}, t0, D + .25, 'power2.out'); }
     else if (tr === 'panel') { const q = nid('pl'); TX.push(`<div id="${q}" class="sh" style="visibility:hidden;background:${acc}"></div>`); set('#' + q, {visibility: 'visible'}, t0); ft('#' + q, {xPercent: -101}, {xPercent: 0}, t0, D * .48, 'power3.in'); ft('#' + q, {xPercent: 0}, {xPercent: 101}, t0 + D * .52, D * .48, 'power3.out'); set('#' + q, {visibility: 'hidden'}, t0 + D); set(N, {opacity: 0}, t0 - .001); set(N, {opacity: 1}, t0 + D * .5); }
-    else if (tr === 'dissolve') { if (L.mancha === 'brocha') mancha('brocha', N, t0, D); else if (sty.key !== 'minimal') { mancha('humo', N, t0, D); ft(N, {scale: 1.05}, {scale: 1}, t0, D + .3); } else { ft(N, {opacity: 0}, {opacity: 1}, t0, D, 'sine.inOut'); ft(N, {scale: 1.05}, {scale: 1}, t0, D + .3); } }
+    else if (tr === 'dissolve') { if (limpio) ft(N, {opacity: 0}, {opacity: 1}, t0, D, 'sine.inOut'); else if (L.mancha === 'brocha') mancha('brocha', N, t0, D); else if (sty.key !== 'minimal') { mancha('humo', N, t0, D); ft(N, {scale: 1.05}, {scale: 1}, t0, D + .3); } else { ft(N, {opacity: 0}, {opacity: 1}, t0, D, 'sine.inOut'); ft(N, {scale: 1.05}, {scale: 1}, t0, D + .3); } }
     else if (tr === 'blurdis' || tr === 'leak') { mancha('humo', N, t0, D); ft(N, {filter: 'blur(16px)'}, {filter: 'blur(0px)'}, t0, D * .9); set(N, {filter: 'none'}, t0 + D * .9 + .01); if (tr === 'leak') TX.push(fuga(t0, D + .5)); }
     else if (tr === 'zoom') { ft(A, {scale: 1, filter: 'blur(0px)'}, {scale: 1.7, filter: 'blur(12px)'}, t0, D, 'power2.in'); ft(N, {opacity: 0, scale: .72}, {opacity: 1, scale: 1}, c - .04, sale + .12, 'expo.out'); }
     else if (tr === 'whip' || tr === 'slideL' || tr === 'stretch') { const e = tr === 'slideL' ? 'expo.out' : 'power3.inOut'; ft(A, {xPercent: 0}, {xPercent: tr === 'slideL' ? -34 : -100}, t0, D, e); ft(N, {xPercent: 100}, {xPercent: 0}, t0, D, e); set(A, {filter: 'url(#mov)'}, t0 + .01); set(N, {filter: 'url(#mov)'}, t0 + .01); ft('#movb', {attr: {stdDeviation: '46 0'}}, {attr: {stdDeviation: '0 0'}}, t0, D, 'power2.in'); set(N, {filter: 'none'}, t0 + D + .01); }
@@ -155,12 +159,12 @@ function arma(d, dims) { // dims: {archivo: {w, h, dur}} tamaño real de cada ar
     if (d.heart) d.heart.forEach(t => ft('#pulso', {scale: 1.07}, {scale: 1}, t, .26, 'power2.out'));
     if (sty.beatFlash) { let u = -9; (d.downs || []).forEach(t => { if (t - u < 1.9) return; u = t; TX.push(luz(t, sty.beatFlash * K, .16)); }); }
   }
-  const txt = require('./textos').textos({d, L, rec: d.receta || {}, tit, body, acc, r, K, sty, exact, fin, ft, set, vive, oculto, nid, n, dim, tomas, foto, B, falla, W, H, ORO, PAPEL});
+  const txt = require('./textos').textos({limpio, d, L, rec: d.receta || {}, tit, body, acc, r, K, sty, exact, fin, ft, set, vive, oculto, nid, n, dim, tomas, foto, B, falla, W, H, ORO, PAPEL});
 
   /* ── ambiente ── */
   const AMB = []; const bur = (t, dur) => AMB.push(fuga(t, dur));
   if (!exact) {
-    const R = d.reveal || 0; if (R > 0) { const i = nid('x'); set('#' + i, {visibility: 'visible'}, R + .3); ft('#' + i, {xPercent: -160}, {xPercent: 260}, R + .3, 1.15, 'power1.inOut'); set('#' + i, {visibility: 'hidden'}, R + 1.5); AMB.push(`<div id="${i}" class="brillo" style="visibility:hidden"></div>`); }
+    const R = d.reveal || 0; if (R > 0 && !limpio) { const i = nid('x'); set('#' + i, {visibility: 'visible'}, R + .3); ft('#' + i, {xPercent: -160}, {xPercent: 260}, R + .3, 1.15, 'power1.inOut'); set('#' + i, {visibility: 'hidden'}, R + 1.5); AMB.push(`<div id="${i}" class="brillo" style="visibility:hidden"></div>`); }
     if (sty.leaks) { bur(.1, 3.2); if (R > 6) bur(R - .1, 3.4); for (let t = 9; t < fin - 6; t += 11 + r() * 5) if (Math.abs(t - R) > 5) bur(t, 4); }
     if (d.rays && R) { const i = nid('ry'); AMB.push(`<div id="${i}" class="rayos" style="visibility:hidden"></div>`); set('#' + i, {visibility: 'visible'}, R); ft('#' + i, {opacity: 0, rotation: 0}, {opacity: .5, rotation: 12}, R, 1, 'none'); ft('#' + i, {opacity: .5, rotation: 12}, {opacity: 0, rotation: 44}, R + 1, 3, 'none'); set('#' + i, {visibility: 'hidden'}, R + 4.05); }
     if (d.particles) AMB.push(particulas());
@@ -191,7 +195,7 @@ function arma(d, dims) { // dims: {archivo: {w, h, dur}} tamaño real de cada ar
 .fuga{position:absolute;left:-20%;top:-10%;width:140%;height:120%;mix-blend-mode:screen;background:radial-gradient(42% 60% at 30% 40%,rgba(255,150,60,.55),rgba(255,90,40,.16) 55%,transparent 75%),radial-gradient(26% 80% at 62% 60%,rgba(255,214,150,.42),transparent 70%)}
 .brillo{position:absolute;left:0;top:-20%;width:340px;height:140%;transform:rotate(16deg);mix-blend-mode:screen;background:linear-gradient(90deg,transparent,rgba(255,244,220,.5),transparent)}.rayos{position:absolute;left:${W / 2 - 1500}px;top:${H * .45 - 1500}px;width:3000px;height:3000px;mix-blend-mode:screen;background:repeating-conic-gradient(rgba(255,226,160,.34) 0deg 5deg,transparent 9deg 17deg);-webkit-mask-image:radial-gradient(circle,transparent 12%,#000 26%,transparent 52%)}
 .cinta{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.55) 0 3px,transparent 3px 58px,rgba(120,200,255,.35) 58px 62px,transparent 62px 170px),repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 2px,transparent 2px 6px)}
-#vin{position:absolute;inset:0;background:radial-gradient(78% 62% at 50% 46%,transparent 55%,rgba(0,0,0,.42) 100%),linear-gradient(0deg,rgba(0,0,0,.34),transparent 38%)}#grano{position:absolute;inset:0;background:url(r/grano.png);opacity:${n(gr)}}.barra{position:absolute;left:0;width:100%;height:170px;background:#000}#tinte{position:absolute;inset:0}
+#vin{position:absolute;inset:0;background:radial-gradient(78% 62% at 50% 46%,transparent 55%,rgba(0,0,0,${limpio ? .18 : .42}) 100%),linear-gradient(0deg,rgba(0,0,0,${limpio ? .22 : .34}),transparent 38%)}#grano{position:absolute;inset:0;background:url(r/grano.png);opacity:${n(gr)}}.barra{position:absolute;left:0;width:100%;height:170px;background:#000}#tinte{position:absolute;inset:0}
 .trama{position:absolute;inset:0;mix-blend-mode:multiply;opacity:.2;background:radial-gradient(circle,#000 28%,transparent 30%) 0 0/13px 13px}.vhs{position:absolute;inset:0;opacity:${n((sty.scan || 0) * .8)};background:repeating-linear-gradient(0deg,rgba(0,0,0,.6) 0 2px,transparent 2px 5px)}
 ${txt.css}</style></head><body><div id="root" data-composition-id="root" data-width="${W}" data-height="${H}" data-start="0" data-duration="${n(fin)}">
 <svg width="0" height="0" style="position:absolute"><defs><filter id="mov" x="-20%" y="0" width="140%" height="100%"><feGaussianBlur id="movb" stdDeviation="0 0"/></filter><filter id="rgb" x="-5%" y="0" width="110%" height="100%" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="R"/><feOffset in="R" dx="-16" result="R1"/><feColorMatrix in="SourceGraphic" values="0 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0" result="C"/><feOffset in="C" dx="16" result="C1"/><feBlend in="R1" in2="C1" mode="screen"/></filter></defs></svg>

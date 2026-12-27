@@ -23,9 +23,10 @@ const BANCO = {
     triptico: 'tres tiras verticales del mismo trabajo', ventana: 'ventana panorámica con aire alrededor', comparar: 'antes y ahora partidos, la línea se mueve', mosaico: 'cuatro detalles en cuadrícula'
   },
   cierre: {marco: 'el tatuaje se vuelve cuadro y abajo tu logo', sello: 'pantalla completa y tu logo cae como sello', mancha: 'una mancha de color sube y ahí queda cómo agendar', tarjeta: 'el video sube y aparece una tarjeta de papel con tus datos'},
+  efectos: {limpio: 'edición limpia: tomas largas a pantalla completa, cortes directos y el tatuaje siempre visible (lo normal)', animado: 'con transiciones, composiciones y movimiento (solo si él lo pide)'},
   musica: {taiko: 'tambores japoneses', phonk: 'phonk', trap: 'trap japonés', lofi: 'lo-fi', drill: 'drill oscuro', dembow: 'dembow', epico: 'épico de cine'}
 };
-const PARTES = Object.keys(BANCO), NOMBRES = {look: 'estilo', apertura: 'apertura', gancho: 'título', rotulo: 'rótulos', cambios: 'transiciones', camara: 'cámara', ritmo: 'ritmo', montajes: 'composición', cierre: 'cierre', musica: 'música'};
+const PARTES = Object.keys(BANCO), NOMBRES = {look: 'estilo', apertura: 'apertura', gancho: 'título', rotulo: 'rótulos', cambios: 'transiciones', camara: 'cámara', ritmo: 'ritmo', montajes: 'composición', cierre: 'cierre', efectos: 'efectos', musica: 'música'};
 /* qué le queda bien a cada look (sube la probabilidad, no obliga) */
 const AFIN = {
   viral: {gancho: ['cartel', 'cinta', 'apilado'], cambios: ['barrido', 'paneles', 'golpe', 'seco'], camara: ['empujon', 'mano'], ritmo: ['golpes', 'acelera', 'respira'], musica: ['phonk', 'trap'], cierre: ['tarjeta', 'sello']},
@@ -71,20 +72,25 @@ function descansan(H, G) {
 }
 /* un homenaje o un recuerdo no lleva música ni efectos agresivos */
 const SERENO = {look: {viral: 0, neon: 0, manga: 0, oscuro: .5}, apertura: {golpe: 0}, gancho: {cinta: 0, apilado: .4}, rotulo: {cinta: 0}, musica: {phonk: 0, drill: 0, trap: 0, dembow: 0}, cambios: {golpe: 0}, ritmo: {golpes: 0}, camara: {mano: .3}};
+/* EDICIÓN LIMPIA (lo normal desde dic 2026): él pidió que se aprecie el tatuaje y se vea profesional. Un 0 = no se usa salvo que él lo pida */
+const LIMPIO = {look: {manga: 0, neon: 0, oscuro: 0}, apertura: {resultado: 0, golpe: 0}, gancho: {mascara: 0, apilado: 0, cinta: 0}, rotulo: {fondo: 0, lateral: 0, cinta: 0, capitulo: 0}, cambios: {tinta: 0, brocha: 0, barrido: 0, paneles: 0, golpe: 0, optico: 0},
+  camara: {empujon: 0, mano: 0, gira: 0}, ritmo: {golpes: 0, contraste: 0, acelera: 0}, cierre: {sello: 0, mancha: 0, tarjeta: 0}, musica: {phonk: .4, drill: .3}};
+const junta = (a, b) => { if (!a || !b) return a || b || null; const o = Object.assign({}, a); for (const k in b) o[k] = o[k] == null ? b[k] : o[k] * b[k]; return o; };
 /* lo que ya sabe el equipo, en palabras */
 function sabe(G) {
   const si = [], no = []; for (const p of PARTES) for (const v of Object.keys(G[p])) { const x = gusto(G, p, v); if (x > .45) si.push([x, `${NOMBRES[p]} «${v}»`]); else if (x < -.35) no.push([x, `${NOMBRES[p]} «${v}»`]); }
   const t = (L, s) => L.sort((a, b) => s * (b[0] - a[0])).slice(0, 7).map(x => x[1]).join(', '); return {si: t(si, 1), no: t(no, -1), texto: [si.length ? 'LE GUSTA: ' + t(si, 1) : '', no.length ? 'NO LE GUSTA: ' + t(no, -1) : ''].filter(Boolean).join('. ')};
 }
 /* ── una receta: pesa afinidad con el look, gustos, material y qué tan reciente es ── */
-function receta({H = [], G = gustos(H), rnd = Math.random, fijo = {}, texto = '', calmado = false, evita = [], material = {}} = {}) {
-  const R = {}, jp = JAPON.test(texto), saca = (p, extra) => { const ks = Object.keys(BANCO[p]).filter(k => !((extra || {})[k] === 0)), w = ks.map(k => {
+function receta({H = [], G = gustos(H), rnd = Math.random, fijo = {}, texto = '', calmado = false, evita = [], material = {}, limpio = false} = {}) {
+  const R = {efectos: BANCO.efectos[fijo.efectos] ? fijo.efectos : limpio ? 'limpio' : 'animado'}, Z = p => limpio ? LIMPIO[p] : null, jp = JAPON.test(texto), saca = (p, extra) => { const ks = Object.keys(BANCO[p]).filter(k => !((extra || {})[k] === 0)), w = ks.map(k => {
     let x = 1; const a = p !== 'look' && AFIN[R.look] && AFIN[R.look][p]; if (a) x *= a.includes(k) ? 3 : .55; x *= Math.pow(2.1, gusto(G, p, k)); x *= reciente(H, p, k); if (evita.some(e => lista(e[p]).includes(k))) x *= .15; if ((extra || {})[k] != null) x *= extra[k]; return Math.max(1e-4, x); });
     let r = rnd() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < ks.length; i++) { r -= w[i]; if (r <= 0) return ks[i]; } return ks[0]; };
-  R.look = BANCO.look[fijo.look] ? fijo.look : saca('look', Object.assign({manga: .7}, jp ? {japones: 2.4} : {japones: .8}, calmado ? {cine: 1.6, minimal: 1.5, lujo: 1.3, oscuro: .5, viral: 0, neon: 0, manga: 0} : {}));
-  for (const p of PARTES) { if (R[p] || p === 'montajes') continue; R[p] = BANCO[p][fijo[p]] ? fijo[p] : saca(p, p === 'apertura' && material.sinFinal ? Object.assign({resultado: 0}, calmado ? {golpe: 0} : {}) : calmado ? SERENO[p] : null); }
+  R.look = BANCO.look[fijo.look] ? fijo.look : saca('look', Object.assign({manga: .7}, jp ? {japones: 2.4} : {japones: .8}, calmado ? {cine: 1.6, minimal: 1.5, lujo: 1.3, oscuro: .5, viral: 0, neon: 0, manga: 0} : {}, limpio ? LIMPIO.look : {}));
+  for (const p of PARTES) { if (R[p] || p === 'montajes') continue; R[p] = BANCO[p][fijo[p]] ? fijo[p] : saca(p, junta(p === 'apertura' && material.sinFinal ? Object.assign({resultado: 0}, calmado ? {golpe: 0} : {}) : calmado ? SERENO[p] : null, Z(p))); }
+  if (limpio) { R.montajes = lista(fijo.montajes).filter(k => BANCO.montajes[k]); return R; } // pantalla completa siempre
   const ex = {pasos: material.clips >= 3 ? 1.1 : 0, comparar: material.antes ? 1.5 : 0, marco: material.fotos ? 1.2 : .5, mosaico: material.clips >= 3 ? .9 : 0}, m = new Set(lista(fijo.montajes).filter(k => BANCO.montajes[k])); for (let i = 0; i < 12 && m.size < 2; i++) m.add(saca('montajes', ex)); R.montajes = [...m];
   return R;
 }
 const dice = r => PARTES.filter(p => r[p]).map(p => `${NOMBRES[p]}: ${lista(r[p]).join(' y ')}`).join(' · ');
-module.exports = {BANCO, PARTES, NOMBRES, AFIN, JAPON, limpia, historial, gustos, gusto, sabe, descansan, SERENO, receta, dice, cuantas, azar, lista};
+module.exports = {BANCO, PARTES, NOMBRES, AFIN, JAPON, limpia, historial, gustos, gusto, sabe, descansan, SERENO, LIMPIO, receta, dice, cuantas, azar, lista};
