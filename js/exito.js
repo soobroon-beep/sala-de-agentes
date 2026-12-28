@@ -416,6 +416,16 @@
   .ex .x-sellado b{font-size:20px}.ex .x-sellado small{color:var(--mu);font-size:14.5px}.ex .x-sellado>span{font-size:40px;line-height:1.2}
   .ex .x-item.x-prog{box-shadow:inset 4px 0 0 var(--ac,var(--a))!important;overflow:hidden}.ex .x-item.x-recien{animation:exLlega .6s cubic-bezier(.22,1,.36,1)}
   @keyframes exLlega{0%{opacity:0;transform:scale(1.04)}100%{opacity:1;transform:none}}
+  /* cuenta regresiva: lo que falta, el día con su hora y la barra que se llena hasta publicar */
+  .ex .x-item.x-prog>summary{row-gap:14px}.ex .x-cta{grid-row:2;grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 14px;align-items:center}
+  .ex .x-cta .x-dig{display:flex;gap:6px}.ex .x-cta .x-dig>span{display:grid;justify-items:center;min-width:42px;padding:7px 4px 6px;border-radius:10px;background:var(--surf2,var(--up));overflow:hidden}
+  .ex .x-cta .x-dig strong{display:block;margin:0;font-size:21px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums}.ex .x-cta .x-dig i{font-style:normal;font-size:12px;line-height:1.3;color:var(--mu)}
+  .ex .x-cta .x-dig strong.cae{animation:exCae .28s cubic-bezier(.22,1,.36,1)}@keyframes exCae{0%{transform:translateY(-55%);opacity:0}100%{transform:none;opacity:1}}
+  .ex .x-cta .x-dia{text-align:right;line-height:1.25}.ex .x-cta .x-dia span{display:block;font-size:13.5px;color:var(--mu)}.ex .x-cta .x-dia strong{display:block;margin:0;font-size:17px;font-weight:700;white-space:nowrap}
+  .ex .x-cta .x-ya{grid-column:1/-1;font-size:14.5px;line-height:1.4;font-weight:600;color:var(--ac,var(--a))}.ex .x-cta.mal .x-ya{color:var(--mal,#ff7384)}
+  .ex .x-lle{grid-column:1/-1;position:relative;height:8px;border-radius:4px;background:var(--surf2,var(--up));overflow:hidden}.ex .x-lle i{position:absolute;inset:0;border-radius:4px;background:var(--ac,var(--a));transform-origin:0 50%;transform:translateX(calc(var(--p) - 100%));transition:transform 1s linear}
+  .ex .x-cta.entra .x-lle i{animation:exLlena 1.1s cubic-bezier(.22,1,.36,1)}@keyframes exLlena{0%{transform:translateX(-100%)}}
+  .ex .x-cta.sale .x-lle i{width:38%;transition:none;animation:exSale 1.5s ease-in-out infinite}@keyframes exSale{0%{transform:translateX(-100%)}100%{transform:translateX(265%)}}
   .ex .btn.x-cancela{background:color-mix(in srgb,var(--ac,var(--a)) 17%,transparent)!important;color:var(--ac,var(--a))!important;border-color:transparent}
   .ex .x-ver{padding:12px 14px;border-radius:12px;background:var(--up);font-size:14.5px;line-height:1.45}.ex .x-otras .x-item{background:var(--up)}.ex .x-otras .x-item:last-child{margin-bottom:0}
   .ex-preg{--p:#c6f432;position:fixed;inset:0;z-index:99996;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.72)}
@@ -426,7 +436,8 @@
   @media(min-width:640px){.ex .x-btns>.btn{width:auto;min-width:220px;justify-self:start}.ex .x-nums.six{grid-template-columns:repeat(6,minmax(0,1fr))}}
   @media(max-width:400px){.ex .ex-sub a{font-size:13px;gap:3px;padding:6px 1px}.ex .ex-sub i{min-width:16px;height:16px;line-height:16px;padding:0 4px;font-size:10.5px}}
   @media(max-width:350px){.ex .ex-sub a{font-size:11.8px;gap:2px;letter-spacing:-.2px}.ex .ex-seg a{font-size:13.5px;gap:4px}.ex .x-ph{grid-template-columns:44px minmax(0,1fr)}}
-  @media(prefers-reduced-motion:reduce){.ex .ex-spin{animation-duration:3s}.ex .x-item.x-recien{animation:none}}`;
+  @media(max-width:350px){.ex .x-cta{gap:12px 8px}.ex .x-cta .x-dig{gap:4px}.ex .x-cta .x-dig>span{min-width:36px}.ex .x-cta .x-dig strong{font-size:18px}.ex .x-cta .x-dia strong{font-size:15px}}
+  @media(prefers-reduced-motion:reduce){.ex .x-cta strong.cae,.ex .x-cta.entra .x-lle i{animation:none}.ex .x-lle i{transition:none}.ex .x-cta.sale .x-lle i{width:100%;transform:none;animation:none}.ex .ex-spin{animation-duration:3s}.ex .x-item.x-recien{animation:none}}`;
   { const old = document.getElementById('exito-css'); if (old) old.remove(); const el = document.createElement('style'); el.id = 'exito-css'; el.textContent = CSS; document.head.appendChild(el); }
   function shell(body) {
     const nRev = pieces().filter(needsYou).length, nCli = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length, nProg = pieces().filter(isProg).length;
@@ -592,11 +603,39 @@
     return {s, d, p: s.plan, pr, redo, st, title: s.plan ? hk(s.plan.hook) : esc(s.idea || s.about || 'Pieza nueva'), meta: kindOf(s) + (pr && sub !== 'proyectos' ? ' · ' + (INK ? '' : (pr.emoji || '📁') + ' ') + esc(pr.name) : '') + (vs.length && s.media ? `<br>Versión ${version(s)}` : ''), vs,
       date: porVer({s, d}) && !needsYou({id, s, d}) ? 'Sin programar' : s.ig ? 'Publicado ' + when(s.ig.at) : s.when && ['revisar', 'aprobado', 'publicando'].includes(s.status) ? '📅 ' + when(s.when) : ago(s.created)};
   }
+  /* Cuenta regresiva de lo programado. La barra va de cuando dijiste que sí hasta la hora de publicar. Nunca dice «publicado»: eso lo confirma el servidor */
+  const diaDe = t => { const f = x => new Date(x).toLocaleDateString('en-CA', {timeZone: TZ}), n = Math.round((Date.parse(f(t)) - Date.parse(f(Date.now()))) / 864e5); return n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : new Date(t).toLocaleDateString('es-MX', {timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short'}).replace(' de ', ' ').replace(/^./, c => c.toUpperCase()); };
+  function faltan(ms) { const s = Math.max(0, Math.ceil(ms / 1e3)), d = Math.floor(s / 86400); return [...(d ? [[d, d === 1 ? 'día' : 'días']] : []), [Math.floor(s / 3600) % 24, 'h'], [Math.floor(s / 60) % 60, 'min'], [s % 60, 's']].map(([n, u]) => [String(n).padStart(2, '0'), u]); }
+  const avance = (de, a, t) => a > de ? Math.max(0, Math.min(100, (t - de) / (a - de) * 100)) : 100;
+  function cuenta(x) {
+    if (!isProg(x)) return ''; const {s, d} = x, t = +s.when || 0, ya = Date.now();
+    const caja = (cls, txt) => `<span class="x-cta ${cls}" data-cta><span class="x-ya">${txt}</span>${cls === 'sale' ? '<span class="x-lle" aria-hidden="true"><i></i></span>' : ''}</span>`;
+    if (s.status === 'publicando') return caja('sale', 'Publicando en Instagram…');
+    if (d.now && d.now !== s.nowDone) return caja('sale', 'Se publica en la próxima vuelta (máx. 1 hora)');
+    if (s.pubErr) return caja('mal', (s.pubTries || 0) >= 6 ? 'No se publicó. Ábrela y toca «Publicar ya».' : 'Instagram no la aceptó. Se vuelve a intentar sola.');
+    if (!t) return ''; if (t <= ya) return caja('sale', 'Ya es hora. Sale en unos minutos.');
+    const h = d.okAt || hecha(s), de = h && h < t ? h : t - 864e5;
+    return `<span class="x-cta" data-cta data-t="${t}" data-de="${de}"><span class="x-dig" role="timer" aria-label="Se publica ${esc(when(t))}">${faltan(t - ya).map(([n, u]) => `<span aria-hidden="true"><strong>${n}</strong><i>${u}</i></span>`).join('')}</span><span class="x-dia"><span>${diaDe(t)}</span><strong>${new Date(t).toLocaleTimeString('es-MX', {timeZone: TZ, hour: 'numeric', minute: '2-digit'})}</strong></span><span class="x-lle" aria-hidden="true"><i style="--p:${avance(de, t, ya).toFixed(3)}%"></i></span></span>`;
+  }
+  const otraCuenta = id => $$(`details[data-id="${CSS_(id)}"] [data-cta]`, view).forEach(el => { const s = srvOf(id); el.outerHTML = cuenta({id, s, d: dec(id)}); });
+  let reloj = 0;
+  function late() {
+    clearTimeout(reloj); const l = view && location.hash.startsWith('#/exito') ? $$('[data-cta][data-t]', view) : []; if (!l.length) return;
+    if (!document.hidden) l.forEach(el => {
+      const t = +el.dataset.t, ya = Date.now(), n = faltan(t - ya), b = $$('.x-dig strong', el);
+      if (t <= ya || b.length !== n.length) return otraCuenta(el.closest('[data-id]').dataset.id);
+      n.forEach(([v], i) => { if (b[i].textContent !== v) { b[i].textContent = v; b[i].classList.remove('cae'); void b[i].offsetWidth; b[i].classList.add('cae'); } });
+      $('.x-lle i', el).style.setProperty('--p', avance(+el.dataset.de, t, ya).toFixed(3) + '%');
+    });
+    reloj = setTimeout(late, 1010 - Date.now() % 1e3);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) late(); });
   /* lo que espera tu sí o no sale completo; lo demás, en un renglón que se abre */
   function piece(id) {
     const x = info(id), m = (x.s.media || [])[0] || {}, img = m.cover || m.thumb || (m.type === 'image' ? m.url : '');
     if (needsYou({id, s: x.s, d: x.d})) return `<article class="x-card" data-id="${id}"><div class="x-top"><span class="pill ${x.st[1]}">${x.st[0]}</span><small>${x.date}</small></div><h3 class="x-t">${x.title}</h3><p class="x-m x-meta">${x.meta}</p>${pieceBody(id, x)}</article>`;
-    return `<details class="x-item ${isProg(x) ? 'x-prog' : ''} ${id === recien ? 'x-recien' : ''}" data-k="it-${id}" data-id="${id}"><summary><span class="x-th">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : x.s.kind === 'reel' ? '🎬' : '🖼️'}</span><span><span class="pill ${x.st[1]}">${x.st[0]}</span><b>${x.title}</b><small>${x.date}</small><small>${x.meta}</small></span></summary><div class="x-body">${pieceBody(id, x)}</div></details>`;
+    const cta = cuenta(x);
+    return `<details class="x-item ${isProg(x) ? 'x-prog' : ''} ${id === recien ? 'x-recien' : ''}" data-k="it-${id}" data-id="${id}"><summary><span class="x-th">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : x.s.kind === 'reel' ? '🎬' : '🖼️'}</span><span><span class="pill ${x.st[1]}">${x.st[0]}</span><b>${x.title}</b>${cta.includes('data-t=') ? '' : `<small>${x.date}</small>`}<small>${x.meta}</small></span>${cta}</summary><div class="x-body">${pieceBody(id, x)}</div></details>`;
   }
   function pieceBody(id, {s, d, p, redo, vs}) {
     const you = porVer({s, d}), otra = you && vs.find(isProg), prog = !redo && (s.status === 'aprobado' || (s.status === 'revisar' && d.ok === true)), live = ['revisar', 'aprobado', 'publicando'].includes(s.status), m = (s.media || [])[0] || {}, oneVid = m.type === 'video' && s.media.length === 1;
@@ -722,7 +761,7 @@
     if (!C || !C.user()) { view.innerHTML = dib(shell(needLogin())); return; }
     const body = sub === 'proyectos' && sub2 ? () => vProyecto(sub2) : {'': vEquipo, subir: vProyectos, proyectos: vProyectos, revisar: vRevisar, semana: vSemana, clientes: vClientes, analista: vAnalista, ajustes: vAjustes}[sub] || vEquipo;
     const here = sub + '/' + sub2, back = here === paint.at ? keepState() : null; paint.at = here;
-    view.innerHTML = dib(shell(body())); if (back) back(); if (INK) animaPasos();
+    view.innerHTML = dib(shell(body())); if (back) back(); const cs = $$('.x-cta', view); if (paint.lleno !== here) cs.forEach(el => el.classList.add('entra')); paint.lleno = cs.length ? here : ''; late(); if (INK) animaPasos();
   }
   async function render(el, parts) {
     view = el; sub = ((parts || [])[0] || '').split('?')[0]; sub2 = ((parts || [])[1] || '').split('?')[0]; paint();
@@ -813,7 +852,7 @@
       else if (a === 'exCov') { const txt = ($(`input[data-cv="${id}"]`) || {}).value || '', note = ($(`textarea[data-cn="${id}"]`) || {}).value || ''; setDec(id, {covAt: Date.now(), covMode: b.dataset.m || '', covTxt: txt.trim(), covNote: note.trim(), covOk: ''}); await save(); toast('🖼️ Pía rehace la portada en la próxima vuelta (~10 min). Te aviso.'); paint(); }
       else if (a === 'exRedo') { const t = $(`textarea[data-r="${id}"]`).value.trim(); if (!t) return toast('Escribe qué le cambio'); setDec(id, {redo: t, redoAt: Date.now(), ok: null}); await save(); toast('✏️ Rehaciendo… regresa en 10–15 min, te aviso cuando esté listo.'); paint(); }
       else if (a === 'exRetry') { setDec(id, {retry: Date.now()}); await save(); toast('🔁 Listo: lo reintentan en la siguiente vuelta.'); }
-      else if (a === 'exNow') { setDec(id, {now: Date.now()}); await save(); toast('🚀 Se publica en la próxima vuelta (máx. 1 hora).'); }
+      else if (a === 'exNow') { setDec(id, {now: Date.now()}); await save(); otraCuenta(id); toast('🚀 Se publica en la próxima vuelta (máx. 1 hora).'); }
       else if (a === 'exDel') { setDec(id, {deleted: Date.now()}); await save(); paint(); }
       else if (a === 'exCopy') { const p = srvOf(id).plan; await navigator.clipboard.writeText(p.caption + '\n.\n' + p.hashtags.join(' ')); toast('Caption copiado'); }
       else if (a === 'exCopyTxt') { await navigator.clipboard.writeText(b.dataset.t); toast('Copiado'); }
@@ -834,7 +873,7 @@
       guardaLista(); if (f.done) { notas.add(f); await guardaNotas().then(ch => ch && toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
       return;
     }
-    if (t.dataset.a === 'exWhen' && t.value) { setDec(t.dataset.id, {when: Date.parse(t.value + ':00-06:00')}); await save(); toast('📅 Fecha cambiada'); }
+    if (t.dataset.a === 'exWhen' && t.value) { setDec(t.dataset.id, {when: Date.parse(t.value + ':00-06:00')}); await save(); otraCuenta(t.dataset.id); late(); toast('📅 Fecha cambiada'); }
     else if (t.dataset.mn) await guardaMat().then(ch => ch && toast('Guardado')).catch(err => toast('⚠ ' + err.message));
     else if (t.dataset.pa || t.dataset.pn) { histPid = t.dataset.pa || t.dataset.pn; borrSet((t.dataset.pa ? HK : HN)(histPid), {t: t.value, at: Date.now()}); await guardaHistoria().then(ch => ch && toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
     else if (t.dataset.c) { const k = t.dataset.c; D.cfg[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? +t.value : t.value.trim(); await save().then(() => toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
