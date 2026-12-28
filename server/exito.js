@@ -206,6 +206,8 @@ async function ig(cfg, pathq, method = 'GET', params) {
   if (!r.ok) throw new Error('Instagram: ' + ((j.error && (j.error.error_user_msg || j.error.message)) || r.status)); return j;
 }
 async function waitReady(cfg, id) { for (let i = 0; i < 60; i++) { const s = await ig(cfg, `/${id}?fields=status_code,status`); if (s.status_code === 'FINISHED') return; if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error('Instagram no pudo procesar el archivo: ' + (s.status || s.status_code)); await sleep(10000); } throw new Error('Instagram tardó demasiado en procesar'); }
+/* Su Sí vale solo para el video que vio (okDe); si cambió después, se le vuelve a preguntar, salvo que él mismo cambiara el título. Misma regla en js/exito.js y worker/exito.mjs */
+const vale = (st, d) => d.ok === true && !(d.okDe && st.media && st.media[0] && d.okDe !== st.media[0].url && !((d.redoAt || 0) > (d.okAt || 0)));
 /* con la canción que él le puso en la app (dec.mus), si es para esta versión del video */
 const conMusica = (st, d) => d && d.mus && d.mus.url && st.media && st.media[0] && d.mus.de === st.media[0].url ? Object.assign({}, st, {media: [Object.assign({}, st.media[0], {url: d.mus.url})].concat(st.media.slice(1))}) : st;
 async function publishIG(cfg, st, app) {
@@ -359,6 +361,8 @@ async function main() {
 
   // 3) cada pieza: editar → revisar → programar → publicar → medir
   const decOf = id => { const it = app.items.find(i => i.id === id); return Object.assign({}, it ? {ok: it.ok, redo: it.redo, redoAt: it.redoAt, when: it.when, now: it.now, deleted: it.deleted} : {}, app.dec[id] || {}); };
+  const decide = id => { const d = decOf(id); if (d.ok === true && !vale(srv.items[id], d)) d.ok = null; return d; };
+  const refresca = async () => { try { const a = parse((await (await W('/srv/state')).json()).docs.exito); if (a) { app.dec = a.dec || {}; if (a.items) app.items = a.items; } } catch (e) { log('  no pude releer tus decisiones: ' + clip(e.message, 80)); return false; } return true; }; // editar tarda: antes de publicar se vuelve a ver qué decidió
   const projOf = id => projects.find(p => p.id === id);
   const ids = Object.keys(srv.items).filter(id => { const st = srv.items[id], d = decOf(id); if (d.deleted) return false; if (st.projectId && !projOf(st.projectId)) return false; if (st.legacy && !app.items.some(i => i.id === id && !i.deleted)) return false; return true; });
   ids.sort((a, b) => (srv.items[b].status === 'aprobado') - (srv.items[a].status === 'aprobado')); // lo que ya toca publicar va primero, antes de editar videos nuevos
@@ -366,7 +370,7 @@ async function main() {
   const recent = ids.map(id => srv.items[id].plan && srv.items[id].plan.hook).filter(Boolean).slice(-12);
   let rendered = 0;
   for (const id of ids) {
-    const st = srv.items[id], d = decOf(id), pr = projOf(st.projectId);
+    const st = srv.items[id], pr = projOf(st.projectId); let d = decide(id);
     const piece = {id, files: st.files || [], kind: st.kind, about: [pr ? `Proyecto «${pr.name}»: ${pr.about || ''}${pr.narra ? ' · Lo que quiere que se cuente: ' + pr.narra : ''}` : st.about, st.idea ? 'Ángulo de esta pieza: ' + st.idea : ''].filter(Boolean).join('\n'), redo: d.redo};
     try {
       log(`  pieza ${id.slice(-6)}: ${st.status}${st.tries ? ' · intentos ' + st.tries : ''}${st.err ? ' · ' + clip(st.err, 80) : ''}`);
@@ -505,8 +509,9 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
         Object.assign(st, {plan: p, beatStyle: p.beatStyle || '', media, engine, status: 'revisar', readyAt: Date.now(), err: '', tries: 0});
         if (!st.when || st.when < Date.now()) { st.when = nextSlot(p.kind, taken, c); taken.add(st.when); }
         notes.push({title: (p.kind === 'reel' ? '🎬 Tu reel está listo' : '🖼️ Tu publicación está lista') + (pr ? ' · ' + pr.name : ''), body: `${p.kind === 'reel' ? 'Reel' : media.length > 1 ? 'Carrusel' : 'Publicación'}: «${p.hook.replace(/\*/g, '')}». Dale Sí, No o pide cambios.`, tag: 'exito-rev', path: '/revisar'});
-        await save();
+        await save(); await refresca(); d = decide(id); if (d.deleted) continue;
       }
+      if (st.status === 'aprobado' && d.ok == null && (d.noAt || d.okDe)) { st.status = 'revisar'; st.pubErr = ''; st.pubTries = 0; log('  ya no está programada: regresa a Revisar'); await save(); } // la canceló o cambió el video después de su Sí
       if (st.status === 'revisar' && d.ok === true) { bev(id, 'le gustó 👍', st.plan.hook, `Aprobó este reel para publicar. Formato ${st.plan.tpl || '—'}, música ${st.beatStyle || '—'}, gancho tipo ${st.plan.hookType || '—'}. ${(st.plan.trail || []).filter(t => t.a === 'Vira' || t.a === 'Remi').map(t => t.a + ': ' + t.t).join(' · ')}`); st.status = 'aprobado'; if (!st.when || st.when < Date.now()) { st.when = nextSlot(st.plan.kind, taken, c); taken.add(st.when); } }
       if (['revisar', 'aprobado'].includes(st.status) && d.ok === false) { bev(id, 'no le gustó 👎', st.plan && st.plan.hook, `Descartó este reel. Formato ${st.plan && st.plan.tpl || '—'}, música ${st.beatStyle || '—'}, gancho tipo ${st.plan && st.plan.hookType || '—'}.`); st.status = 'descartado'; }
       if (d.when && d.when !== st.whenSet) { st.when = d.when; st.whenSet = d.when; }
@@ -514,13 +519,22 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
         const pp = mxParts(st.when), dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(pp.weekday), m = c._dani[dow], at = mxTime(`${pp.year}-${pp.month}-${pp.day}`, Math.floor(m / 60), m % 60);
         if (at !== st.when && at > Date.now() + 30 * 6e4 && !taken.has(at)) { taken.delete(st.when); log(`  Dani movió «${clip(st.plan && st.plan.hook, 30)}» a las ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`); st.when = at; taken.add(at); }
       }
-      if (st.status === 'aprobado' && d.now && d.now !== st.nowDone) { st.when = Date.now(); st.nowDone = d.now; }
+      if (st.status === 'aprobado' && d.now && d.now !== st.nowDone) { st.when = Date.now(); st.nowDone = d.now; st.pubTries = 0; }
       if (st.status === 'aprobado' && st.when <= Date.now() + 5 * 6e4) {
+        if ((st.pubTries || 0) >= 6 || (st.pubTries && Date.now() - (st.pubErrAt || 0) < 20 * 6e4)) continue;
         if (!cfg.igToken) { if (!st.warned) { st.warned = 1; notes.push({title: '⚠️ Falta conectar Instagram', body: 'Tienes publicaciones aprobadas. Entra a Éxito › Ajustes y conecta Instagram.'}); } continue; }
         if (st.plan.kind === 'reel' && st.media && st.media[0] && !st.media[0].cover) await lateCover(st, id); // Olmo: sin portada no sale
         { const ol = crew.olmo({plan: st.plan, media: st.media}); log('  Olmo antes de publicar: ' + ol.text); }
-        log(`Max publica «${clip(st.plan.hook, 40)}»`);
-        if (d.mus && d.mus.de === st.media[0].url) log('  con la música que él eligió'); st.ig = DRY ? {id: 'dry', at: Date.now()} : await publishIG(cfg, conMusica(st, d), app); st.status = 'publicado'; bev(id, 'publicó', st.plan.hook, 'Se publicó en Instagram.');
+        if (!DRY && !await refresca()) continue; d = decide(id); if (d.deleted || d.ok !== true) { log('  la canceló: no se publica'); if (d.ok == null && (d.noAt || d.okDe)) { st.status = 'revisar'; await save(); } continue; }
+        if (d.when && d.when !== st.whenSet) { st.when = d.when; st.whenSet = d.when; if (st.when > Date.now() + 5 * 6e4) { log('  la movió de fecha'); await save(); continue; } }
+        log(`Max publica «${clip(st.plan.hook, 40)}»`); st.status = 'publicando'; st.pubAt = Date.now(); await save();
+        if (d.mus && d.mus.de === st.media[0].url) log('  con la música que él eligió'); 
+        try { st.ig = DRY ? {id: 'dry', at: Date.now()} : await publishIG(cfg, conMusica(st, d), app); }
+        catch (e) { // si Instagram falla se reintenta el MISMO video: nunca se vuelve a editar lo que ya aprobó
+          st.status = 'aprobado'; st.pubErr = clip(e.message, 200); st.pubErrAt = Date.now(); st.pubTries = (st.pubTries || 0) + 1; log('  ✗ no se publicó: ' + st.pubErr);
+          if (st.pubTries === 1 || st.pubTries === 6) notes.push({title: '⚠️ Instagram no aceptó tu publicación', body: st.pubTries === 1 ? 'Se vuelve a intentar sola en 20 min, con el mismo video.' : 'Ya se intentó 6 veces. Entra a Programado y toca «Publicar ya».', tag: 'exito-pub', path: '/semana'}); await save(); continue;
+        }
+        st.status = 'publicado'; st.pubErr = ''; st.pubTries = 0; bev(id, 'publicó', st.plan.hook, 'Se publicó en Instagram.');
         notes.push({title: '✅ Publicado en Instagram', body: `«${st.plan.hook.replace(/\*/g, '')}»${st.plan.kind === 'reel' ? ' · el video para TikTok te espera en la Sala' : ''}`, tag: 'exito-pub', path: '/semana'});
         await save();
       }
@@ -545,4 +559,4 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
 }
 
 if (require.main === module) main().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
-module.exports = {nextSlot, DEF_SLOTS, wrap, mxParts, fallbackEdit, conMusica, igVideo, igPhoto, thumb, fallbackPieces};
+module.exports = {vale, nextSlot, DEF_SLOTS, wrap, mxParts, fallbackEdit, conMusica, igVideo, igPhoto, thumb, fallbackPieces};

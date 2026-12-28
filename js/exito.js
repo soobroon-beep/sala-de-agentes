@@ -53,11 +53,20 @@
   const ST = {nuevo: ['En fila', ''], editando: ['Editando…', 'run'], revisar: ['Para revisar', 'tu'], aprobado: ['Programado', 'ok'], publicando: ['Publicando…', 'run'], publicado: ['Publicado', 'ok'], descartado: ['Descartado', 'mute'], error: ['Con error', 'bad']};
 
   let hello = 0, sub2 = '', D = {items: [], cfg: {}, projects: [], dec: {}}, SRV = {items: {}}, DM = {}, INFO = null, loaded = 0, timer = null, view = null, sub = '', upl = null, drive = {tok: '', exp: 0};
-  const srvOf = id => (SRV.items || {})[id] || {status: 'nuevo'};
+  const crudo = id => (SRV.items || {})[id] || {status: 'nuevo'};
+  /* Tu Sí vale solo para el video que viste (okDe). Si después cambió, te lo vuelve a preguntar; la excepción es cuando tú mismo
+     le cambiaste el título ya programado. Misma regla en server/exito.js y worker/exito.mjs. */
+  const vale = (s, d) => d.ok === true && !(d.okDe && s.media && s.media[0] && d.okDe !== s.media[0].url && !((d.redoAt || 0) > (d.okAt || 0)));
+  /* lo que decidiste se ve al momento, sin esperar la siguiente vuelta del servidor */
+  const srvOf = id => {
+    const s = crudo(id); if (!['revisar', 'aprobado'].includes(s.status)) return s;
+    const d = dec(id), o = {}, e = d.ok === false ? 'descartado' : s.status === 'aprobado' && d.ok == null && (d.noAt || d.okDe) ? 'revisar' : s.status;
+    if (e !== s.status) o.status = e; if (d.when && d.when !== s.whenSet) o.when = d.when; return Object.keys(o).length ? Object.assign({}, s, o) : s;
+  };
   const projs = () => D.projects.filter(p => !p.deleted);
   const projById = id => D.projects.find(p => p.id === id);
   const legacy = id => D.items.find(i => i.id === id);
-  const dec = id => Object.assign({}, legacy(id) ? {ok: legacy(id).ok} : {}, D.dec[id] || {});
+  const dec = id => { const d = Object.assign({}, legacy(id) ? {ok: legacy(id).ok} : {}, D.dec[id] || {}); if (d.ok === true && !vale(crudo(id), d)) d.ok = null; return d; };
   const setDec = (id, o) => { D.dec[id] = Object.assign(D.dec[id] || {}, o); };
   /* todas las piezas (lo que el equipo sacó de tus proyectos), sin las que quitaste */
   const pieces = () => Object.keys(SRV.items || {}).filter(id => !dec(id).deleted && (!srvOf(id).projectId || (projById(srvOf(id).projectId) && !projById(srvOf(id).projectId).deleted))).map(id => ({id, s: srvOf(id), d: dec(id), p: projById(srvOf(id).projectId)}));
@@ -74,6 +83,8 @@
     calienta(); if (!hello) { hello = 1; fbAuth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {}); }
     if (!INFO) fetch(W + '/info').then(r => r.json()).then(j => { INFO = j; if (view && sub === 'ajustes') suave(paint); }).catch(() => { INFO = {ok: false}; });
   }
+  /* guarda una decisión; si no se pudo, la pantalla no dice que sí */
+  async function decide(cambios) { const antes = JSON.stringify(D.dec); cambios(); try { await save(); } catch (e) { D.dec = JSON.parse(antes); throw e; } }
   async function save() { D.at = Date.now(); await C.set('exito', {s: JSON.stringify(D), at: Date.now()}); }
   const convs = () => Object.keys(DM).filter(k => /^c_/.test(k) && DM[k] && DM[k].id).map(k => DM[k]).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
@@ -399,13 +410,26 @@
   .ex .x-code{display:block;padding:12px;border-radius:12px;background:var(--in);font:13px/1.5 ui-monospace,Menlo,monospace;word-break:break-all}
   .ex .foot{color:var(--mu);font:inherit;font-size:13px;margin:18px 4px 0;text-align:center}
   .ex-toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:min(88%,420px);background:#232323;color:#f2f2f2;padding:12px 16px;border-radius:12px;font:500 14.5px/1.4 system-ui,sans-serif;z-index:99999;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+  /* programado: sello, renglón con filo de color y cancelar */
+  .ex .x-sella{position:relative;overflow:hidden;transition:height .6s cubic-bezier(.22,1,.36,1)}.ex .x-sella>*{opacity:0!important;transition:opacity .22s}
+  .ex .x-sella>.x-sellado{opacity:1!important;position:absolute;inset:0;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
+  .ex .x-sellado b{font-size:20px}.ex .x-sellado small{color:var(--mu);font-size:14.5px}.ex .x-sellado>span{font-size:40px;line-height:1.2}
+  .ex .x-item.x-prog{box-shadow:inset 4px 0 0 var(--ac,var(--a))!important;overflow:hidden}.ex .x-item.x-recien{animation:exLlega .6s cubic-bezier(.22,1,.36,1)}
+  @keyframes exLlega{0%{opacity:0;transform:scale(1.04)}100%{opacity:1;transform:none}}
+  .ex .btn.x-cancela{background:color-mix(in srgb,var(--ac,var(--a)) 17%,transparent)!important;color:var(--ac,var(--a))!important;border-color:transparent}
+  .ex .x-ver{padding:12px 14px;border-radius:12px;background:var(--up);font-size:14.5px;line-height:1.45}.ex .x-otras .x-item{background:var(--up)}.ex .x-otras .x-item:last-child{margin-bottom:0}
+  .ex-preg{--p:#c6f432;position:fixed;inset:0;z-index:99996;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.72)}
+  .ex-preg>div{box-sizing:border-box;width:100%;max-width:380px;padding:24px 18px 18px;border-radius:18px;background:#161514;color:#f4ebdd;font:15.5px/1.5 system-ui,sans-serif;text-align:center}
+  .ex-preg h3{margin:0 0 8px;font-size:20px;line-height:1.25}.ex-preg p{margin:0 0 16px;opacity:.85}
+  .ex-preg button{display:block;width:100%;min-height:50px;margin-top:10px;padding:12px;border:0;border-radius:12px;background:rgba(255,255,255,.1);color:inherit;font:600 15.5px system-ui,sans-serif;cursor:pointer}.ex-preg button.pri{background:var(--p);color:#111}
+  .ex-preg.ink{--p:var(--naranja)}.ex-preg.ink>div{background:var(--surf);color:var(--txt);border-radius:var(--r4);font-family:var(--f)}.ex-preg.ink button{font-family:var(--f);border-radius:var(--r2)}
   @media(min-width:640px){.ex .x-btns>.btn{width:auto;min-width:220px;justify-self:start}.ex .x-nums.six{grid-template-columns:repeat(6,minmax(0,1fr))}}
   @media(max-width:400px){.ex .ex-sub a{font-size:13px;gap:3px;padding:6px 1px}.ex .ex-sub i{min-width:16px;height:16px;line-height:16px;padding:0 4px;font-size:10.5px}}
   @media(max-width:350px){.ex .ex-sub a{font-size:11.8px;gap:2px;letter-spacing:-.2px}.ex .ex-seg a{font-size:13.5px;gap:4px}.ex .x-ph{grid-template-columns:44px minmax(0,1fr)}}
-  @media(prefers-reduced-motion:reduce){.ex .ex-spin{animation-duration:3s}}`;
+  @media(prefers-reduced-motion:reduce){.ex .ex-spin{animation-duration:3s}.ex .x-item.x-recien{animation:none}}`;
   { const old = document.getElementById('exito-css'); if (old) old.remove(); const el = document.createElement('style'); el.id = 'exito-css'; el.textContent = CSS; document.head.appendChild(el); }
   function shell(body) {
-    const nRev = pieces().filter(x => x.s.status === 'revisar' && x.d.ok == null).length, nCli = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length, nProg = pieces().filter(isProg).length;
+    const nRev = pieces().filter(needsYou).length, nCli = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length, nProg = pieces().filter(isProg).length;
     const g = GROUPS.find(x => x.tabs.some(t => t[0] === (sub === 'subir' ? 'proyectos' : sub))) || GROUPS[0];
     const badge = k => k === 'revisar' && nRev ? ` <i>${nRev}</i>` : k === 'semana' && nProg ? ` <i>${nProg}</i>` : k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
     const gBadge = x => x.k === 'videos' && nRev ? ` <i>${nRev}</i>` : x.k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
@@ -549,24 +573,33 @@
     return `<div class="x-two"><button class="btn" data-a="exMus" data-id="${id}">🎵 ${puesta ? 'Cambiar música' : 'Ponerle música'}</button><button class="btn" data-a="exBaja" data-id="${id}">📥 Descargar</button></div>
       ${puesta ? `<p class="x-m">Lleva «${esc(d.mus.nombre)}». Así se publica. <button class="btn quiet" data-a="exMusNo" data-id="${id}">Quitar la música</button></p>` : ''}`;
   }
-  const needsYou = x => x.s.status === 'revisar' && x.d.ok == null && !(x.d.redoAt && x.d.redoAt !== x.s.redoDone);
+  /* Versiones: dos Reels del mismo proyecto hechos con (casi) el mismo material. En Revisar solo sale completa la más nueva;
+     las demás quedan guardadas en «Otras versiones» para que no se confundan ni se programe una por otra. */
+  const porVer = x => x.s.status === 'revisar' && x.d.ok == null && !(x.d.redoAt && x.d.redoAt !== x.s.redoDone);
+  const hecha = s => s.readyAt || s.created || 0, esReel = s => (s.plan ? s.plan.kind : s.kind) === 'reel';
+  const mismo = (a, b) => {
+    if (a.id === b.id || !a.s.projectId || a.s.projectId !== b.s.projectId || !esReel(a.s) || !esReel(b.s)) return false;
+    const f = x => new Set((x.s.files || []).map(y => y && y.driveId).filter(Boolean)), A = f(a), B = f(b); return [...A].filter(k => B.has(k)).length * 2 > Math.max(A.size, B.size);
+  };
+  const needsYou = x => porVer(x) && !x.d.rep && !pieces().some(y => porVer(y) && !y.d.rep && mismo(x, y) && hecha(y.s) > hecha(x.s));
+  const version = s => { const n = Math.round(((s.media || [])[0] || {}).secs || 0); return 'del ' + new Date(hecha(s)).toLocaleString('es-MX', {timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'}) + (n ? ` · dura ${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : ''); };
   const RANK = {revisar: 0, error: 1, editando: 2, nuevo: 3, publicando: 4, aprobado: 5, publicado: 6, descartado: 7};
   const sortP = l => l.sort((a, b) => (needsYou(b) - needsYou(a)) || (RANK[a.s.status] - RANK[b.s.status]) || (b.s.created || 0) - (a.s.created || 0));
   const kindOf = s => (s.plan ? s.plan.kind : s.kind) === 'reel' ? '🎬 Reel' : (s.media || []).length > 1 || s.carrusel ? '🖼️ Carrusel' : '🖼️ Publicación';
   const isRedo = (s, d) => (d.redoAt && d.redoAt !== s.redoDone) || (s.redoDone && ['nuevo', 'editando'].includes(s.status));
   function info(id) {
-    const s = srvOf(id), d = dec(id), pr = projById(s.projectId), redo = isRedo(s, d), st = redo ? ['Rehaciendo…', 'run'] : s.status === 'revisar' && d.ok === true ? ST.aprobado : ST[s.status] || [s.status, ''];
-    return {s, d, p: s.plan, pr, redo, st, title: s.plan ? hk(s.plan.hook) : esc(s.idea || s.about || 'Pieza nueva'), meta: kindOf(s) + (pr && sub !== 'proyectos' ? ' · ' + (INK ? '' : (pr.emoji || '📁') + ' ') + esc(pr.name) : ''),
-      date: s.ig ? 'Publicado ' + when(s.ig.at) : s.when && ['revisar', 'aprobado', 'publicando'].includes(s.status) ? '📅 ' + when(s.when) : ago(s.created)};
+    const s = srvOf(id), d = dec(id), pr = projById(s.projectId), redo = isRedo(s, d), st = redo ? ['Rehaciendo…', 'run'] : s.status === 'revisar' && d.ok === true ? ST.aprobado : porVer({s, d}) && !needsYou({id, s, d}) ? ['Otra versión', ''] : ST[s.status] || [s.status, ''], vs = pieces().filter(y => mismo({id, s}, y));
+    return {s, d, p: s.plan, pr, redo, st, title: s.plan ? hk(s.plan.hook) : esc(s.idea || s.about || 'Pieza nueva'), meta: kindOf(s) + (pr && sub !== 'proyectos' ? ' · ' + (INK ? '' : (pr.emoji || '📁') + ' ') + esc(pr.name) : '') + (vs.length && s.media ? `<br>Versión ${version(s)}` : ''), vs,
+      date: porVer({s, d}) && !needsYou({id, s, d}) ? 'Sin programar' : s.ig ? 'Publicado ' + when(s.ig.at) : s.when && ['revisar', 'aprobado', 'publicando'].includes(s.status) ? '📅 ' + when(s.when) : ago(s.created)};
   }
   /* lo que espera tu sí o no sale completo; lo demás, en un renglón que se abre */
   function piece(id) {
     const x = info(id), m = (x.s.media || [])[0] || {}, img = m.cover || m.thumb || (m.type === 'image' ? m.url : '');
-    if (needsYou({s: x.s, d: x.d})) return `<article class="x-card" data-id="${id}"><div class="x-top"><span class="pill ${x.st[1]}">${x.st[0]}</span><small>${x.date}</small></div><h3 class="x-t">${x.title}</h3><p class="x-m x-meta">${x.meta}</p>${pieceBody(id, x)}</article>`;
-    return `<details class="x-item" data-k="it-${id}" data-id="${id}"><summary><span class="x-th">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : x.s.kind === 'reel' ? '🎬' : '🖼️'}</span><span><span class="pill ${x.st[1]}">${x.st[0]}</span><b>${x.title}</b><small>${x.date}</small><small>${x.meta}</small></span></summary><div class="x-body">${pieceBody(id, x)}</div></details>`;
+    if (needsYou({id, s: x.s, d: x.d})) return `<article class="x-card" data-id="${id}"><div class="x-top"><span class="pill ${x.st[1]}">${x.st[0]}</span><small>${x.date}</small></div><h3 class="x-t">${x.title}</h3><p class="x-m x-meta">${x.meta}</p>${pieceBody(id, x)}</article>`;
+    return `<details class="x-item ${isProg(x) ? 'x-prog' : ''} ${id === recien ? 'x-recien' : ''}" data-k="it-${id}" data-id="${id}"><summary><span class="x-th">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : x.s.kind === 'reel' ? '🎬' : '🖼️'}</span><span><span class="pill ${x.st[1]}">${x.st[0]}</span><b>${x.title}</b><small>${x.date}</small><small>${x.meta}</small></span></summary><div class="x-body">${pieceBody(id, x)}</div></details>`;
   }
-  function pieceBody(id, {s, d, p, redo}) {
-    const you = needsYou({s, d}), prog = !redo && (s.status === 'aprobado' || (s.status === 'revisar' && d.ok === true)), live = ['revisar', 'aprobado', 'publicando'].includes(s.status), m = (s.media || [])[0] || {}, oneVid = m.type === 'video' && s.media.length === 1;
+  function pieceBody(id, {s, d, p, redo, vs}) {
+    const you = porVer({s, d}), otra = you && vs.find(isProg), prog = !redo && (s.status === 'aprobado' || (s.status === 'revisar' && d.ok === true)), live = ['revisar', 'aprobado', 'publicando'].includes(s.status), m = (s.media || [])[0] || {}, oneVid = m.type === 'video' && s.media.length === 1;
     const folds = [];
     if (you) folds.push(fold('ch-' + id, '✏️', 'Pedir cambios', '', `<textarea class="in" rows="3" placeholder="Escribe qué le cambio. Ej. gancho más corto" data-r="${id}"></textarea>
       <div class="x-chips">${['Gancho más fuerte', 'Empieza con el resultado', 'Más dinámico', 'Más corto', 'Otro caption', 'Habla de Orizaba'].map(c => `<button data-a="exChip" data-id="${id}" data-t="${c}">${c}</button>`).join('')}</div>
@@ -588,12 +621,13 @@
       ${mediaHTML(s, d)}
       ${oneVid && !redo && ['revisar', 'aprobado', 'publicado'].includes(s.status) ? musHTML(id, m, d) : ''}
       ${s.metrics ? metRow(s.metrics) : ''}
+      ${otra ? `<p class="x-ver">Ya tienes programada otra versión, la ${version(otra.s)}. Si dices que sí a esta, puedes cambiarla.</p>` : ''}
+      ${prog && s.pubErr ? `<p class="x-bad">⚠ Instagram no la aceptó: ${esc(s.pubErr)}. ${(s.pubTries || 0) >= 6 ? 'Toca «Publicar ya» para intentarlo otra vez.' : 'Se vuelve a intentar sola.'}</p>` : ''}
       ${you ? `<div class="x-two wide1"><button class="btn pri" data-a="exOk" data-id="${id}">✅ Sí, programar</button><button class="btn" data-a="exNo" data-id="${id}">❌ No</button></div>` : ''}
-      ${prog ? `<div class="x-two"><label class="btn x-date">📅 Cambiar fecha<input type="datetime-local" data-a="exWhen" data-id="${id}" value="${s.when ? new Date(s.when - 6 * 36e5).toISOString().slice(0, 16) : ''}" aria-label="Cambiar fecha"></label><button class="btn" data-a="exNow" data-id="${id}">🚀 Publicar ya</button></div>` : ''}
+      ${prog ? `<div class="x-two"><label class="btn x-date">📅 Cambiar fecha<input type="datetime-local" data-a="exWhen" data-id="${id}" value="${s.when ? new Date(s.when - 6 * 36e5).toISOString().slice(0, 16) : ''}" aria-label="Cambiar fecha"></label><button class="btn" data-a="exNow" data-id="${id}">🚀 Publicar ya</button></div><button class="btn x-cancela" data-a="exCancel" data-id="${id}">✕ Cancelar publicación</button>` : ''}
       ${s.ig && s.ig.permalink ? `<a class="btn" href="${esc(s.ig.permalink)}" target="_blank" rel="noopener">Ver en Instagram ↗</a>` : ''}
       ${s.status === 'publicado' && m.cover ? `<a class="btn" href="${esc(m.cover)}" target="_blank" rel="noopener" download>🖼️ Descargar portada</a>` : ''}
       ${folds.length ? `<div class="x-folds">${folds.join('')}</div>` : ''}
-      ${prog ? `<button class="btn quiet" data-a="exNo" data-id="${id}">Cancelar publicación</button>` : ''}
       ${['nuevo', 'error', 'descartado', 'publicado'].includes(s.status) ? `<button class="btn quiet" data-a="exDel" data-id="${id}">Quitar de la lista</button>` : ''}`;
   }
   /* Portada (Pía): verla, aceptarla o pedir cambio ANTES de publicar */
@@ -609,8 +643,10 @@
   const short = n => new Intl.NumberFormat('es-MX', {notation: n >= 1e4 ? 'compact' : 'standard', maximumFractionDigits: 1}).format(+n || 0);
   const metRow = m => `<div class="x-nums six">${[['views', 'vistas'], ['reach', 'alcance'], ['likes', 'me gusta'], ['comments', 'comentarios'], ['shares', 'compartidos'], ['saved', 'guardados']].filter(([k]) => m[k] != null).map(([k, e]) => `<div><b>${short(m[k])}</b><small>${e}</small></div>`).join('')}</div>`;
   function vRevisar() {
-    const ps = pieces(), rev = ps.filter(needsYou), work = ps.filter(x => !needsYou(x) && (['nuevo', 'editando', 'error'].includes(x.s.status) || (x.s.status === 'revisar' && x.d.ok == null)));
+    const ps = pieces(), rev = ps.filter(needsYou), prog = ps.filter(isProg).sort((a, b) => (a.s.when || 0) - (b.s.when || 0)), otras = ps.filter(x => porVer(x) && !needsYou(x)).sort((a, b) => hecha(b.s) - hecha(a.s)), work = ps.filter(x => !porVer(x) && (['nuevo', 'editando', 'error'].includes(x.s.status) || (x.s.status === 'revisar' && x.d.ok == null)));
     return `${rev.length ? rev.map(x => piece(x.id)).join('') : empty('✅ No tienes nada por revisar. Te avisamos cuando haya algo listo.')}
+      ${prog.length ? `<h3 class="x-h">Ya programados</h3>${prog.map(x => piece(x.id)).join('')}` : ''}
+      ${otras.length ? `<div class="x-solo x-otras">${fold('otras', '🗂️', 'Otras versiones', otras.length, otras.map(x => piece(x.id)).join(''))}</div>` : ''}
       ${work.length ? `<h3 class="x-h">En proceso</h3>${sortP(work).map(x => piece(x.id)).join('')}` : ''}`;
   }
   function vSemana() {
@@ -694,6 +730,25 @@
     if (C) { await C.init(); await load(); suave(paint); reanuda(); if (C.user()) pushKeep(); }
   }
 
+  /* Al decir que sí: la tarjeta se sella, se encoge y queda como un renglón en «Ya programados» */
+  let recien = '';
+  async function sella(id, cu) {
+    const c = $(`article[data-id="${CSS_(id)}"],details[data-id="${CSS_(id)}"]`, view); if (!c || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    $$('video', c).forEach(v => v.pause()); c.style.height = c.offsetHeight + 'px';
+    const s = document.createElement('div'); s.className = 'x-sellado'; s.innerHTML = dib(`${INK ? `<div class="sello-g">${INK.sello('')}</div>` : '<span>✅</span>'}<b>Programado</b><small>${cu}</small>`); c.appendChild(s); void c.offsetHeight;
+    c.classList.add('x-sella'); c.style.height = '190px'; c.scrollIntoView({block: 'center', behavior: 'smooth'}); if (INK) INK.toque(); await sleep(1500);
+  }
+  /* Pregunta propia (la del navegador puede quedar bloqueada en el celular). op: [clave, texto, principal]; cerrar = '' */
+  function pregunta(tit, txt, op) {
+    return new Promise(ok => {
+      const el = document.createElement('div'), fin = v => { document.removeEventListener('keydown', esc_); el.remove(); ok(v); }, esc_ = e => { if (e.key === 'Escape') fin(''); };
+      el.className = 'ex-preg' + (INK ? ' ink' : ''); el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', tit);
+      el.innerHTML = `<div><h3>${esc0(tit)}</h3><p>${esc0(txt)}</p>${op.map(([k, t, m]) => `<button type="button" data-v="${k}" class="${m ? 'pri' : ''}">${esc0(t)}</button>`).join('')}</div>`;
+      el.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) fin(b.dataset.v); else if (e.target === el) fin(''); });
+      document.addEventListener('keydown', esc_); document.body.appendChild(el); $('button', el).focus();
+    });
+  }
+
   /* ───────── acciones ───────── */
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-a^="ex"]'); if (!b || !b.closest('.ex')) return; const a = b.dataset.a, id = b.dataset.id;
@@ -723,7 +778,23 @@
       else if (a === 'exPEmoji') { const p = projById(id), k = EMOJIS.indexOf(p.emoji); p.emoji = EMOJIS[(k + 1) % EMOJIS.length]; await save(); paint(); }
       else if (a === 'exMore') { projById(id).more = Date.now(); await save(); toast('✨ Listo: en la siguiente vuelta (máx. 1 hora) el equipo saca más contenido con ángulos nuevos.'); }
       else if (a === 'exPDel') { if (!confirm('¿Borrar este proyecto y su contenido de la Sala? (Tus archivos se quedan en tu Drive.)')) return; projById(id).deleted = Date.now(); await save(); location.hash = '#/exito/proyectos'; }
-      else if (a === 'exOk') { setDec(id, {ok: true}); await save(); const w = srvOf(id).when; toast('✅ Programado' + (w ? ' para el ' + when(w) : '') + '. Lo ves en la pestaña 📅 Programado.'); paint(); }
+      else if (a === 'exOk') {
+        const x = pieces().find(y => y.id === id), vs = pieces().filter(y => mismo(x, y)), ya = vs.filter(isProg).filter(y => y.s.status !== 'publicando'), visto = ((x.s.media || [])[0] || {}).url || ''; let r = '';
+        if (ya.length) { r = await pregunta('Ya hay otra versión programada', `Está programada la versión ${version(ya[0].s)}. Esta es la versión ${version(x.s)}.`, [['cambia', 'Cambiarla por esta', 1], ['dos', 'Publicar las dos'], ['', 'Volver']]); if (!r) return; }
+        b.disabled = true; const now = Date.now(), o = {ok: true, okAt: now, okDe: visto, rep: null};
+        try { await decide(() => {
+          if (r === 'cambia') { const w = ya[0].s.when; if (w > now + 6e5) o.when = w; ya.forEach(y => setDec(y.id, {ok: null, noAt: now, now: 0, when: 0, rep: id})); }
+          vs.filter(porVer).forEach(y => setDec(y.id, {rep: id})); setDec(id, o);
+        }); } catch (e) { b.disabled = false; throw e; }
+        if (r === 'cambia') ya.forEach(y => { const v = $(`details[data-id="${CSS_(y.id)}"]`, view); if (v) v.remove(); });
+        const w = srvOf(id).when, cu = w > now ? when(w) : ''; await sella(id, cu); recien = id; paint(); setTimeout(() => { if (recien === id) recien = ''; }, 1500);
+        toast('✅ Programado' + (cu ? ' para el ' + cu : '') + (r === 'cambia' ? (/\.$/.test(cu) ? '' : '.') + ' La otra versión ya no se publica.' : ''));
+      }
+      else if (a === 'exCancel') {
+        if (await pregunta('¿Cancelar esta publicación?', 'No se publica. El video no se borra: se queda en Revisar.', [['si', 'Sí, cancelar', 1], ['', 'Dejarla programada']]) !== 'si') return;
+        if (srvOf(id).status === 'publicando') return toast('⚠ Ya se está subiendo a Instagram'); const x = pieces().find(y => y.id === id), otra = pieces().find(y => mismo(x, y) && isProg(y));
+        await decide(() => setDec(id, {ok: null, noAt: Date.now(), now: 0, when: 0, rep: otra ? otra.id : null})); paint(); toast('✅ Publicación cancelada. El video sigue en Revisar.');
+      }
       else if (a === 'exEditSave') {
         const v = k => { const el = $(`[data-e="${k}"][data-id="${id}"]`); return el ? el.value.trim() : ''; }, s0 = srvOf(id), p0 = s0.plan || {}, ch = {};
         const hook = v('hook').replace(/\s+/g, ' '), cap = v('cap'), tags = v('tags');
@@ -736,7 +807,7 @@
       }
       else if (a === 'exWhen') { try { b.showPicker(); } catch {} }
       else if (a === 'exTTdone') { setDec(id, {tt: dec(id).tt ? 0 : Date.now()}); await save(); paint(); }
-      else if (a === 'exNo') { if (!confirm('¿Descartar esta pieza?')) return; setDec(id, {ok: false}); await save(); paint(); }
+      else if (a === 'exNo') { if (await pregunta('¿Descartar este video?', 'No se publica y sale de Revisar. Lo sigues viendo en su proyecto.', [['si', 'Sí, descartar', 1], ['', 'Volver']]) !== 'si') return; await decide(() => setDec(id, {ok: false})); paint(); }
       else if (a === 'exChip') { const t = $(`textarea[data-r="${id}"]`); t.value = (t.value ? t.value + '. ' : '') + b.dataset.t; }
       else if (a === 'exCovOk') { setDec(id, {covOk: (srvOf(id).media || [{}])[0].cover || ''}); await save(); toast('✅ Portada aceptada'); paint(); }
       else if (a === 'exCov') { const txt = ($(`input[data-cv="${id}"]`) || {}).value || '', note = ($(`textarea[data-cn="${id}"]`) || {}).value || ''; setDec(id, {covAt: Date.now(), covMode: b.dataset.m || '', covTxt: txt.trim(), covNote: note.trim(), covOk: ''}); await save(); toast('🖼️ Pía rehace la portada en la próxima vuelta (~10 min). Te aviso.'); paint(); }

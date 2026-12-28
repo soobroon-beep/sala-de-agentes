@@ -622,7 +622,7 @@ export async function vigia(env, now = Date.now()) {
   if (!asleep) return {ok: true, asleep: false};
   if ((app.cfg || {}).on === false) return {ok: true, paused: true};
   const items = srv.items || {}, decOf = id => { const it = (app.items || []).find(i => i.id === id); return Object.assign({}, it || {}, (app.dec || {})[id] || {}); };
-  const due = Object.entries(items).filter(([id, st]) => { const d = decOf(id); if (d.deleted || d.ok === false) return false; const when = d.when || st.when;
+  const due = Object.entries(items).filter(([id, st]) => { const d = decOf(id); if (d.deleted || d.ok === false || (d.ok === true && !vale(st, d)) || (d.ok == null && (d.noAt || d.okDe))) return false; if ((!d.now || d.now === st.nowDone) && ((st.pubTries || 0) >= 6 || (st.pubTries && now - (st.pubErrAt || 0) < 20 * 6e4))) return false; const when = d.when || st.when;
     return st.plan && st.media && st.media[0] && (st.status === 'aprobado' || (st.status === 'revisar' && d.ok === true)) && (d.now || (when && when <= now + 5 * 6e4)); });
   const msgs = [], lastWarn = +(await env.KV.get('vigia:warn') || 0);
   if (now - lastWarn > 6 * 3600e3) { msgs.push({title: '🛡️ Vigía: el equipo de contenido se durmió', body: `Lleva ${Math.round((now - last) / 6e4)} min sin dar señales. ${due.length ? 'Yo publico lo que ya tocaba.' : 'No hay nada pendiente de publicar.'} Se despierta solo en la siguiente vuelta.`, tag: 'exito-vigia', url: SALA + '#/exito'}); await env.KV.put('vigia:warn', String(now)); }
@@ -684,6 +684,7 @@ export async function musSube(req, env, rest, check = verifyIdToken, conf = conf
   await env.KV.put(`exm:${id}:${k}`, buf, {expirationTtl: 40 * 86400}); return J({ok: true});
 }
 /* Lo que se publica: el video con su música, si se la puso a ESTA versión */
+export const vale = (st, d) => d.ok === true && !(d.okDe && st.media && st.media[0] && d.okDe !== st.media[0].url && !((d.redoAt || 0) > (d.okAt || 0))); // su Sí es para el video que vio (igual que en server/exito.js)
 export const conMusica = (m, d) => m && d && d.mus && d.mus.url && d.mus.de === m.url ? Object.assign({}, m, {url: d.mus.url}) : m;
 
 /* ───────── rutas ───────── */
