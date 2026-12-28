@@ -31,7 +31,7 @@ async function getFile(f, out, driveGet) {
   if (f.size && fs.statSync(out).size !== f.size) throw new Error('Un clip llegó incompleto'); return out;
 }
 const WAIT = 24 * 3600e3; // lo que se espera a que el celular termine de subir
-async function runCloud({app, srv, save, driveGet, driveList, putMedia, push, tmp, log, dry}) {
+async function runCloud({app, srv, save, subeVoz, driveGet, driveList, putMedia, push, tmp, log, dry}) {
   srv.cloud = srv.cloud || {};
   const jobs = (app.cloud || []).filter(j => j && j.id && !j.deleted && Array.isArray(j.files));
   for (const k of Object.keys(srv.cloud)) if (!jobs.some(j => j.id === k)) delete srv.cloud[k];
@@ -75,7 +75,7 @@ async function runCloud({app, srv, save, driveGet, driveList, putMedia, push, tm
       const media = [];
       for (const [i, v] of r.files.entries()) {
         const out = finalMp4(v.file, path.join(dir, `final-${i}.mp4`)), th = thumbOf(out, path.join(dir, `th-${i}.jpg`)), tag = Date.now().toString(36);
-        media.push({url: dry ? 'dry' : await putMedia(`nube-${j.id}-${i}-${tag}.mp4`, out, 'video/mp4'), thumb: dry ? '' : await putMedia(`nube-${j.id}-${i}-${tag}.jpg`, th, 'image/jpeg'), secs: Math.round(dur(out)),
+        media.push({url: dry ? 'dry' : await putMedia(`nube-${j.id}-${i}-${tag}.mp4`, out, 'video/mp4'), thumb: dry ? '' : await putMedia(`nube-${j.id}-${i}-${tag}.jpg`, th, 'image/jpeg'), secs: Math.round(dur(out)), musica: !!v.trae, voz: subeVoz ? await subeVoz(v.voz, `nube-${j.id}-${i}-${tag}z.m4a`, dir) : '',
           hid: v.hid || '', idea: v.idea || '', tplName: v.tplName, styleName: v.styleName, hook: String(v.plan.hook || '').replace(/\*/g, ''), caption: v.plan.caption, hashtags: v.plan.hashtags, day: v.plan.day, time: v.plan.time, warn: v.warn, trendTip: v.trendTip});
       }
       Object.assign(st, {status: 'listo', doneAt: Date.now(), mins: Math.round((Date.now() - t0) / 6e4), media, hist: (r.hist || []).slice(0, 3), err: ''});

@@ -16,7 +16,7 @@
   /* Dentro de INKBOT los emojis de la interfaz se dibujan como iconos (INKUI, ui.js de InkBot); en la Sala todo se ve como siempre.
      esc() marca los emojis que escribiste tú, tus clientes o el equipo para que esos sí se respeten. */
   const INK = !!ENV.cloud && window.INKUI, MARCA = '\uE000';
-  const DIBUJO = {'👥': 'equipo', '🎬': 'video', '💬': 'chat', '📅': 'cal', '📤': 'subir', '📊': 'grafica', '➕': 'mas', '⚠': 'alerta', '✅': 'ok', '✓': 'ok', '⬆': 'subir', '📷': 'foto', '🚀': 'subir', '🔑': 'llave', '✕': 'x', '✨': 'chispa', '🗂': 'carpetas', '🔥': 'fuego', '🖼': 'foto', '↑': 'sube', '↓': 'baja', '🗑': 'borrar', '✏': 'editar', '📝': 'nota', '🎵': 'musica', '🤝': 'gente', '💡': 'chispa', '✂': 'cine', '🔁': 'repetir', '❌': 'x', '🕐': 'reloj', '🔔': 'campana', '🔕': 'campanano', '📸': 'ig', '📁': 'carpeta', '▶': 'play', '⏸': 'pausa', '🧠': 'cerebro', '🖋': 'editar', '💸': 'dinero', '⬜': 'circulo', '‹': 'atras', '📶': 'alerta', 'ℹ': 'info'};
+  const DIBUJO = {'👥': 'equipo', '🎬': 'video', '💬': 'chat', '📅': 'cal', '📤': 'subir', '📊': 'grafica', '➕': 'mas', '⚠': 'alerta', '✅': 'ok', '✓': 'ok', '⬆': 'subir', '📷': 'foto', '🚀': 'subir', '🔑': 'llave', '✕': 'x', '✨': 'chispa', '🗂': 'carpetas', '🔥': 'fuego', '🖼': 'foto', '↑': 'sube', '↓': 'baja', '🗑': 'borrar', '✏': 'editar', '📝': 'nota', '🎵': 'musica', '📥': 'bajar', '🤝': 'gente', '💡': 'chispa', '✂': 'cine', '🔁': 'repetir', '❌': 'x', '🕐': 'reloj', '🔔': 'campana', '🔕': 'campanano', '📸': 'ig', '📁': 'carpeta', '▶': 'play', '⏸': 'pausa', '🧠': 'cerebro', '🖋': 'editar', '💸': 'dinero', '⬜': 'circulo', '‹': 'atras', '📶': 'alerta', 'ℹ': 'info'};
   const dib = h => !INK ? h : h.replace(/<span>›<\/span>/g, `<span>${INK.ic('sig', 's')}</span>`).replace(/\uE000?(?:(\d)\uFE0F?\u20E3|(\p{Extended_Pictographic}|[‹✓✕↑↓])\uFE0F?)/gu, (m, n, e) => m[0] === MARCA ? m.slice(1) : n ? INK.sello(n) : e === '↗' ? '' : DIBUJO[e] ? INK.ic(DIBUJO[e]) : m).replaceAll(MARCA, '');
   const limpio = t => INK ? String(t).replace(/^(?:\p{Extended_Pictographic}|✓)\uFE0F?\s*/u, '').replace(/ 📅 /g, ' ') : t;
   const esc0 = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -537,10 +537,17 @@
     if (a.classList.contains('ok') && pasoN > de) { a.classList.add('sella'); INK.toque(); } setTimeout(() => b.classList.add('listo'), 520); INK.sube(b, pasoN > de ? a : null);
   }
 
-    function mediaHTML(s) {
-    const m = s.media || []; if (!m.length) return '';
+  /* El video con la música que él eligió (dec.mus). Solo vale para la versión del video a la que se la puso: si se rehace, vuelve sin música. */
+  const conMus = (m, d) => d && d.mus && d.mus.url && m && d.mus.de === m.url ? Object.assign({}, m, {url: d.mus.url}) : m;
+  function mediaHTML(s, d) {
+    const m = (s.media || []).slice(); if (!m.length) return ''; m[0] = conMus(m[0], d);
     if (m[0].type === 'video' && m.length === 1) return `<video class="ex-vid" src="${esc(m[0].url)}" poster="${esc(m[0].cover || m[0].thumb || '')}" controls playsinline preload="none"></video>`;
     return `<div class="ex-car">${m.map(x => x.type === 'video' ? `<video src="${esc(x.url)}" controls playsinline preload="none"></video>` : `<img src="${esc(x.url)}" alt="" loading="lazy">`).join('')}</div>`;
+  }
+  function musHTML(id, m, d) {
+    const puesta = conMus(m, d) !== m;
+    return `<div class="x-two"><button class="btn" data-a="exMus" data-id="${id}">🎵 ${puesta ? 'Cambiar música' : 'Ponerle música'}</button><button class="btn" data-a="exBaja" data-id="${id}">📥 Descargar</button></div>
+      ${puesta ? `<p class="x-m">Lleva «${esc(d.mus.nombre)}». Así se publica. <button class="btn quiet" data-a="exMusNo" data-id="${id}">Quitar la música</button></p>` : ''}`;
   }
   const needsYou = x => x.s.status === 'revisar' && x.d.ok == null && !(x.d.redoAt && x.d.redoAt !== x.s.redoDone);
   const RANK = {revisar: 0, error: 1, editando: 2, nuevo: 3, publicando: 4, aprobado: 5, publicado: 6, descartado: 7};
@@ -578,7 +585,8 @@
         : s.status === 'editando' ? '<div class="ex-redoing"><span class="ex-spin"></span><div><b>Se está editando</b><small>Te avisamos cuando esté listo.</small></div></div>'
         : s.status === 'nuevo' ? '<p class="x-m">En fila: el equipo lo toma en unos minutos.</p>' : ''}
       ${s.err && s.status === 'error' ? `<p class="x-bad">⚠ ${esc(s.err)}</p><button class="btn pri" data-a="exRetry" data-id="${id}">🔁 Reintentar</button>` : ''}
-      ${mediaHTML(s)}
+      ${mediaHTML(s, d)}
+      ${oneVid && !redo && ['revisar', 'aprobado', 'publicado'].includes(s.status) ? musHTML(id, m, d) : ''}
       ${s.metrics ? metRow(s.metrics) : ''}
       ${you ? `<div class="x-two wide1"><button class="btn pri" data-a="exOk" data-id="${id}">✅ Sí, programar</button><button class="btn" data-a="exNo" data-id="${id}">❌ No</button></div>` : ''}
       ${prog ? `<div class="x-two"><label class="btn x-date">📅 Cambiar fecha<input type="datetime-local" data-a="exWhen" data-id="${id}" value="${s.when ? new Date(s.when - 6 * 36e5).toISOString().slice(0, 16) : ''}" aria-label="Cambiar fecha"></label><button class="btn" data-a="exNow" data-id="${id}">🚀 Publicar ya</button></div>` : ''}
@@ -739,6 +747,9 @@
       else if (a === 'exCopy') { const p = srvOf(id).plan; await navigator.clipboard.writeText(p.caption + '\n.\n' + p.hashtags.join(' ')); toast('Caption copiado'); }
       else if (a === 'exCopyTxt') { await navigator.clipboard.writeText(b.dataset.t); toast('Copiado'); }
       else if (a === 'exTikTok') await tiktok(id);
+      else if (a === 'exMus') await musica(id);
+      else if (a === 'exMusNo') { setDec(id, {mus: null}); await save(); toast('Listo: se queda como estaba antes de la música'); paint(); }
+      else if (a === 'exBaja') { toast('Preparando el video…'); const bl = await (await fetch(conMus(srvOf(id).media[0], dec(id)).url)).blob(), l = document.createElement('a'); l.href = URL.createObjectURL(bl); l.download = 'reel-v.sobrontt.mp4'; document.body.appendChild(l); l.click(); l.remove(); }
       else if (a === 'exPause') { D.cfg.paused = D.cfg.paused || {}; if (D.cfg.paused[id]) delete D.cfg.paused[id]; else D.cfg.paused[id] = Date.now(); await save(); paint(); }
       else if (a === 'exLogin') { e.preventDefault(); await C.signIn(); await load(true); paint(); }
       else if (a === 'exPush') { await pushOn(); paint(); }
@@ -970,8 +981,22 @@
     });
     document.body.appendChild(el); $('[data-x]', el).focus();
   }
+  /* ───────── Ponerle música (musica.js de InkBot): no se vuelve a editar, solo cambia el audio ─────────
+     El video con música se guarda en la bodega y su dirección en dec.mus; eso es lo que se publica y se descarga. */
+  const INKURL = 'https://soobroon-beep.github.io/InkBot/';
+  const traeMus = () => window.INKMUSICA ? Promise.resolve() : new Promise((ok, ko) => { const s = document.createElement('script'); s.src = INKURL + 'musica.js?v=' + Math.floor(Date.now() / 6e5); s.onload = ok; s.onerror = () => { s.remove(); ko(new Error('No cargó la música. Revisa tu internet.')); }; document.head.appendChild(s); });
+  async function subeMus(id, blob, onp) {
+    const C4 = 4 * 1024 * 1024, n = Math.ceil(blob.size / C4), vid = `mus-${id}-${Date.now().toString(36)}.mp4`, t = await fbAuth().currentUser.getIdToken(), h = {authorization: 'Bearer ' + t}; if (blob.size > 60e6) throw new Error('El video pesa demasiado para programarlo. Descárgalo y súbelo tú.');
+    for (let k = 0; k < n; k++) for (let v = 0; ; v++) { try { const r = await fetch(`${W}/mus/${vid}?part=${k}`, {method: 'POST', headers: Object.assign({'content-type': 'application/octet-stream'}, h), body: blob.slice(k * C4, (k + 1) * C4)}); if (!r.ok) throw new Error('servidor ' + r.status); onp((k + 1) / n); break; } catch (e) { if (v >= 3) throw new Error('No se pudo guardar el video con música. Revisa tu internet e intenta otra vez.'); await sleep(1500 * (v + 1)); } }
+    const j = await (await fetch(`${W}/mus/${vid}/fin`, {method: 'POST', headers: Object.assign({'content-type': 'application/json'}, h), body: JSON.stringify({parts: n, size: blob.size})})).json().catch(() => ({})); if (!j.url) throw new Error('No se pudo guardar el video con música. Intenta otra vez.'); return j.url;
+  }
+  async function musica(id) {
+    await traeMus(); const s = srvOf(id), m = s.media[0], d = dec(id), va = d.mus && d.mus.de === m.url ? d.mus : null;
+    window.INKMUSICA.abre({video: m.url, voz: m.voz || '', trae: m.musica != null ? !!m.musica : !!s.beatStyle || /música/.test(s.engine || ''), foto: m.cover || m.thumb || '', sel: va, clase: 's-exito', nombre: 'reel-v.sobrontt',
+      guardar: s.status === 'publicado' ? null : async (blob, sel, onp) => { const url = await subeMus(id, blob, onp); setDec(id, {mus: Object.assign({url, de: m.url, at: Date.now()}, sel)}); await save(); toast(`✅ Tu video ya lleva «${sel.nombre}». Así se publica.`); paint(); }});
+  }
   async function tiktok(id) {
-    const s = srvOf(id), p = s.plan, m = s.media[0]; toast('Preparando el video…');
+    const s = srvOf(id), p = s.plan, m = conMus(s.media[0], dec(id)); toast('Preparando el video…');
     try { await navigator.clipboard.writeText(p.caption + '\n' + p.hashtags.slice(0, 6).join(' ')); } catch {}
     const blob = await (await fetch(m.url)).blob(), f = new File([blob], 'reel-v.sobrontt.mp4', {type: 'video/mp4'});
     if (navigator.canShare && navigator.canShare({files: [f]})) { await navigator.share({files: [f]}); toast('Elige TikTok › «Borradores». El caption ya está copiado.'); }

@@ -630,7 +630,7 @@ export async function vigia(env, now = Date.now()) {
     if (!cfg.igToken) break;
     st.status = 'publicando'; st.pubAt = now; await fsMerge(sa, `users/${cfg.uid}/data/exito_srv`, {s: JSON.stringify(srv)}); // apartado: que nadie la suba dos veces
     try {
-      const caption = clip(st.plan.caption + '\n.\n' + (st.plan.hashtags || []).join(' '), 2200), me = cfg.igUserId, m0 = st.media[0]; let cid;
+      const caption = clip(st.plan.caption + '\n.\n' + (st.plan.hashtags || []).join(' '), 2200), me = cfg.igUserId, m0 = conMusica(st.media[0], decOf(id)); let cid;
       if (st.plan.kind === 'reel') { cid = (await igCall(cfg, `/${me}/media`, 'POST', Object.assign({media_type: 'REELS', video_url: m0.url, caption, share_to_feed: (app.cfg || {}).reelsInFeed ? 'true' : 'false'}, m0.cover ? {cover_url: m0.cover} : m0.coverAt ? {thumb_offset: String(Math.round(m0.coverAt * 1000))} : {}))).id; }
       else if (st.media.length === 1) cid = (await igCall(cfg, `/${me}/media`, 'POST', {image_url: m0.url, caption})).id;
       else { const kids = []; for (const m of st.media.slice(0, 10)) kids.push((await igCall(cfg, `/${me}/media`, 'POST', m.type === 'video' ? {media_type: 'VIDEO', video_url: m.url, is_carousel_item: 'true'} : {image_url: m.url, is_carousel_item: 'true'})).id); for (const k of kids) await igReady(cfg, k); cid = (await igCall(cfg, `/${me}/media`, 'POST', {media_type: 'CAROUSEL', children: kids.join(','), caption})).id; }
@@ -668,6 +668,24 @@ export async function upPart(req, env, rest, ctx) {
   return new Response(r.ok ? 'ok' : 'Drive ' + r.status, {status: r.ok ? 200 : 502, headers: h});
 }
 
+/* ───────── Ponerle música: el video que ya terminó, con la canción que él eligió en la app ─────────
+   /mus/<id>?part=k (pedazos de 4 MB) y /mus/<id>/fin {parts, size} → su dirección en la bodega. Solo tu cuenta. */
+export async function musSube(req, env, rest, check = verifyIdToken, conf = config) {
+  const J = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: Object.assign({'content-type': 'application/json'}, cors(req))});
+  const [id, fin] = rest.split('/'); if (!/^mus-[A-Za-z0-9_.-]{4,70}\.mp4$/.test(id)) return J({ok: false, err: 'id'}, 400);
+  const who = await check((req.headers.get('authorization') || '').replace(/^Bearer /, '')), sa = saOf(env), cfg = sa ? await conf(sa) : {};
+  if (!who || !cfg.uid || cfg.uid !== who.uid) return J({ok: false}, 401);
+  if (fin === 'fin') {
+    const b = await req.json().catch(() => ({})), parts = +b.parts, size = +b.size; if (!(parts >= 1 && parts <= 15 && size > (parts - 1) * CHUNK && size <= parts * CHUNK)) return J({ok: false, err: 'tamaño'}, 400);
+    await env.KV.put('exmeta:' + id, JSON.stringify({parts, size, type: 'video/mp4', chunk: CHUNK, at: Date.now()}), {expirationTtl: 40 * 86400});
+    return J({ok: true, url: new URL(req.url).origin + '/m/' + id + '?s=' + await mediaSig(env.MEDIA_KEY || env.IG_APP_SECRET, id)});
+  }
+  const k = +new URL(req.url).searchParams.get('part'), buf = await req.arrayBuffer(); if (!(k >= 0 && k < 15 && Number.isInteger(k)) || !buf.byteLength || buf.byteLength > CHUNK) return J({ok: false, err: 'pedazo'}, 400);
+  await env.KV.put(`exm:${id}:${k}`, buf, {expirationTtl: 40 * 86400}); return J({ok: true});
+}
+/* Lo que se publica: el video con su música, si se la puso a ESTA versión */
+export const conMusica = (m, d) => m && d && d.mus && d.mus.url && d.mus.de === m.url ? Object.assign({}, m, {url: d.mus.url}) : m;
+
 /* ───────── rutas ───────── */
 function cors(req) { const o = req.headers.get('origin') || ''; return {'access-control-allow-origin': o === 'https://soobroon-beep.github.io' ? o : 'https://soobroon-beep.github.io', 'access-control-allow-headers': 'content-type,authorization', 'access-control-allow-methods': 'GET,POST,OPTIONS', vary: 'origin'}; }
 export default {
@@ -696,6 +714,7 @@ export default {
       if (path.startsWith('/srv/')) return srv(req, env, path);
       if (path === '/up/open' && req.method === 'POST') return upOpen(req, env);
       if (path.startsWith('/up/') && req.method === 'POST') return upPart(req, env, path.slice(4), ctx);
+      if (path.startsWith('/mus/') && req.method === 'POST') return musSube(req, env, path.slice(5));
       if (path === '/hello' && req.method === 'POST') { // la Sala avisa quién es el dueño (la primera vez que abres Agentes del Éxito)
         const b = await req.json().catch(() => ({})), who = await verifyIdToken(b.t || ''), sa = saOf(env), cfg = sa ? await config(sa) : {};
         if (!who || (cfg.uid && cfg.uid !== who.uid)) return new Response(JSON.stringify({ok: false}), {status: 401, headers: cors(req)});

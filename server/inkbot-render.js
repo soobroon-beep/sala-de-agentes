@@ -44,6 +44,9 @@ async function exposePro(page, clips, dir, log) {
   });
 }
 
+/* El mismo audio sin música: lo guarda junto al video para «Ponerle música» (musica.js de InkBot) */
+async function exponeVoz(page, dir) { const V = new Map(); let n = 0; await page.exposeFunction('__VOZ_SOLA', b64 => { const id = 'z' + n++, f = path.join(dir, `vozsola-${Date.now().toString(36)}-${id}.wav`); fs.writeFileSync(f, Buffer.from(b64, 'base64')); V.set(id, f); return id; }); return V; }
+
 /* 🎬 EL EQUIPO DE EDICIÓN dirige cada reel: Ciro (idea), Remi (cortes y cámara) y Dara (composición y texto). InkBot les pregunta dos veces:
    antes de cortar y ya con las tomas. srv = historial del Taller para aprender de lo que aprobó o descartó. Deja la bitácora en «nota». */
 async function exposeDirector(page, {srv, log, nota = {}} = {}) {
@@ -71,7 +74,7 @@ async function renderWithInkBot({clips, editor, srv, receta, idea, pedido, plan,
     if (process.env.GROQ_KEY || process.env.GEMINI_KEY) await ctx.addInitScript(k => { window.__VISION_KEYS = k; }, {groq: process.env.GROQ_KEY || '', gemini: process.env.GEMINI_KEY || ''});
     const page = await ctx.newPage();
     page.on('console', m => { if (m.type() === 'error') log('  InkBot: ' + m.text().slice(0, 160)); });
-    const nota = {}; if (editor !== 'clasico') { await exposePro(page, clips, path.dirname(outFile), log); await exposeDirector(page, {srv, log, nota}); }
+    const VZ = await exponeVoz(page, path.dirname(outFile)), nota = {}; if (editor !== 'clasico') { await exposePro(page, clips, path.dirname(outFile), log); await exposeDirector(page, {srv, log, nota}); }
     await page.goto(INKBOT, {waitUntil: 'load', timeout: 90e3});
     await page.waitForFunction(() => window.REELS && window.REELS._t && window.REELS._t.createOne, null, {timeout: 60e3});
     // tus clips entran como archivos reales (igual que cuando los eliges en el celular), en tu orden
@@ -105,11 +108,11 @@ async function renderWithInkBot({clips, editor, srv, receta, idea, pedido, plan,
       const extra = {receta: receta || undefined, idea: idea || undefined, pedido: pedido || undefined, beatStyle: beatStyle || undefined, hookMode: hookMode || undefined, T: secs || undefined, style: style || undefined, lookPatch: lookPatch || undefined}; // look de la edición que eligió Dara
       const r = await T.createOne(key2, 0, () => {}, story && key2 === 'historia' ? Object.assign(extra, {storyCtx: story.ctx, storyHook: story.hook, storyStrict: story.strict, plan: story.plan || undefined}, story.voice ? {voiceOn: true} : {voiceOff: true}) : Object.assign(extra, voice ? {plan: plan || undefined, voiceOn: true, voice} : {plan: plan || undefined, voiceOff: true}));
       const a = document.createElement('a'); a.href = r.url; a.download = 'reel.mp4'; document.body.appendChild(a); a.click();
-      return {editor: r.editor || 'clasico', hookMode: r.look && r.look.hookMode || '', clone: cloneInfo, beatStyle: r.beatStyle || '', voice: !!r.voice, voiceEngine: r.voice || '', audioMode: T.S.audio, tpl: cloneInfo && !cloneInfo.err ? key : key, tplName: r.tplName, style: r.style || '', styleName: r.styleName || '', seen: r.seen || '', seenWarn: r.seenWarn || [], seenBy: r.seenBy || '', tools: r.tools || [], T: r.T, hook: r.hook, warn: r.warn || '', plan: r.plan, look: r.look || null, visionErr: r.visionErr || '', vision: T.S.vision ? JSON.parse(JSON.stringify(Object.assign({}, T.S.vision, {refs: undefined}))) : null, clips: report, edl: T.lastEDL || null};
+      return {trae: !!r.trae, vozId: r.vozId || '', editor: r.editor || 'clasico', hookMode: r.look && r.look.hookMode || '', clone: cloneInfo, beatStyle: r.beatStyle || '', voice: !!r.voice, voiceEngine: r.voice || '', audioMode: T.S.audio, tpl: cloneInfo && !cloneInfo.err ? key : key, tplName: r.tplName, style: r.style || '', styleName: r.styleName || '', seen: r.seen || '', seenWarn: r.seenWarn || [], seenBy: r.seenBy || '', tools: r.tools || [], T: r.T, hook: r.hook, warn: r.warn || '', plan: r.plan, look: r.look || null, visionErr: r.visionErr || '', vision: T.S.vision ? JSON.parse(JSON.stringify(Object.assign({}, T.S.vision, {refs: undefined}))) : null, clips: report, edl: T.lastEDL || null};
     }, {receta: receta || null, idea: idea || '', pedido: pedido || '', info, plan, tpl, about, desc, vb, music, beatStyle, hookMode, style, lookPatch, hasRef, refNote: ref && ref.note, secs, story: story ? {narra: story.narra || '', dur: story.dur || 0, ctx: story.ctx || '', hook: story.hook || '', plan: story.plan || null, vision: story.vision || null, voice: story.voice !== false, strict: !!story.strict} : null});
     const d = await dl; await d.saveAs(outFile);
     if (!fs.existsSync(outFile) || fs.statSync(outFile).size < 50e3) throw new Error('InkBot entregó un video vacío');
-    return Object.assign(res, nota);
+    return Object.assign(res, {voz: VZ.get(res.vozId) || ''}, nota);
   } finally { await browser.close().catch(() => {}); }
 }
 
@@ -127,7 +130,7 @@ async function renderCloud({clips, audio, snap, srv, outDir, log = console.log, 
     if (process.env.GROQ_KEY || process.env.GEMINI_KEY) await ctx.addInitScript(k => { window.__VISION_KEYS = k; }, {groq: process.env.GROQ_KEY || '', gemini: process.env.GEMINI_KEY || ''});
     const page = await ctx.newPage();
     page.on('console', m => { if (m.type() === 'error') log('  InkBot: ' + m.text().slice(0, 160)); });
-    await exposeVoice(page, outDir, log); if (process.env.GROQ_KEY) await exposeAI(page, log); await exposePro(page, clips, outDir, log); await exposeDirector(page, {srv, log});
+    const VZ = await exponeVoz(page, outDir); await exposeVoice(page, outDir, log); if (process.env.GROQ_KEY) await exposeAI(page, log); await exposePro(page, clips, outDir, log); await exposeDirector(page, {srv, log});
     await page.goto(INKBOT, {waitUntil: 'load', timeout: 90e3});
     await page.waitForFunction(() => window.REELS && window.REELS._t && window.REELS._t.createAll, null, {timeout: 60e3});
     await page.evaluate(() => { window.REELS.open(); window.REELS._t.S.clips = []; });
@@ -149,7 +152,7 @@ async function renderCloud({clips, audio, snap, srv, outDir, log = console.log, 
       await T.createAll();
       if (!S.results.length) { const e = document.querySelector('#rv-results .rv-err'); throw new Error(e ? e.textContent.replace(/^⚠\s*/, '') : 'InkBot no terminó el video'); }
       let hist = []; try { const ids = S.results.map(r => r.id); hist = (JSON.parse(localStorage.getItem('reels-hist-v1') || '[]') || []).filter(h => ids.includes(h.id)); } catch {}
-      return {hist, res: S.results.map(r => ({hid: r.id, idea: r.idea || '', editor: r.editor || 'clasico', type: r.blob && r.blob.type || '', tplName: r.tplName || '', styleName: r.styleName || '', T: r.T, warn: r.warn || '', trendTip: r.trendTip || '', seen: r.seen || '',
+      return {hist, res: S.results.map(r => ({trae: !!r.trae, vozId: r.vozId || '', hid: r.id, idea: r.idea || '', editor: r.editor || 'clasico', type: r.blob && r.blob.type || '', tplName: r.tplName || '', styleName: r.styleName || '', T: r.T, warn: r.warn || '', trendTip: r.trendTip || '', seen: r.seen || '',
         plan: {hook: r.plan.hook || '', caption: r.plan.caption || '', hashtags: r.plan.hashtags || [], day: r.plan.day || '', time: r.plan.time || '', audioTip: r.plan.audioTip || ''}}))};
     }, {snap, info: snap.clips || [], hasAudio: !!audio});
     let tmo; const out = await Promise.race([work, new Promise((_, ko) => { tmo = setTimeout(() => ko(new Error('Tardó demasiado en armarse')), timeoutMs); })]).finally(() => clearTimeout(tmo));
@@ -159,7 +162,7 @@ async function renderCloud({clips, audio, snap, srv, outDir, log = console.log, 
       await page.evaluate(i => { const r = window.REELS._t.S.results[i], a = document.createElement('a'); a.href = r.url; a.download = 'reel' + i; document.body.appendChild(a); a.click(); a.remove(); }, i);
       const f = path.join(outDir, `nube-${i}.${/webm/.test(out.res[i].type) ? 'webm' : 'mp4'}`); await (await dl).saveAs(f);
       if (!fs.existsSync(f) || fs.statSync(f).size < 50e3) throw new Error('InkBot entregó un video vacío');
-      files.push(Object.assign({file: f}, out.res[i]));
+      files.push(Object.assign({file: f, voz: VZ.get(out.res[i].vozId) || ''}, out.res[i]));
     }
     return {files, hist: out.hist};
   } finally { await browser.close().catch(() => {}); }

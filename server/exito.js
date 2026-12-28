@@ -59,6 +59,8 @@ async function putMedia(id, file, type) { // en pedazos de 4 MB (el servidor de 
   if (!j.url) throw new Error('Bodega sin URL'); return j.url;
 }
 
+async function subeVoz(wav, id, dir) { if (!wav) return ''; try { const f = path.join(dir, id); ff(['-i', wav, '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', f]); return DRY ? 'dry' : await putMedia(id, f, 'audio/mp4'); } catch (e) { log('  sin la versión de solo voz: ' + clip(e.message, 80)); return ''; } }
+
 /* ───────── IA (la gratis de siempre: Groq) en JSON ───────── */
 const crew = require('./crew');
 let groq = null;
@@ -204,6 +206,8 @@ async function ig(cfg, pathq, method = 'GET', params) {
   if (!r.ok) throw new Error('Instagram: ' + ((j.error && (j.error.error_user_msg || j.error.message)) || r.status)); return j;
 }
 async function waitReady(cfg, id) { for (let i = 0; i < 60; i++) { const s = await ig(cfg, `/${id}?fields=status_code,status`); if (s.status_code === 'FINISHED') return; if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error('Instagram no pudo procesar el archivo: ' + (s.status || s.status_code)); await sleep(10000); } throw new Error('Instagram tardó demasiado en procesar'); }
+/* con la canción que él le puso en la app (dec.mus), si es para esta versión del video */
+const conMusica = (st, d) => d && d.mus && d.mus.url && st.media && st.media[0] && d.mus.de === st.media[0].url ? Object.assign({}, st, {media: [Object.assign({}, st.media[0], {url: d.mus.url})].concat(st.media.slice(1))}) : st;
 async function publishIG(cfg, st, app) {
   const caption = clip(st.plan.caption + '\n.\n' + st.plan.hashtags.join(' '), 2200), me = cfg.igUserId; let cid;
   if (st.plan.kind === 'reel') { const c = await ig(cfg, `/${me}/media`, 'POST', {media_type: 'REELS', video_url: st.media[0].url, caption, ...(st.media[0].cover ? {cover_url: st.media[0].cover} : st.media[0].coverAt ? {thumb_offset: String(Math.round(st.media[0].coverAt * 1000))} : {}), share_to_feed: app.cfg.reelsInFeed ? 'true' : 'false'}); cid = c.id; await waitReady(cfg, cid); }
@@ -290,7 +294,7 @@ async function main() {
   const cfg = {igToken: st0.ig.token, igUserId: st0.ig.userId, igUsername: st0.ig.username};
   const c = app.cfg;
   // ☁️ Reels en la nube (los que mandas desde el Creador de Reels de INKBOT): primero que todo, aunque el equipo esté en pausa
-  try { await require('./nube').runCloud({app, srv, save: async () => { srv.at = Date.now(); if (!DRY) await W('/srv/save', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({s: JSON.stringify(srv)})}); }, driveGet, driveList: async id => { const r = await W('/srv/drive-list/' + id); if (!r.ok) throw new Error('Drive ' + r.status); return (await r.json()).ids || []; }, putMedia, push, tmp: TMP, log, dry: DRY}); }
+  try { await require('./nube').runCloud({app, srv, save: async () => { srv.at = Date.now(); if (!DRY) await W('/srv/save', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({s: JSON.stringify(srv)})}); }, subeVoz, driveGet, driveList: async id => { const r = await W('/srv/drive-list/' + id); if (!r.ok) throw new Error('Drive ' + r.status); return (await r.json()).ids || []; }, putMedia, push, tmp: TMP, log, dry: DRY}); }
   catch (e) { log('☁️ Reels en la nube: ' + clip(e.message, 160)); }
   log(`Estado: Instagram ${cfg.igToken ? '@' + cfg.igUsername + ' ✓' : 'sin conectar'} · Sofi ${c.dmOn === false ? 'apagada' : 'encendida'} · datos de depósito ${c.deposit ? '✓' : 'faltan'} · carpeta de Drive ${c.folderId ? '✓' : 'aún no'} · ${app.projects.filter(p => !p.deleted).length} proyecto(s)`);
   if (c.on === false) { log('Agentes del Éxito en pausa'); return; }
@@ -485,7 +489,8 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
             catch (e) { log('  Pía: ' + clip(e.message, 100)); }
           }
           if (!th) th = thumb(out, path.join(dir, 'th.jpg'));
-          media.push({type: 'video', url: await putMedia(`${id}-v${tag}.mp4`, out, 'video/mp4'), secs: Math.round(durOf(out)), thumb: await putMedia(`${id}-t${tag}.jpg`, th, 'image/jpeg'), cover: cover ? await putMedia(`${id}-c${tag}.jpg`, cover, 'image/jpeg') : '', coverAt, coverMode});
+          const voz = await subeVoz(renderInfo && renderInfo.voz, `${id}-z${tag}.m4a`, dir); // el mismo audio sin música, por si él le pone otra canción
+          media.push({type: 'video', voz, musica: renderInfo ? !!renderInfo.trae : false, url: await putMedia(`${id}-v${tag}.mp4`, out, 'video/mp4'), secs: Math.round(durOf(out)), thumb: await putMedia(`${id}-t${tag}.jpg`, th, 'image/jpeg'), cover: cover ? await putMedia(`${id}-c${tag}.jpg`, cover, 'image/jpeg') : '', coverAt, coverMode});
           p._mel = mel; p._dur = durOf(out);
         } else {
           for (const [k, cl] of clips.entries()) {
@@ -515,7 +520,7 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
         if (st.plan.kind === 'reel' && st.media && st.media[0] && !st.media[0].cover) await lateCover(st, id); // Olmo: sin portada no sale
         { const ol = crew.olmo({plan: st.plan, media: st.media}); log('  Olmo antes de publicar: ' + ol.text); }
         log(`Max publica «${clip(st.plan.hook, 40)}»`);
-        st.ig = DRY ? {id: 'dry', at: Date.now()} : await publishIG(cfg, st, app); st.status = 'publicado'; bev(id, 'publicó', st.plan.hook, 'Se publicó en Instagram.');
+        if (d.mus && d.mus.de === st.media[0].url) log('  con la música que él eligió'); st.ig = DRY ? {id: 'dry', at: Date.now()} : await publishIG(cfg, conMusica(st, d), app); st.status = 'publicado'; bev(id, 'publicó', st.plan.hook, 'Se publicó en Instagram.');
         notes.push({title: '✅ Publicado en Instagram', body: `«${st.plan.hook.replace(/\*/g, '')}»${st.plan.kind === 'reel' ? ' · el video para TikTok te espera en la Sala' : ''}`, tag: 'exito-pub', path: '/semana'});
         await save();
       }
@@ -540,4 +545,4 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
 }
 
 if (require.main === module) main().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
-module.exports = {nextSlot, DEF_SLOTS, wrap, mxParts, fallbackEdit, igVideo, igPhoto, thumb, fallbackPieces};
+module.exports = {nextSlot, DEF_SLOTS, wrap, mxParts, fallbackEdit, conMusica, igVideo, igPhoto, thumb, fallbackPieces};
