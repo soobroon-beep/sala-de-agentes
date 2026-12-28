@@ -11,7 +11,7 @@
    nunca con IA. Los mensajes de WhatsApp solo pasan por la IA si tú tocas «Hazlo tú».
    Documentos (users/<tú>/data/): personal_srv (resultado) · personal_in (lo que mandan tu correo y tu celular) · personal_act (Hecho / Posponer) · personal_cfg (ajustes). */
 import {verifyIdToken, saOf, fsGet, accessToken, encode, PROJECT} from './fbauth.mjs';
-import {pushAll} from './webpush.mjs';
+import {pushAll, subsDe} from './webpush.mjs';
 import {groqJSON} from './groq.mjs';
 
 export const TZ = 'America/Mexico_City', MIN = 6e4, H = 36e5, DAY = 864e5;
@@ -407,7 +407,7 @@ export async function personalRoute(req, env, ctx, path, deps) {
   /* Desde la app: solo tu cuenta de Google */
   const who = await (deps.verify || verifyIdToken)(bearer), gc = await deps.config(sa); if (!who || !gc.uid || who.uid !== gc.uid) return R({error: 'Inicia sesión con tu cuenta'}, 401);
   const uid = gc.uid, read = n => fsGet(sa, D(uid, n)).then(x => x || {});
-  const state = async () => { const [s, a, c, i] = await Promise.all(['personal_srv', 'personal_act', 'personal_cfg', 'personal_in'].map(read)), doc = J(s.s), subs = (await env.KV.get('push:subs', 'json')) || [];
+  const state = async () => { const [s, a, c, i] = await Promise.all(['personal_srv', 'personal_act', 'personal_cfg', 'personal_in'].map(read)), doc = J(s.s), subs = await subsDe(env, 'nova');
     return {ok: true, setup: !!c.at, cfg: cleanCfg(c), push: subs.length, con: {gmail: num(i.beat_gmail), phone: num(i.beat_phone), hub: !!c.hubKey, ig: !!gc.igToken, cal: !!gc.calendarId, gmailKey: !!c.gmailKey, phoneKey: !!c.phoneKey}, day: pinta(Object.assign({}, doc, {push: doc.push}), a, Date.now())}; };
   if (req.method === 'GET' && op === 'state') return R(await state());
   if (req.method !== 'POST') return R({error: 'Método no permitido'}, 405);

@@ -729,7 +729,7 @@
     const igOn = (inf.ig && inf.ig.connected) || ig.connected;
     return `${back ? `<p class="x-card">${back === 'ok' ? '✅ Instagram conectado' : '⚠️ No se conectó Instagram: ' + esc(back)}</p>` : ''}
       <div class="x-card">${sw('on', c.on !== false, '<b>Equipo trabajando</b>', 'Apágalo para pausar todo')}</div>
-      ${ENV.noPush ? '' : `<div class="x-card"><div class="x-top"><h3 class="x-t">🔔 Avisos</h3><span class="pill ${pushOk() ? 'ok' : 'tu'}">${pushOk() ? 'Activados' : 'Apagados'}</span></div><p class="x-m">Clientes por cotizar, depósitos, contenido listo y publicaciones.</p>
+      ${ENV.noPush ? '' : `<div class="x-card"><div class="x-top"><h3 class="x-t">🔔 Avisos</h3><span class="pill ${pushOk() ? 'ok' : 'tu'}">${pushOk() ? 'Activados' : 'Apagados'}</span></div><p class="x-m">${ENV.cloud ? 'Clientes por cotizar, depósitos, contenido listo y publicaciones.' : 'Tus pendientes, tu agenda, Cripto Nahual y el mercado. Lo del Taller de Éxito te llega en InkBot.'}</p>
         <button class="btn ${pushOk() ? '' : 'pri'}" data-a="exPush">${pushOk() ? 'Mandar una prueba' : 'Activar avisos en este celular'}</button></div>`}
       <div class="x-card"><div class="x-top"><h3 class="x-t">📸 Instagram</h3><span class="pill ${igOn ? 'ok' : 'bad'}">${igOn ? 'Conectado' : 'Sin conectar'}</span></div>${igOn ? `<p class="x-m">@${esc((inf.ig && inf.ig.username) || ig.username || 'v.sobrontt')}</p>` : ''}
         ${inf.secret === false ? '<p class="x-bad">El servidor aún no tiene la clave secreta de la app de Instagram.</p>' : ''}
@@ -1030,20 +1030,18 @@
   async function cloudDel(id) { await load(true); const j = cloudJob(id); if (j) { j.deleted = Date.now(); await save(); } }
   async function cloudRetry(id) { await load(true); const j = cloudJob(id); if (j) { j.retry = Date.now(); await save(); } }
 
-  /* Avisos en este celular (en la Sala y en INKBOT). Las dos apps comparten sitio: si una ya está registrada se usa esa, para no
-     avisarte doble. Si el servidor ya no tiene ningún celular (Google da de baja los registros viejos), se crea uno nuevo. */
-  const PKEY = 'exito-push-at', pushCan = () => !ENV.noPush && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-  const pushAt = () => { try { return +localStorage.getItem(PKEY) || 0; } catch { return 0; } };
+  /* Avisos en este celular. InkBot y Nova Agents comparten sitio, pero cada una lleva SU registro y recibe solo lo suyo: nunca se usa el de
+     la otra (así se mezclaban). Si el servidor ya no tiene el de esta app (Google da de baja los viejos), se crea uno nuevo. */
+  const APP = ENV.cloud ? 'inkbot' : 'nova', VIEJA = 'exito-push-at', PKEY = ENV.cloud ? VIEJA : 'nova-push-at', pushCan = () => !ENV.noPush && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const pushAt = (k = PKEY) => { try { return +localStorage.getItem(k) || 0; } catch { return 0; } };
   const pushOk = () => pushCan() && Notification.permission === 'granted' && pushAt() > 0;
   async function pushReg(test) {
-    const reg = await navigator.serviceWorker.ready, all = (await navigator.serviceWorker.getRegistrations()).filter(r => r !== reg && /\/(InkBot|sala-de-agentes)\/$/i.test(r.scope));
-    const info = await (await fetch(W + '/info')).json(), {key} = await (await fetch(W + '/push/key')).json();
-    let sub = null;
-    for (const r of [reg, ...all]) { const x = await r.pushManager.getSubscription(); if (!x) continue; if (info.push === 0) await x.unsubscribe(); else if (!sub) sub = x; }
+    const reg = await navigator.serviceWorker.ready, info = await (await fetch(W + '/info')).json(), {key} = await (await fetch(W + '/push/key')).json();
+    let sub = await reg.pushManager.getSubscription(); if (sub && info.apps && !info.apps[APP]) { await sub.unsubscribe(); sub = null; }
     if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4)), c => c.charCodeAt(0))});
     const t = await fbAuth().currentUser.getIdToken();
-    const r = await (await fetch(W + '/push/sub', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t, sub: sub.toJSON(), test})})).json();
-    if (!r.ok) throw new Error('El servidor no aceptó este celular');
+    const r = await (await fetch(W + '/push/sub', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t, sub: sub.toJSON(), test, app: APP})})).json();
+    if (!r.ok || r.app !== APP) throw new Error('El servidor no aceptó este celular');
     try { localStorage.setItem(PKEY, Date.now()); } catch {}
   }
   async function pushOn() {
@@ -1051,9 +1049,9 @@
     if (await Notification.requestPermission() !== 'granted') throw new Error('No diste permiso de avisos. Actívalo en los ajustes de notificaciones del celular.');
     await pushReg(true); toast('🔔 Avisos activados: te mandé uno de prueba');
   }
-  /* una vez al día renueva el registro sin molestar (solo si ya los habías activado) */
+  /* una vez al día renueva el registro sin molestar (solo si ya los habías activado; Nova Agents también si los activaste cuando las dos apps compartían registro) */
   let pushChecked = 0;
-  function pushKeep() { if (pushChecked || !pushOk() || Date.now() - pushAt() < 864e5) return; pushChecked = 1; pushReg(false).catch(e => console.warn('avisos', e.message)); }
+  function pushKeep() { if (pushChecked || !pushCan() || Notification.permission !== 'granted' || !(pushAt() || pushAt(VIEJA)) || Date.now() - pushAt() < 864e5) return; pushChecked = 1; pushReg(false).catch(e => { pushChecked = 0; console.warn('avisos', e.message); }); }
 
   /* ───────── «Ya se subió: regresa en un rato» ─────────
      Tiempos medidos en vueltas reales: 10 min de espera por si subes más + hasta 7 min a la siguiente vuelta + unos 15 a 30 min para ver los clips, escribir la historia y editar. */
@@ -1065,7 +1063,7 @@
     const from = pend.length ? Math.max(p.aboutAt || 0, ...pend.map(f => Math.max(f.at || 0, f.noteAt || 0))) : Math.min(...work.map(x => (x.s.created || 0) - 10 * 6e4));
     return {edit: !pend.length, at: from + ETA, late: Date.now() > from + ETA};
   }
-  const bellTxt = () => pushOk() ? '🔔 Te llega una notificación cuando esté listo.' : pushCan() ? '🔕 Activa los avisos para que te llegue la notificación.' : 'Lo encuentras en la pestaña Revisar.';
+  const bellTxt = () => pushOk() ? `🔔 Te llega una notificación ${ENV.cloud ? '' : 'en InkBot '}cuando esté listo.` : pushCan() ? '🔕 Activa los avisos para que te llegue la notificación.' : 'Lo encuentras en la pestaña Revisar.';
   const etaTxt = m => m.late ? 'Está tardando más de lo normal, pero el equipo sigue en eso.' : m.edit ? `Debe quedar listo hacia las ${clock(m.at)} Si son varias piezas puede tardar más.` : `Regresa en unos 30–60 minutos (como a las ${clock(m.at)}). Si salen varias piezas puede tardar más.`;
   function makingCard(p) {
     const m = making(p); if (!m) return '';

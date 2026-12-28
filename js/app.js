@@ -68,7 +68,7 @@
     b.title = u ? `${u.displayName || u.email} · tocar para cerrar sesión` : 'Inicia sesión con Google (la misma cuenta de VORTEX)';
   }
   $('#acct').onclick = async () => { try { if (C.user()) { if (confirm('¿Cerrar sesión?')) await C.signOut(); } else await C.signIn(); } catch (e) { toast('No se pudo iniciar sesión: ' + (e.code || e.message)); } };
-  C.init().then(ok => { paintAcct(); if (!ok) return; C.on(u => { paintAcct(); if (u) { AI.resetOwn(); pull(); pullServer(true); if (window.SalaConn) window.SalaConn.refresh(); if (live && live.ctx && live.ctx.pending) route(); } }); });
+  C.init().then(ok => { paintAcct(); if (!ok) return; C.on(u => { paintAcct(); if (u) { if (window.SalaExito && window.SalaExito.pushKeep) window.SalaExito.pushKeep(); AI.resetOwn(); pull(); pullServer(true); if (window.SalaConn) window.SalaConn.refresh(); if (live && live.ctx && live.ctx.pending) route(); } }); });
 
   /* ───────── Texto con formato ligero ───────── */
   function md(t) {

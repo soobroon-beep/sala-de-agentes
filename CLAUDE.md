@@ -28,6 +28,9 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 - Tareas y Pendientes: máximo 5 cosas por aviso; el dinero se procesa con reglas, nunca con IA; nada se envía solo (solo borradores); si una fuente no contestó, se dice.
 - Su agente personal se llama Zelda (antes Arqui), el mismo personaje 3D de Nova Hub, Mi IA y Neural Brain. No cambiar personaje ni nombre.
 
+## Avisos al celular
+- Cada app recibe solo lo suyo y tiene su propio registro (`worker/webpush.mjs`: `push:subs` es InkBot, `push:nova` es Nova Agents). La etiqueta decide (`appDe`): lo que empieza con `exito` (clientes, revisar, publicaciones, reels en la nube, Vigía) va a InkBot; todo lo demás (`zelda-`, `nahual-`, `radar`) a Nova Agents. Nunca mandar algo de Nova Agents a InkBot ni usar el registro de una app para la otra; un aviso nuevo del Taller debe llevar etiqueta `exito-…`.
+
 ## Agentes del Éxito (contenido)
 - Nada se publica sin su Sí. Publicar a la hora programada, con portada llamativa. En TikTok solo se deja en borradores.
 - Su Sí es para el video exacto que vio (`dec.okDe` = `media[0].url`; regla `vale`, igual en `js/exito.js`, `server/exito.js` y `worker/exito.mjs`): si el video cambia después, se le vuelve a preguntar. Dos Reels del mismo material son versiones (`mismo`): en Revisar sale completa solo la más nueva y las demás en «Otras versiones» (`dec.rep`). Cancelar una publicación (`dec.noAt`) la regresa a Revisar, no la descarta. Si Instagram falla se reintenta el mismo video, nunca se vuelve a editar.

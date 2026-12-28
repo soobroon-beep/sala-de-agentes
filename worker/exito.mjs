@@ -10,7 +10,7 @@
              MEDIA_KEY (firma de la bodega y de los avisos que manda el servidor de contenido). Avisos al celular: propios (webpush.mjs). */
 
 import {verifyIdToken, saOf, fsGet, fsMerge, b64u, accessToken, encode, decode} from './fbauth.mjs';
-import {pushAll, addSub, vapidKeys} from './webpush.mjs';
+import {pushAll, addSub, subsDe, vapidKeys} from './webpush.mjs';
 import {verifyGitHub} from './ghoidc.mjs';
 import {groqJSON, setBackup} from './groq.mjs';
 import {personalRoute, vuelta, leeVida} from './zelda.mjs';
@@ -704,8 +704,8 @@ export default {
       if (req.method === 'OPTIONS') return new Response(null, {headers: cors(req)});
       if (path === '/info') {
         const sa = saOf(env), cfg = sa ? await config(sa).catch(() => ({})) : {};
-        const subs = (await env.KV.get('push:subs', 'json').catch(() => null)) || [];
-        return new Response(JSON.stringify({ok: true, sa: sa ? sa.client_email : '', ig: {connected: !!cfg.igToken, username: cfg.igUsername || '', exp: cfg.igExp || 0}, secret: !!env.IG_APP_SECRET, ai: !!env.GROQ_KEY, owner: !!cfg.uid, calendar: !!cfg.calendarId, push: subs.length}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
+        const [ink, nova] = await Promise.all(['inkbot', 'nova'].map(a => subsDe(env, a).then(l => l.length).catch(() => 0)));
+        return new Response(JSON.stringify({ok: true, sa: sa ? sa.client_email : '', ig: {connected: !!cfg.igToken, username: cfg.igUsername || '', exp: cfg.igExp || 0}, secret: !!env.IG_APP_SECRET, ai: !!env.GROQ_KEY, owner: !!cfg.uid, calendar: !!cfg.calendarId, push: ink + nova, apps: {inkbot: ink, nova}}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
       if (path.startsWith('/personal/')) return personalRoute(req, env, ctx, path, {config, cors, gToken, ias: misIAs}); // «Tareas y Pendientes»
       if (path.startsWith('/nahual/') || path.startsWith('/nsrv/')) return nahualRoute(req, env, ctx, path, {config, cors, trusted}); // «Cripto Nahual»
@@ -723,12 +723,13 @@ export default {
         return new Response(JSON.stringify({ok: true}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
       if (path === '/push/key') return new Response(JSON.stringify({key: (await vapidKeys(env)).pub}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
-      if (path === '/push/sub' && req.method === 'POST') { // la Sala registra este celular para avisos (solo tu cuenta)
+      if (path === '/push/sub' && req.method === 'POST') { // InkBot o Nova Agents registran este celular para SUS avisos (solo tu cuenta)
         const b = await req.json().catch(() => ({})), who = await verifyIdToken(b.t || ''), sa = saOf(env), cfg = sa ? await config(sa) : {};
         if (!who || (cfg.uid && cfg.uid !== who.uid)) return new Response(JSON.stringify({ok: false}), {status: 401, headers: cors(req)});
         if (!cfg.uid) await fsMerge(sa, 'exito/config', {uid: who.uid});
-        const ok = await addSub(env, b.sub); if (ok && b.test) await pushAll(env, [{title: '🔔 Avisos de la Sala listos', body: 'Aquí te llegan clientes por cotizar, piezas para revisar y publicaciones.', tag: 'sala-test', url: SALA + '#/exito'}]);
-        return new Response(JSON.stringify({ok}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
+        const app = b.app === 'nova' ? 'nova' : 'inkbot', ok = await addSub(env, b.sub, app);
+        if (ok && b.test) await pushAll(env, [app === 'nova' ? {title: 'Avisos de Nova Agents listos', body: 'Aquí te llegan tus pendientes, tu agenda, Cripto Nahual y el mercado.', tag: 'nova-test', url: SALA + '#/'} : {title: 'Avisos de InkBot listos', body: 'Aquí te llegan clientes por cotizar, videos para revisar y publicaciones.', tag: 'exito-test', url: SALA + '#/exito'}]);
+        return new Response(JSON.stringify({ok, app}), {headers: Object.assign({'content-type': 'application/json'}, cors(req))});
       }
       if (path === '/push/send' && req.method === 'POST') { // el servidor de contenido (GitHub Actions de la Sala) manda sus avisos por aquí
         if (!await trusted(req, env)) return new Response('No autorizado', {status: 401});
