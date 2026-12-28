@@ -322,7 +322,7 @@ async function main() {
   for (const [id, a] of Object.entries(apps)) { const k = issues.filter(i => i.app === id && i.status !== 'resuelta').map(i => `${i.sev} ${kind(i.title)}`); if (k.length) L.log(`  ${a.name}: ${k.join(', ')}`); }
   /* los errores de código salen en la consola de cualquiera que abra la app (ya son públicos): se registran sin parámetros de URL para poder corregirlos */
   for (const i of issues) if (i.status !== 'resuelta' && i.app !== 'bots' && !/^Seguridad/.test(i.title) && /Error de código|servidor|botón|no abre|en blanco/.test(i.title)) L.log(`  ${(apps[i.app] || {}).name || i.app} · detalle: ${clip(String(i.ev || '').replace(/\?[^\s'"]*/g, ''), 200)}`);
-  if (fresh.length) await L.push(fresh.slice(0, 3).map(i => ({title: 'Sala de agentes · ' + clip(i.title, 60), body: clip(i.ev, 200) + ' · Detalles en Sala de agentes › Revisión de apps.', tag: 'sala-rev-' + i.id.slice(0, 40)})));
+  if (fresh.length) await L.pushNova(fresh.slice(0, 3).map(i => ({title: 'Revisión de apps · ' + clip(i.title, 60), body: clip(i.ev, 200) + ' · Toca para ver los detalles.', tag: 'sala-rev-' + i.id.slice(0, 40), path: '#/revision'})));
 }
 
 module.exports = {conexiones, issuesOf, mergeIssues, inspectText, retestText, inspectApp, retest, securityScan, SECRETS};

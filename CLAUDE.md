@@ -30,6 +30,7 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 
 ## Avisos al celular
 - Cada app recibe solo lo suyo y tiene su propio registro (`worker/webpush.mjs`: `push:subs` es InkBot, `push:nova` es Nova Agents). La etiqueta decide (`appDe`): lo que empieza con `exito` (clientes, revisar, publicaciones, reels en la nube, Vigía) va a InkBot; todo lo demás (`zelda-`, `nahual-`, `radar`) a Nova Agents. Nunca mandar algo de Nova Agents a InkBot ni usar el registro de una app para la otra; un aviso nuevo del Taller debe llevar etiqueta `exito-…`.
+- Los informes de sus salas y de la revisión de apps corren en los Actions de VORTEX, pero son de Nova Agents: se mandan con `L.pushNova` (buzón `nova_avisos`, lo vacía `buzonNova` de `worker/exito.mjs`). Con `L.push` (avisos de VORTEX) solo va el bot nuevo que se agrega o descarta en Nova Bot Lab.
 
 ## Agentes del Éxito (contenido)
 - Nada se publica sin su Sí. Publicar a la hora programada, con portada llamativa. En TikTok solo se deja en borradores.

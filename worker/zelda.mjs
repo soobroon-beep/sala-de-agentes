@@ -295,7 +295,7 @@ export function urgente(i) {
 export function dueSlot(cfg, sent, now) { const l = local(now); let r = null; for (const s of cfg.slots) { const m = +s.slice(0, 2) * 60 + +s.slice(3); if (l.min >= m && l.min < m + 180) r = l.day + ' ' + s; } return r && !(sent || {})[r] ? r : null; }
 
 /* ───────── Firestore: escribe y borra campos sueltos ───────── */
-async function patch(sa, path, data, drop = [], f = fetch) {
+export async function patch(sa, path, data, drop = [], f = fetch) {
   const keys = Object.keys(data).concat(drop); if (!keys.length) return;
   const r = await f(`https://firestore.googleapis.com/v1/projects/${sa.project_id || PROJECT}/databases/(default)/documents/${path}?` + keys.map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&'), {method: 'PATCH', headers: {authorization: 'Bearer ' + await accessToken(sa), 'content-type': 'application/json'}, body: JSON.stringify({fields: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, encode(v)]))})});
   if (!r.ok) throw new Error('No se pudo guardar (' + r.status + ')');

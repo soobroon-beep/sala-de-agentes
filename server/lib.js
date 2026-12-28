@@ -89,6 +89,17 @@ async function push(msgs) {
   } catch (e) { log('aviso al celular: ' + clip(e.message, 100)); }
 }
 
+/* Lo que es de Nova Agents (informes de tus salas y de la revisión de apps) llega en Nova Agents, no en VORTEX. Como esto corre en los Actions de
+   VORTEX, se deja en un buzón privado de tu cuenta (nova_avisos) y «sala-exito» lo manda en su siguiente vuelta (10 min como mucho).
+   Si el buzón falla, sale por el camino de antes: nunca se pierde un aviso. */
+async function pushNova(msgs) {
+  try {
+    const c = (await db.doc('exito/config').get()).data() || {}, at = Date.now(), o = {};
+    msgs.slice(0, 6).forEach((m, i) => { o['a_' + at.toString(36) + i + Math.random().toString(36).slice(2, 6)] = {title: clip(m.title, 80), body: clip(m.body, 300), tag: clip(m.tag, 60), path: m.path || '#/', at: at + i}; });
+    await db.doc(`users/${c.uid || uid}/data/nova_avisos`).set(o, {merge: true}); log(`aviso para Nova Agents: ${Object.keys(o).length} en el buzón`);
+  } catch (e) { log('buzón de Nova Agents: ' + clip(e.message, 100)); await push(msgs); }
+}
+
 /* Eventos como los guarda la app (sin el contexto pesado), para que el historial se pueda volver a ver en la sala */
 function keepEvent(e) {
   const k = Object.assign({}, e); delete k.ctx;
@@ -100,4 +111,4 @@ function keepEvent(e) {
 /* Recorta una lista de sesiones para que el documento quepa (Firestore: 1 MiB) */
 function fit(list, max = 850000) { const out = list.slice(); while (out.length > 3 && JSON.stringify(out).length > max) out.pop(); return out; }
 
-module.exports = {SALA_DIR, VORTEX_DIR, log, clip, loadAll, account, getDoc, setDoc, salaState, ai, setPick, push, keepEvent, fit};
+module.exports = {SALA_DIR, VORTEX_DIR, log, clip, loadAll, account, getDoc, setDoc, salaState, ai, setPick, push, pushNova, keepEvent, fit};

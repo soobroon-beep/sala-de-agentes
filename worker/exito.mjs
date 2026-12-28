@@ -13,7 +13,7 @@ import {verifyIdToken, saOf, fsGet, fsMerge, b64u, accessToken, encode, decode} 
 import {pushAll, addSub, subsDe, vapidKeys} from './webpush.mjs';
 import {verifyGitHub} from './ghoidc.mjs';
 import {groqJSON, setBackup} from './groq.mjs';
-import {personalRoute, vuelta, leeVida} from './zelda.mjs';
+import {personalRoute, vuelta, leeVida, patch} from './zelda.mjs';
 import {nahualRoute, vueltaNahual, leeCabina} from './nahual.mjs';
 
 export const SALA = 'https://soobroon-beep.github.io/sala-de-agentes/';
@@ -645,6 +645,17 @@ export async function vigia(env, now = Date.now()) {
   return {ok: true, asleep: true, published: due.length};
 }
 
+/* ───────── Buzón de Nova Agents: informes de tus salas y de la revisión de apps (los deja server/lib.js › pushNova) ─────────
+   Primero se sacan del buzón y luego se mandan, para que nunca salgan dos veces; si ningún celular los recibe, regresan y se vuelve a intentar un día. */
+export async function buzonNova(env, now = Date.now()) {
+  const sa = saOf(env); if (!sa) return 0; const {uid} = await config(sa); if (!uid) return 0; const doc = `users/${uid}/data/nova_avisos`;
+  const L = Object.entries(await fsGet(sa, doc) || {}).filter(([k, m]) => /^a_\w+$/.test(k) && m && typeof m === 'object'); if (!L.length) return 0;
+  const viejo = ([, m]) => now - (+m.at || 0) > 864e5, va = (await subsDe(env, 'nova')).length ? L.filter(x => !viejo(x)).sort((a, b) => a[1].at - b[1].at).slice(0, 6) : [], fuera = L.filter(viejo).concat(va); if (!fuera.length) return 0;
+  await patch(sa, doc, {}, fuera.map(([k]) => k)); if (!va.length) return 0;
+  const n = await pushAll(env, va.map(([, m]) => ({title: clip(m.title, 80), body: clip(m.body, 300), tag: /^sala-/.test(m.tag) ? clip(m.tag, 60) : 'sala', url: SALA + (/^#\/[a-z]*$/.test(m.path || '') ? m.path : '#/')})));
+  if (!n) await patch(sa, doc, Object.fromEntries(va)); return n;
+}
+
 /* ───────── Subida en segundo plano (☁️ Reels en la nube) ─────────
    Chrome solo termina una subida con la app cerrada si es un POST sencillo, y Google Drive pide PUT. Por eso el celular manda aquí
    cada pedazo y este servidor lo pasa al vuelo a la subida de Drive que el celular ya abrió con su permiso. No se guarda ningún video.
@@ -745,7 +756,7 @@ export default {
     setBackup(env.NOVA);
     if (ev.cron === '17 9 * * *') ctx.waitUntil(refreshToken(env).catch(e => console.warn('token', e.message)));
     else if (Math.floor((ev.scheduledTime || Date.now()) / 6e4) % 10 >= 5) ctx.waitUntil(vueltaNahual(env, {config}).catch(e => console.warn('nahual', clip(e.message, 80)))); // su propia vuelta (:05, :15, :25…): no le quita tiempo a Zelda ni al Vigía
-    else ctx.waitUntil(vuelta(env, {config, gToken, ias: misIAs}).catch(e => console.warn('zelda', clip(e.message, 80))).then(() => vigia(env)).catch(e => console.warn('vigía', e.message)));
+    else ctx.waitUntil(vuelta(env, {config, gToken, ias: misIAs}).catch(e => console.warn('zelda', clip(e.message, 80))).then(() => vigia(env)).catch(e => console.warn('vigía', e.message)).then(() => buzonNova(env)).catch(e => console.warn('buzón', clip(e.message, 80))));
   }
 };
 

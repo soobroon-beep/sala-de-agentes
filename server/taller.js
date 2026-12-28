@@ -90,7 +90,7 @@ async function main() {
     L.log(`Sala propia «${room.name}» (cada ${room.auto.everyHours} h)`);
     const inputs = {goal: room.auto.goal}; for (const f of room.inputs) if (inputs[f.id] == null) inputs[f.id] = Array.isArray(f.def) ? f.def.slice() : f.def;
     try { const {run} = await runSession(room, inputs, {title: 'Automático · ' + L.clip(room.auto.goal, 70)}); runs.unshift(run); last[room.id] = run.at; status.rooms.push(`${room.name}: ${run.outcome}`); await chain(room, run);
-      if (run.outcome === 'informe') { const rep = (run.events.filter(e => e.type === 'msg').slice(-1)[0] || {}).text || ''; await L.push([{title: `Sala de agentes · ${room.name}`, body: L.clip(rep.replace(/\s+/g, ' '), 260) || 'Informe nuevo en tu historial.', tag: 'sala-room-' + room.id}]); } }
+      if (run.outcome === 'informe') { const rep = (run.events.filter(e => e.type === 'msg').slice(-1)[0] || {}).text || ''; await L.pushNova([{title: `Informe de ${room.name}`, body: L.clip(rep.replace(/\s+/g, ' '), 260) || 'Informe nuevo en tu historial.', tag: 'sala-room-' + room.id, path: '#/historial'}]); } }
     catch (e) { last[room.id] = Date.now(); status.rooms.push(`${room.name}: error`); L.log('  error: ' + L.clip(e.message, 200)); }
     await save();
   }
