@@ -34,13 +34,18 @@ test('groqJSON: si Groq se queda sin cupo contesta el respaldo de Nova Hub (enla
 });
 
 test('lib.ai: IA de tus apps personales (la elegida), luego Groq propio, y nunca la de VORTEX', async () => {
-  const L = require('../server/lib.js'), realFetch = global.fetch, repo = process.env.GITHUB_REPOSITORY; let body, hub = true, groq = 0; const urls = [];
+  const L = require('../server/lib.js'), realFetch = global.fetch, repo = process.env.GITHUB_REPOSITORY; let body, hub = true, libre = false, groq = 0, vueltas = 0; const urls = [];
   globalThis.CCTLLM = {chat: async () => { throw new Error('no se debe usar la IA de VORTEX'); }}; process.env.GROQ_KEY = 'k3'; process.env.GITHUB_REPOSITORY = 'x/sala-de-agentes'; L.ai.wait = 1;
-  global.fetch = async (url, o) => { urls.push(url); if (/nova-hub-push/.test(url)) { body = JSON.parse(o.body); return hub ? res(200, {model: 'x', choices: [{message: {content: 'listo'}}]}) : res(503, {}); } if (/models$/.test(url)) return models(['openai/gpt-oss-120b']); groq++; return reply('desde groq'); };
+  global.fetch = async (url, o) => { urls.push(url); if (/nova-hub-push/.test(url)) { body = JSON.parse(o.body); vueltas++; return hub === true || hub === vueltas ? res(200, {model: 'x', choices: [{message: {content: 'listo'}}]}) : res(503, {}); } if (/pollinations/.test(url)) return libre ? reply('<think>mmm</think>desde la abierta') : res(429, {}); if (/models$/.test(url)) return models(['openai/gpt-oss-120b']); groq++; return reply('desde groq'); };
   try {
     L.setPick('llama'); assert.equal((await L.ai([{role: 'user', content: 'x'}])).text, 'listo'); assert.equal(body.pick, 'llama');
     L.setPick(''); hub = false; assert.equal((await L.ai([{role: 'user', content: 'x'}])).text, 'desde groq'); assert.equal(groq, 1);
     process.env.GITHUB_REPOSITORY = 'x/Vortex-By-Nova-Nexus'; await assert.rejects(() => L.ai([{role: 'user', content: 'x'}]), /Ninguna IA/); assert.equal(groq, 1, 'en los Actions de VORTEX no gasta su llave');
+    // el 503 que cortaba las sesiones del Taller: espera, vuelve a pedir, prueba la IA abierta y pide una última vez
+    const pide = () => L.ai([{role: 'user', content: 'x'}]); vueltas = 0; hub = 2; assert.equal((await pide()).text, 'listo'); assert.equal(vueltas, 2);
+    vueltas = 0; hub = false; libre = true; const p = await pide(); assert.equal(p.text, 'desde la abierta'); assert.equal(p.model, 'pollinations'); assert.equal(vueltas, 2);
+    vueltas = 0; hub = 3; libre = false; assert.equal((await pide()).text, 'listo'); assert.equal(vueltas, 3); hub = false; await assert.rejects(pide, /Nova Hub: .*2\.º intento.*IA abierta: error 429.*3\.er intento/);
+    const c = new AbortController(); c.abort(); await assert.rejects(() => L.ai([{role: 'user', content: 'x'}], {signal: c.signal}), /cancelado/); assert.equal(groq, 1);
     assert.ok(!urls.some(u => /vortex-push/.test(u)));
   } finally { global.fetch = realFetch; L.setPick(''); delete process.env.GROQ_KEY; if (repo == null) delete process.env.GITHUB_REPOSITORY; else process.env.GITHUB_REPOSITORY = repo; }
 });

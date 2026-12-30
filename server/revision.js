@@ -97,11 +97,14 @@ async function actions(repo) {
     const since = new Date(Date.now() - 26 * H).toISOString().slice(0, 19);
     const r = await fetch(`https://api.github.com/repos/soobroon-beep/${repo}/actions/runs?per_page=100&created=${encodeURIComponent('>' + since)}`, {headers: ghHead()});
     if (!r.ok) return {error: 'GitHub ' + r.status};
-    const j = await r.json(), by = {};
-    for (const run of j.workflow_runs || []) { const w = by[run.name] = by[run.name] || {runs: 0, fails: 0, last: null, url: ''}; w.runs++; if (run.conclusion === 'failure') { w.fails++; if (!w.url) w.url = run.html_url; } if (!w.last && run.status === 'completed') w.last = run.conclusion; }
+    const j = await r.json(), by = {}, prueba = new Set();
+    for (const run of j.workflow_runs || []) {
+      // una rama de trabajo («funcion/…», «estabilizacion/…», «dependabot/…») prueba algo a medio hacer: si falla ahí no falla la app, y como la rama se deja al terminar, nadie la vuelve a correr y la alarma no se apagaba
+      if (/\//.test(run.head_branch || '') && run.event !== 'schedule') { if (run.conclusion === 'failure') prueba.add(run.name); continue; }
+      const w = by[run.name] = by[run.name] || {runs: 0, fails: 0, last: null, url: ''}; w.runs++; if (run.conclusion === 'failure') { w.fails++; if (!w.url) w.url = run.html_url; } if (!w.last && run.status === 'completed') w.last = run.conclusion; }
     const broken = Object.entries(by).filter(([, w]) => w.last === 'failure').map(([n, w]) => ({name: n, fails: w.fails, runs: w.runs, url: w.url}));
     const flaky = Object.entries(by).filter(([, w]) => w.last !== 'failure' && w.fails).map(([n, w]) => ({name: n, fails: w.fails, runs: w.runs}));
-    return {total: (j.workflow_runs || []).length, broken, flaky};
+    return {total: (j.workflow_runs || []).length, broken, flaky, prueba: [...prueba]};
   } catch (e) { return {error: clip(e.message, 100)}; }
 }
 async function ping(url) { const t = Date.now(); try { const r = await fetch(url, {signal: AbortSignal.timeout(15000)}); return {ok: r.ok, status: r.status, ms: Date.now() - t}; } catch (e) { return {ok: false, status: 0, ms: Date.now() - t, err: clip(e.message, 80)}; } }
@@ -111,7 +114,7 @@ function inspectText(o) {
   for (const d of o.devs) L2.push(d.err && !d.status ? `${d.dev}: NO ABRIÓ (${d.err}).` : `${d.dev}: respuesta ${d.status}, lista en ${(d.loadMs / 1000).toFixed(1)} s${d.blank ? ', PANTALLA EN BLANCO' : ''}; botones probados ${d.tried}, sin reacción ${d.dead.length}${d.dead.length ? ' (' + d.dead.slice(0, 8).join(', ') + ')' : ''}.`);
   L2.push(o.errors.length ? 'Errores de código: ' + o.errors.slice(0, 6).map(e => `[${e.dev}, ${e.where}] ${e.msg}`).join(' | ') : 'Sin errores de código.');
   if (o.http.length) L2.push('Respuestas fallidas: ' + o.http.slice(0, 5).join(' | '));
-  const a = o.actions; if (a) L2.push(a.error ? 'Tareas automáticas: no se pudieron leer (' + a.error + ').' : `Tareas automáticas (26 h): ${a.total} ejecuciones; ${a.broken.length ? 'SIGUEN FALLANDO: ' + a.broken.map(b => `«${b.name}» (${b.fails}/${b.runs})`).join(', ') : 'ninguna sigue fallando'}${a.flaky.length ? '; fallaron a ratos pero ya se recuperaron: ' + a.flaky.map(b => `«${b.name}»`).join(', ') : ''}.`);
+  const a = o.actions; if (a) L2.push(a.error ? 'Tareas automáticas: no se pudieron leer (' + a.error + ').' : `Tareas automáticas (26 h): ${a.total} ejecuciones; ${a.broken.length ? 'SIGUEN FALLANDO: ' + a.broken.map(b => `«${b.name}» (${b.fails}/${b.runs})`).join(', ') : 'ninguna sigue fallando'}${a.flaky.length ? '; fallaron a ratos pero ya se recuperaron: ' + a.flaky.map(b => `«${b.name}»`).join(', ') : ''}${a.prueba && a.prueba.length ? '; en ramas de trabajo sin publicar (no es la app) falló: ' + a.prueba.map(n => `«${n}»`).join(', ') : ''}.`);
   if (o.ping) L2.push(`Servidor de la app: ${o.ping.ok ? 'responde' : 'NO RESPONDE'} (${o.ping.status}, ${o.ping.ms} ms).`);
   L2.push('Nota: la revisión entra sin iniciar sesión, así que solo prueba la parte pública de la app.');
   return L2.join('\n');
@@ -325,5 +328,5 @@ async function main() {
   if (fresh.length) await L.pushNova(fresh.slice(0, 3).map(i => ({title: 'Revisión de apps · ' + clip(i.title, 60), body: clip(i.ev, 200) + ' · Toca para ver los detalles.', tag: 'sala-rev-' + i.id.slice(0, 40), path: '#/revision'})));
 }
 
-module.exports = {conexiones, issuesOf, mergeIssues, inspectText, retestText, inspectApp, retest, securityScan, SECRETS};
+module.exports = {actions, conexiones, issuesOf, mergeIssues, inspectText, retestText, inspectApp, retest, securityScan, SECRETS};
 if (require.main === module) main().then(() => process.exit(0), e => { console.error('Error:', e.stack || e.message); process.exit(1); });

@@ -1,0 +1,22 @@
+name: Prueba temporal IA
+on: {push: {branches: ['prueba/ia-taller']}}
+permissions: {contents: read}
+jobs:
+  ia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: |
+          cat > t.js <<'X'
+          const L = require('./server/lib.js'), real = fetch; process.env.GITHUB_REPOSITORY = 'soobroon-beep/Vortex-By-Nova-Nexus';
+          const m = [{role: 'system', content: 'Eres estratega de trading. Contesta en español.'}, {role: 'user', content: 'Escribe en un bloque ```json una estrategia sencilla con los campos name e interval, y explica en una frase.'}];
+          (async () => { const st = await (await real('https://nova-hub-push.soobroon.workers.dev/ai/models')).json(); console.log('estado', JSON.stringify(st));
+            const go = async (n, w, o) => { L.ai.wait = w; const t = Date.now(); try { const r = await L.ai(m, o); console.log(n, 'OK', r.model, Date.now() - t, 'ms ·', r.text.slice(0, 260).replace(/\s+/g, ' ')); } catch (e) { console.log(n, 'FALLA', e.message); } };
+            await go('normal', 45000, {purpose: 'spec'});
+            globalThis.fetch = (u, o) => /nova-hub-push/.test(u) ? Promise.resolve(new Response('{}', {status: 503})) : real(u, o);
+            await go('con Nova Hub en 503', 2000, {purpose: 'spec'}); await go('con Nova Hub en 503 (json)', 2000, {purpose: 'json'}); })();
+          X
+          node t.js
