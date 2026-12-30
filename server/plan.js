@@ -12,6 +12,13 @@
     ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'XRPUSDT', 'ADAUSDT', 'LINKUSDT', 'DOGEUSDT', 'SOLUSDT']
   ];
   const DAY = 864e5;
+  /* Medido el 30 dic 2026 con años de velas reales y todos los costos (el mismo laboratorio de la Liga): en 4 h pasan varias ideas, en 1 h pocas y en 15 min ninguna */
+  const BASE = {'4h': 3, '1h': 1, '15m': .3};
+  const PISTA = {
+    tendencia: 'cruce de EMA 20 y EMA 50 a favor de la EMA 200 con ADX mayor a 20, stop de 2 ATR y objetivo de 2.5 veces el riesgo',
+    rango: 'retroceso del RSI (cruza 35 hacia arriba con el precio sobre la EMA 200, o 65 hacia abajo si está debajo), stop de 2.5 ATR y objetivo de 2 veces el riesgo',
+    nova: 'señal de Nova Nexus solo a favor de la EMA 200, stop de 3 ATR y trailing de 4 ATR'
+  };
   const comboKey = p => `${p.style}|${p.interval}|${p.basket}`;
 
   /** tried: [{at, style, interval, basket, outcome, why}], cfg: {riskPct, maxLev, maxDD, styles, intervals}, hint: 'rango'|'tendencia'|null */
@@ -22,7 +29,7 @@
     const recent = tried.filter(t => now - t.at < 2 * DAY), seen = new Set(recent.map(comboKey));
     const count = s => recent.filter(t => t.style === s).length;
     /* Temporalidades: pesa más la que sí ha pasado el laboratorio de la Liga (y ninguna se abandona del todo) */
-    const tfW = tf => { const l = tried.filter(t => t.interval === tf), ok = l.filter(t => t.outcome === 'propuesta').length; return Math.max(.12, (ok + 1) / (l.length + 3) * 3); };
+    const tfW = tf => { const l = tried.filter(t => t.interval === tf), ok = l.filter(t => t.outcome === 'propuesta').length; return (BASE[tf] || 1) * Math.max(.12, (ok + 1) / (l.length + 3) * 3); };
     const weight = s => { let w = 1 / (1 + count(s)); if (hint === 'rango' && (s === 'rango' || s === 'ruptura')) w *= 2; if (hint === 'tendencia' && (s === 'tendencia' || s === 'nova')) w *= 2; return w; };
     const cands = [];
     for (const s of styles) for (const tf of [...new Set(tfs)]) for (let b = 0; b < BASKETS.length; b++) { const p = {style: s, interval: tf, basket: b}; if (!seen.has(comboKey(p))) cands.push(p); }
@@ -33,6 +40,7 @@
     const goal = ['Sesión automática de la Sala (sin el usuario presente): busca un bot nuevo que de verdad gane dinero fuera de muestra.',
       'Prioriza pocas reglas claras, al menos 60 operaciones en el histórico y que gane en validación y en prueba.',
       'Después lo prueban con años de velas y costos al doble: los costos se comen a los bots que operan mucho o buscan ganancias chicas. Prefiere pocas entradas, con filtro de tendencia y objetivos amplios.',
+      pick.interval === '4h' && PISTA[pick.style] ? `En 4 h una base que sí aguantó años de velas: ${PISTA[pick.style]}. Úsala como punto de partida y mejórala con UN cambio que tenga sentido; no la copies igual.` : '',
       fails.length ? 'Intentos anteriores con este estilo fallaron así; no repitas lo mismo: ' + fails.join(' | ') : ''].filter(Boolean).join(' ');
     return {
       plan: pick,
