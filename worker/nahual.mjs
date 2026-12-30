@@ -63,11 +63,12 @@ export function hueco(horas, ocupados, now) {
   for (let i = 0; i < 60; i++, d = addDays(d, 1)) for (const h of horas) { const t = localMs(d, h); if (t > now + 5 * MIN && !oc.has(Math.round(t / MIN))) return t; }
   return now + H;
 }
-export const esVideo = p => p.kind !== 'post' && p.kind !== 'grafico';
+export const esVideo = p => !['post', 'grafico', 'sala'].includes(p.kind);
 export function estado(p, a, pub, cfg, now) { // qué pasa con una pieza: revisar · cambio · programado · parte · publicado · descartado
   a = obj(a); pub = obj(pub); const nets = redesDe(p, a), st = nets.map(n => obj(pub[n]).st || '');
   if (a.s === 'no') return 'descartado'; if (p.exp && now > p.exp && !st.some(Boolean)) return 'vencido'; if (a.s === 'cambio') return 'cambio';
   if (st.length && st.every(s => s === 'ok' || s === 'paso')) return st.includes('ok') ? 'publicado' : 'vencido'; if (st.some(Boolean)) return 'parte';
+  if (p.pide && !p.media) return 'preparando'; /* una sala pidió el gráfico y todavía no tiene su foto */ if (p.auto === true && p.ok !== false && a.s !== '') return 'programado'; /* de una sala donde él eligió que salga sola; si la cancela, regresa a Aprobar */
   if (p.kind === 'grafico' && p.ok !== false && cfg.graficos !== 0) return 'programado'; /* el gráfico del día sale solo: él lo pidió así y a la hora ya no serviría */
   if (a.s === 'si' || (cfg.modo === 'auto' && p.ok !== false && now - num(p.at) > 2 * H)) return 'programado'; return 'revisar';
 }
@@ -221,7 +222,7 @@ async function analistaVuelta(S, sec, now) {
 /* La hora de cada pieza aprobada. Se fija en cuanto dices Sí, para poder decirte cuándo sale. → {plan: [[pieza, decisión, hora]], nuevos: [ids]} */
 export function agenda({items, act, pub, cfg}, now) {
   const oc = {v: [], p: []}, plan = [], nuevos = [];
-  for (const p of Object.values(items)) { if (!p || !p.id) continue; const a = obj(act[p.id]), st = estado(p, a, pub[p.id], cfg, now); if (st !== 'programado' && st !== 'parte') continue; const w = a.now ? num(a.at) || now : num(a.when) || num(obj(pub[p.id]).when) || (p.kind === 'grafico' ? num(p.at) : 0); if (w && w > now - DAY && !a.now && p.kind !== 'grafico') oc[esVideo(p) ? 'v' : 'p'].push(w); plan.push([p, a, w]); }
+  for (const p of Object.values(items)) { if (!p || !p.id) continue; const a = obj(act[p.id]), st = estado(p, a, pub[p.id], cfg, now); if (st !== 'programado' && st !== 'parte') continue; const w = a.now ? num(a.at) || now : num(a.when) || num(obj(pub[p.id]).when) || num(p.when) || (p.kind === 'grafico' ? num(p.at) : 0); if (w && w > now - DAY && !a.now && p.kind !== 'grafico') oc[esVideo(p) ? 'v' : 'p'].push(w); plan.push([p, a, w]); }
   plan.sort((a, b) => num(a[0].at) - num(b[0].at));
   for (const L of plan) if (!L[2]) { const p = L[0], k = esVideo(p) ? 'v' : 'p'; let w = hueco(k === 'v' ? cfg.horasVideo.slice(0, Math.max(1, cfg.videos)) : cfg.horasPost, oc[k], now); /* con 1 video al día solo se usa el primer horario */ if (p.exp && w > p.exp) w = now + 5 * MIN; /* lo del día sale hoy */ oc[k].push(w); L[2] = w; pub[p.id] = Object.assign(obj(pub[p.id]), {when: w}); nuevos.push(p.id); }
   return {plan, nuevos};

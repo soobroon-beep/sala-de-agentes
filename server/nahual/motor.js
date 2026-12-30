@@ -31,7 +31,7 @@ function revisa(r, p, N) { const i = cor.info(r.file), mal = []; if (i.w !== 108
 
 /* ¿Hay algo que hacer? Se pregunta antes de instalar voces y navegador (la mayoría de las vueltas no hay nada) */
 function falta(S, N, now) { const cfg = S.cfg || {}; if (!S.ok || !cfg.on) return ''; const I = Object.values(S.items || {}).filter(p => p && p.id), st = p => N.estado(p, (S.act || {})[p.id], (S.pub || {})[p.id], cfg, now), v = I.filter(p => ['revisar', 'programado'].includes(st(p))), dia = diaMx(now), h = horaMx(now);
-  if (tocaGrafico(cfg, I, now)) return 'el gráfico del día'; if (Object.values(S.long || {}).some(x => x && x.st === 'espera')) return 'un pedido tuyo'; if (I.some(p => p.kind !== 'post' && st(p) === 'cambio')) return 'un cambio'; if (cfg.posts && v.filter(p => p.kind === 'post').length < cfg.posts * 2) return 'posts'; if (cfg.videos && v.filter(p => p.kind === 'leccion').length < 2) return 'un episodio';
+  if (tocaGrafico(cfg, I, now)) return 'el gráfico del día'; if (I.some(p => st(p) === 'preparando')) return 'un gráfico de tus salas'; if (Object.values(S.long || {}).some(x => x && x.st === 'espera')) return 'un pedido tuyo'; if (I.some(p => p.kind !== 'post' && st(p) === 'cambio')) return 'un cambio'; if (cfg.posts && v.filter(p => p.kind === 'post').length < cfg.posts * 2) return 'posts'; if (cfg.videos && v.filter(p => p.kind === 'leccion').length < 2) return 'un episodio';
   if (cfg.videos && quiereMercado(cfg, new Date(dia + 'T12:00:00Z').getUTCDay()) && h >= 7 && h < 12 && !I.some(p => p.kind === 'mercado' && diaMx(p.at) === dia)) return 'el mercado de hoy'; return h === 4 ? 'limpieza' : ''; }
 async function main() {
   const t0 = Date.now(), queda = () => 50 * 6e4 - (Date.now() - t0), N = await import('../../worker/nahual.mjs'), {SABER} = await import('../../worker/nahual-saber.mjs'), G = await import('../../worker/groq.mjs');
@@ -50,6 +50,12 @@ async function main() {
     const t = Date.now(), k = `n_graf_${t.toString(36)}`, urls = []; for (const [i, f] of r.fotos.entries()) urls.push(await sube(f, k + (i || ''), 'image/jpeg'));
     await guarda({id: 'p_graf_' + t.toString(36), kind: 'grafico', momento: mo, dia, precio: r.L.nube.precio, titulo: mo === 'noche' ? 'Bitcoin al cierre del día' : 'Bitcoin en la mañana', nets: ['x', 'dc'], txt: r.txt, at: t, ok: true, exp: t + 90 * 6e4, media: {id: k, url: urls[0], poster: urls[0], foto: true, mas: urls.slice(1), masId: urls.slice(1).map((_, i) => k + (i + 1))}}); nuevas.pop(); // no necesita tu Sí: no te avisa «por aprobar»
   });
+  /* 0.5 · gráficos que pidieron tus salas propias: misma foto de VORTEX, con la moneda y temporalidad de la sala. Si falla, se intenta en la siguiente vuelta hasta que caduque */
+  for (const p of I.filter(p => st(p) === 'preparando').slice(0, 3)) await trabajo('gráfico de una sala', async () => {
+    const vx = await (await W('/nsrv/grafico')).json(); if (!vx.ok) throw new Error(vx.error || 'VORTEX no contestó'); const f = path.join(tmp, p.id + '.jpg'), r = await GRA.una({vx, sym: p.pide.sym, tf: p.pide.tf, salida: f, log}), k = 'n_' + p.id.slice(2), url = await sube(f, k, 'image/jpeg'), L = p.pide.lectura ? r.txt : null;
+    if (L && ['x', 'dc'].some(n => N.insegura(L[n]))) throw new Error('el texto no pasó las reglas'); const q = Object.assign({}, p, {media: {id: k, url, poster: url, foto: true}}, L ? {txt: Object.fromEntries(p.nets.map(n => [n, L[n]]))} : {}); await pon({items: {[p.id]: q}}); Object.assign(p, q); log('listo: gráfico de una sala');
+  });
+
   /* 1 · posts: siempre uno o dos días por delante */
   await trabajo('posts', async () => { const van = vivos.filter(p => p.kind === 'post').length, faltan = Math.min(4, cfg.posts * 2 - van); if (cfg.posts && faltan > 0) { const L = await red.posts({ai, reglas: N, saber: SABER, n: faltan, dia, temas: TEMAS, hoy: hoyTx(now), usados: usadosBanco(I), log, recientes: I.filter(p => p.kind === 'post').sort((a, b) => b.at - a.at).slice(0, 12).map(p => (p.txt.x || '').slice(0, 80))}); for (const [i, p] of L.entries()) await guarda(Object.assign({id: `p_post_${now.toString(36)}${i}`, at: Date.now(), ok: !p.ia}, p.ia ? {aviso: 'Escrito por IA: léelo antes de decir Sí'} : {}, p, p.tipo === 'mercado' || p.tipo === 'noticia' ? {exp: now + 20 * H} : {})); } });
   /* 2 · tus videos largos e ideas */

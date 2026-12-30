@@ -37,14 +37,14 @@
   async function nova(messages, o = {}) { // tu servidor de Nova Hub: contesta la elegida y, si no puede, la siguiente que esté libre
     const ctl = new AbortController(), kill = () => ctl.abort(), t = setTimeout(kill, 90000); if (o.signal) { if (o.signal.aborted) kill(); else o.signal.addEventListener('abort', kill, {once: true}); }
     try {
-      const r = await fetch(NOVA, {method: 'POST', headers: {'content-type': 'application/json'}, signal: ctl.signal, body: JSON.stringify(Object.assign({messages, max_tokens: o.maxTokens || 1100, temperature: o.temperature == null ? .5 : o.temperature, task: o.json ? 'json' : 'chat'}, pick ? {pick} : {}))});
+      const r = await fetch(NOVA, {method: 'POST', headers: {'content-type': 'application/json'}, signal: ctl.signal, body: JSON.stringify(Object.assign({messages, max_tokens: o.maxTokens || 1100, temperature: o.temperature == null ? .5 : o.temperature, task: o.json ? 'json' : 'chat'}, valid(o.pick) || pick ? {pick: valid(o.pick) || pick} : {}))});
       if (!r.ok) throw new Error('IA ' + r.status); const j = await r.json(), text = String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').trim();
       if (!text) throw new Error('respuesta vacía'); return {text, model: String(j.model || '')};
     } finally { clearTimeout(t); }
   }
 
   async function chat(messages, o) {
-    const spec = !!(o && o.purpose === 'spec'), sig = o && o.signal, out = {maxTokens: spec ? 1800 : 1100, temperature: spec ? .3 : .5, signal: sig};
+    const spec = !!(o && o.purpose === 'spec'), json = !!(o && o.purpose === 'json'), ag = o && o.agent || {}, sig = o && o.signal, out = {maxTokens: spec || json ? 1800 : 1100, temperature: spec ? .3 : json ? .2 : ag.temp == null ? .5 : ag.temp, json, pick: ag.ia, signal: sig}; // cada agente puede traer su propia IA y creatividad
     try { return await nova(messages, out); }
     catch (e) { if (sig && sig.aborted) throw e; try { return await abierta(messages, out); } catch { throw e; } }
   }

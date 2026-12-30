@@ -5,37 +5,12 @@
       de Nova Bot Lab y, si pasa TODOS los filtros, te llega como propuesta a Nova Bot Lab y un aviso a tu celular.
       Rota estilos, temporalidades y monedas, y aprende de lo que falló antes. Si ya tienes 3 propuestas automáticas sin revisar,
       espera a que las revises (para no llenarte de bots).
-   2) Tus salas propias con «Funcionar solo» encendido: corren su tarea fija cada N horas y dejan el informe en tu historial.
+   2) Tus salas propias de antes con «Funcionar solo» encendido: corren su tarea fija cada N horas y dejan el informe en tu historial.
+      Las que usan horario, entregas u otras opciones nuevas las trabaja server/salas.js.
    Todo se guarda en users/<tú>/data/sala_auto; la app lo muestra en el historial con la etiqueta «Automático». Nada envía órdenes reales. */
 'use strict';
-const L = require('./lib.js'), P = require('./plan.js');
+const L = require('./lib.js'), P = require('./plan.js'), {runSession, chainNext} = require('./sesion.js');
 const MAX_PENDING = 3, KEEP_RUNS = 30, KEEP_TRIED = 80;
-
-async function runSession(room, inputs, extra) {
-  const mem = (globalThis.__salaMem || {})[room.id]; if (mem && mem.notes) room = Object.assign({}, room, {memory: mem.notes}); // memoria de la sala (la escribes en la app)
-  const E = globalThis.SalaEngine, T = globalThis.SalaTools;
-  const run = {id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), room: room.id, roomName: room.name, at: Date.now(), inputs, events: [], outcome: null, auto: true, title: extra.title || '', ver: room.ver || 1};
-  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 18 * 6e4);
-  const deps = {ai: E.meter((m, o) => L.ai(m, Object.assign({}, o, {signal: ctrl.signal})), run), tools: {market: T.market, backtest: T.backtest, bots: T.bots, web: T.web, novahub: T.novahub, agenda: T.agenda, github: T.github}, parseSpec: T.parseSpec, checks: T.checks, signal: ctrl.signal,
-    propose: async ctx => { const p = T.buildProposal(ctx); p.auto = true; p.room = room.name + ' · automático'; await T.sendProposal(p); return p; }};
-  const emit = e => { run.events.push(L.keepEvent(e)); if (e.type === 'msg') L.log(`  ${e.fromName} → ${e.to}${e.verdict ? ' [' + e.verdict + ']' : ''}`); if (e.type === 'tool' && e.state !== 'run') L.log(`  herramienta ${e.tool}: ${e.state} ${L.clip(e.text, 90)}`); if (e.type === 'note') L.log('  nota: ' + L.clip(e.text, 140)); };
-  let ctx; try { ctx = await E.runRoom(room, inputs, deps, {emit}); } finally { clearTimeout(timer); }
-  run.outcome = ctx.outcome; run.proposal = ctx.proposal || null; run.ms = Date.now() - run.at;
-  return {run, ctx};
-}
-
-/* Cadena de salas: el resultado pasa solo a la sala que elegiste (máx. 3 saltos) */
-const OK_OUT = ['informe', 'propuesta', 'rechazado', 'aprobado-sin-enviar'];
-async function chainNext(S, R, from, run, push, depth = 0) {
-  if (!from.chain || !from.chain.to || depth >= 3 || !OK_OUT.includes(run.outcome)) return;
-  const raw = (S.rooms || []).find(x => x.id === from.chain.to && !(S.deleted && S.deleted[x.id])), target = raw ? R.normalizeCustom(raw) : R.BUILTIN.find(x => x.id === from.chain.to);
-  if (!target) return; const rep = ((run.events || []).filter(e => e.type === 'msg').slice(-1)[0] || {}).text || '';
-  const inputs = {}; for (const f of target.inputs || []) inputs[f.id] = Array.isArray(f.def) ? f.def.slice() : f.def;
-  inputs.goal = `${from.chain.goal || (target.auto && target.auto.goal) || 'Continúa con el trabajo de la sala anterior.'}\n\nRESULTADO DE «${from.name}» (sala anterior de la cadena):\n${String(rep).replace(/VEREDICTO:.*$/m, '').trim().slice(0, 2500)}`;
-  L.log(`  cadena: «${from.name}» → «${target.name}»`);
-  try { const r = await runSession(target, inputs, {title: `Cadena · ${from.name} → ${target.name}`}); r.run.chainOf = {room: from.id, run: run.id}; await push(r.run); await chainNext(S, R, target, r.run, push, depth + 1); }
-  catch (e) { L.log('  la cadena falló: ' + L.clip(e.message, 160)); }
-}
 
 /* Por qué no pasó (para que la siguiente sesión no tropiece igual) */
 function whyFailed(ctx) {
@@ -86,7 +61,7 @@ async function main() {
   /* 2) Tus salas propias en modo automático */
   for (const raw of Array.isArray(S.rooms) ? S.rooms : []) {
     if (S.deleted && S.deleted[raw.id]) continue;
-    const room = R.normalizeCustom(raw); if (!P.dueRoom(room, last[room.id], Date.now())) continue;
+    if (globalThis.SalaOpciones.motorDe(raw) === 'nova') continue; /* las que usan las opciones nuevas las trabaja server/salas.js */ const room = R.normalizeCustom(raw); if (!P.dueRoom(room, last[room.id], Date.now())) continue;
     L.log(`Sala propia «${room.name}» (cada ${room.auto.everyHours} h)`);
     const inputs = {goal: room.auto.goal}; for (const f of room.inputs) if (inputs[f.id] == null) inputs[f.id] = Array.isArray(f.def) ? f.def.slice() : f.def;
     try { const {run} = await runSession(room, inputs, {title: 'Automático · ' + L.clip(room.auto.goal, 70)}); runs.unshift(run); last[room.id] = run.at; status.rooms.push(`${room.name}: ${run.outcome}`); await chain(room, run);

@@ -1,0 +1,96 @@
+/* NOVA AGENTS · ENCENDER: cuando creas un agente se prueba de verdad en ese momento, sin esperar a que trabaje.
+   revisa() (sin DOM, con pruebas) hace cuatro cosas: 1) mira si lo que pediste cabe en lo que una sala puede hacer, 2) lee cada una de sus fuentes,
+   3) revisa que lo que pide al terminar esté encendido y conectado, 4) le pregunta a la IA, con esos datos reales, si puede cumplir y qué diría primero.
+   st: 'ok' verde, funciona · 'ojo' funciona, pero algo no lo puede hacer · 'mal' así no puede trabajar. abre() es la animación. */
+(function (root) {
+  'use strict';
+  const O = () => typeof module === 'object' && module.exports ? require('./opciones.js') : root.SalaOpciones;
+  const clip = (s, n) => { s = String(s == null ? '' : s).trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; }, plano = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  /* Lo que ninguna sala propia hace, dicho claro y con a dónde ir */
+  const NO = [
+    [/\b(public|poste|sub[aei])\w*.{0,30}\b(instagram|tiktok|facebook|reels?)\b/, 'No publica en Instagram ni TikTok. De eso se encargan Agentes del Éxito.', '#/exito'],
+    [/\b(mand|envi|contest|respond)\w*.{0,28}\b(correos?|e?mails?|gmail)\b/, 'No manda correos. Tareas y Pendientes te deja la respuesta escrita.', '#/zelda'],
+    [/\b(mand|envi|contest|respond)\w*.{0,28}\b(whatsapp|sms|mensajes? a|dms?)\b/, 'No manda mensajes a otras personas. A tus clientes de Instagram les contesta Sofi.', '#/exito'],
+    [/\b(abr|ejecut|coloc|met|pon|haz|hag)\w*.{0,22}\b(orden|ordenes|trades?|operacion|operaciones|posicion|posiciones)\b|\b(opere|opera|compre|venda) por mi\b/, 'No abre ni cierra operaciones. Solo analiza y te avisa.', ''],
+    [/\b(pag(a|ue|ar)|transfier\w+|deposit(a|e|ar))\b.{0,25}\b(dinero|recibo|factura|tarjeta|cuenta|\$|pesos)\b/, 'No paga ni mueve dinero.', ''],
+    [/\b(crea|genera|disena|dibuja|haz|haga)\w*.{0,22}\b(imagen|imagenes|fotos?|logos?|ilustracion\w*|portadas?)\b/, 'No hace imágenes. La única que puede poner es tu gráfico de VORTEX.', ''],
+    [/\b(borr|elimin|modific|corrig|arregl|sub)\w*.{0,22}\b(codigo|repos?|repositorios?|commits?)\b/, 'No cambia tu código. GitHub solo lo lee.', ''],
+    [/\b(llam|marc)\w* (por telefono|al cliente|a mis clientes)\b/, 'No hace llamadas.', '']
+  ];
+  const sinNegar = (t, i) => !/\b(no|nunca|jamas|sin|evita|tampoco)\b[^.,;:]{0,18}$/.test(t.slice(Math.max(0, i - 26), i)); // «nunca publiques en Instagram» no es un pedido
+  function imposibles(texto) { const t = plano(texto), L = []; for (const [rx, m, ir] of NO) { const x = rx.exec(t); if (x && sinNegar(t, x.index)) L.push({m, ir}); } return L; }
+  /* Si cambias algo de esto, el agente se vuelve a revisar */
+  function firma(a) { const s = JSON.stringify([a.prompt, O().fuentesDe(a), a.cfg || {}, a.ia || '', a.reglas || '']); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
+  const luz = a => a && a.luz && a.luz.f === firma(a) ? a.luz.st : '';
+
+  const porque = (e, n) => { e = String(e && e.message || e || ''); return /Inicia sesi/.test(e) ? {m: `Inicia sesión para que lea ${n}`, login: true} : /Nova Hub no est/.test(e) ? {m: 'Nova Hub no está conectado', ir: '#/memoria'} : /no tiene p[aá]ginas/.test(e) ? {m: 'Dile qué páginas tiene que leer', tab: 'datos'} : /no ha entregado|no hace su|todav[ií]a no|no hay/i.test(e) ? {m: clip(e, 140)} : /fetch|HTTP|abort|tiempo|servidor|sin conexi/i.test(e) || !e ? {m: `${n}: no contestó en este momento`, otra: true} : {m: `${n}: ${clip(e, 140)}`, otra: true}; };
+
+  /* agente y sala: como están en el editor · tools: SalaTools.fuentes · ai(mensajes, {purpose}) · falta(tipo) → [motivo, liga] o '' · paso(p): avisa cada avance */
+  async function revisa({agente: a, sala, tools, ai, falta, paso}) {
+    const P = [], pon = p => { P.push(p); if (paso) paso(P.slice()); return p; }, cambia = (p, x) => { Object.assign(p, x); if (paso) paso(P.slice()); }, op = O(), tx = String(a.prompt || '').trim(), datos = [];
+    const p1 = pon({t: 'Entiende su tarea', st: 'va'}); if (tx.length < 12) { cambia(p1, {st: 'mal', m: 'Sus instrucciones son muy cortas. Cuéntale qué hace y qué te entrega.', tab: 'tarea'}); return {st: 'mal', pasos: P, dice: ''}; }
+    const F = op.fuentesDe(a), ctx = {room: sala, inputs: {goal: clip((sala.auto && sala.auto.goal) || tx, 300), coins: (sala.monedas && sala.monedas.length ? sala.monedas : ['BTC']).map(op.moneda), interval: sala.tf || '4h'}, msgs: [], tools: {}}; let bien = 0;
+    for (const f of F) {
+      const n = op.FUENTES[f].n, p = pon({t: n, st: 'va'});
+      try { if (!tools[f]) throw new Error('no existe'); const r = await tools[f](ctx, a); datos.push(`${n.toUpperCase()}:\n${clip(r.text, 1500)}`); bien++; cambia(p, {st: 'ok', d: clip(r.summary, 60)}); } catch (e) { cambia(p, Object.assign({st: 'mal'}, porque(e, n))); }
+    }
+    const x = op.interpreta(tx), preset = ((root.SalaRooms || {}).ROLES || []).some(r => r.prompt === tx); // un papel listo no pide nada especial
+    if (!preset) for (const s of x.salidas) { // lo que pide hacer al terminar: ¿está encendido y conectado?
+      const k = (sala.salidas || []).find(v => v.tipo === s.tipo), S = op.SALIDAS[s.tipo]; if (!k) { pon({t: S.n, st: 'ojo', m: 'Todavía no está encendido', salida: s}); continue; } const f = falta ? falta(s.tipo) : ''; pon(f ? {t: S.n, st: 'ojo', m: f[0], ir: f[1], login: !f[1]} : {t: S.n, st: 'ok'});
+    }
+    for (const i of preset ? [] : imposibles(tx)) pon({t: 'Algo que no puede hacer', st: 'ojo', m: i.m, ir: i.ir});
+    const p2 = pon({t: 'Piensa y contesta', st: 'va'}); let j = null, err = '';
+    try {
+      const t = (await ai([{role: 'system', content: `Revisas si un agente de IA puede cumplir sus instrucciones, antes de encenderlo. Eres honesto y concreto. Responde SOLO JSON en español de México.
+LO QUE SÍ PUEDE: pensar, escribir, analizar, y leer SOLO estas fuentes: ${F.length ? F.map(f => op.FUENTES[f].n).join(', ') : 'ninguna, trabaja con lo que le digan el usuario y sus compañeros'}. Al terminar, la sala puede: ${Object.values(op.SALIDAS).map(s => s.n.toLowerCase()).join(', ')}. Eso lo hace la sala, no él: no lo cuentes como falla.
+LO QUE NO PUEDE: ninguna otra acción fuera de la app, ni leer otras cuentas, sitios o archivos.`}, {role: 'user', content: `SE LLAMA ${a.name}${a.role ? ', ' + a.role : ''}. SUS INSTRUCCIONES:\n"""${clip(tx, 2500)}"""\n\nLO QUE ACABA DE LEER:\n${datos.length ? clip(datos.join('\n\n'), 4500) : '(nada)'}\n\n{"puede": "si" si cumple todo, "parte" si hay algo que no podrá hacer, "no" si lo principal es imposible, "falta": ["qué no puede y por qué, máx 110 letras cada una; vacío si puede todo; máx 2"], "dice": "lo primero que diría haciendo su trabajo con esos datos, 1 o 2 frases, sin inventar cifras; si le falta un pedido del usuario, qué haría al recibirlo"}`}], {purpose: 'json', agent: {id: a.id || 'x', ia: a.ia}})).text, i = t.indexOf('{'), k = t.lastIndexOf('}'); try { j = JSON.parse(t.slice(i, k + 1)); } catch { j = {puede: 'si', dice: ''}; } // contestó, aunque no en el formato
+    } catch (e) { err = String(e && e.message || e); }
+    if (!j) { cambia(p1, {st: 'ok'}); cambia(p2, {st: 'mal', m: 'La IA gratis no contestó. No es culpa de tu agente: inténtalo otra vez en un minuto.', otra: true, d: ''}); return {st: 'mal', pasos: P, dice: '', ia: false, err}; }
+    const pu = plano(j.puede), F2 = (Array.isArray(j.falta) ? j.falta : []).map(m => clip(m, 150)).filter(m => m.length > 8).slice(0, 2), ya = P.some(p => p.t === 'Algo que no puede hacer'); cambia(p2, {st: 'ok'});
+    if (pu === 'no') cambia(p1, {st: 'mal', m: F2[0] || 'Lo que le pides no se puede hacer desde una sala', tab: 'tarea'}); else { cambia(p1, {st: 'ok'}); if (pu === 'parte' && !ya) F2.forEach(m => pon({t: 'Algo que no puede hacer', st: 'ojo', m, tab: 'tarea'})); }
+    const malas = P.filter(p => p.st === 'mal').length, st = p1.st === 'mal' || (F.length && !bien) ? 'mal' : malas || P.some(p => p.st === 'ojo') ? 'ojo' : 'ok'; return {st, pasos: P, dice: clip(j.dice, 320), ia: true};
+  }
+  /* guarda en el agente cómo salió. Si la que falló fue la IA gratis, no se le echa la culpa a él: queda sin encender */
+  function prende(a, r) { if (r.ia === false) delete a.luz; else a.luz = {st: r.st, f: firma(a), at: Date.now(), m: (r.pasos.find(p => p.st === 'mal') || r.pasos.find(p => p.m) || {}).m || ''}; }
+  const api = {revisa, imposibles, firma, luz, prende}; if (typeof module === 'object' && module.exports) module.exports = api; root.SalaEncender = api;
+  if (typeof document === 'undefined') return;
+
+  /* ───────── la animación ───────── */
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])), IC = {ok: 'M5 12.5l4.5 4.5L19 7.5', ojo: 'M12 8v5M12 16.5v.5M12 3l9.5 17h-19z', mal: 'M6 6l12 12M18 6L6 18', on: 'M12 3v8M7 6.5a7 7 0 1 0 10 0'}, ic = (k, s) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
+  const TIT = {ok: 'está encendido', ojo: 'está encendido, con un detalle', mal: 'no puede trabajar así'}, dormir = ms => new Promise(r => setTimeout(r, ms)); let vivo = null;
+  /* agentes: los que se encienden (referencias al borrador o a lo guardado) · alTerminar(resultados) · acciones: {tab(agente, pestaña), salida(s), login()} · fin: texto del botón final */
+  async function abre({agentes, sala, tools, ai, falta, acciones, alTerminar, fin}) {
+    cierra(); const yo = vivo = {}, el = document.createElement('div'), R = {}; el.id = 'encSheet'; let i = 0, foco = document.activeElement; document.body.appendChild(el);
+    const NB = root.NovaBots, varios = agentes.length > 1, pinta = (a, r, va) => {
+      const st = va ? 'va' : r.st, prob = r.pasos.filter(p => p.m), claros = r.pasos.filter(p => !p.m), nuevo = !el.firstChild || el.dataset.id !== a.id;
+      if (nuevo) { el.dataset.id = a.id; el.innerHTML = `<div class="enc-bg"></div><section class="enc" role="dialog" aria-modal="true" aria-label="Encender a ${esc(a.name)}" style="--c:${esc(a.color)}">${varios ? `<div class="enc-fila">${agentes.map(x => `<span data-f="${esc(x.id)}">${NB.html(x.icon, 40, {still: true})}<i></i></span>`).join('')}</div>` : ''}<div class="enc-fig"><i class="enc-aro"></i><i class="enc-luz"></i>${NB.html(a.icon, 176, {k: 'enc-' + a.id, mood: 'think'})}</div><div class="enc-b"><span class="enc-on">${ic('on', 24)}</span><h2 aria-live="assertive"></h2></div><ul></ul><div class="enc-x"></div></section>`; }
+      const box = el.querySelector('.enc'); box.dataset.st = st; el.querySelector('h2').textContent = va ? `Encendiendo a ${a.name}` : `${a.name} ${TIT[r.st]}`; for (const s of el.querySelectorAll('[data-f]')) { const id = s.dataset.f; s.className = id === a.id ? 'ya ' + (va ? 'va' : r.st) : R[id] ? R[id].st : ''; }
+      const li = p => `<li class="${p.st}">${p.st === 'va' ? '<i class="enc-r"></i>' : ic(p.st, 17)}<div><b>${esc(p.t)}</b>${p.m ? `<span>${esc(p.m)}</span>` : p.d ? `<span class="d">${esc(p.d)}</span>` : ''}</div>${va ? '' : p.salida ? `<button type="button" data-x="salida" data-i="${r.pasos.indexOf(p)}">Encender</button>` : p.login ? '<button type="button" data-x="login">Iniciar sesión</button>' : p.ir ? `<a href="${esc(p.ir)}" data-x="ir">Abrir</a>` : p.tab ? `<button type="button" data-x="tab" data-t="${p.tab}">Cambiar</button>` : ''}</li>`;
+      const ul = el.querySelector('ul'), n0 = ul.children.length; ul.innerHTML = (va ? r.pasos : prob.concat(claros)).map(li).join(''); [...ul.children].slice(n0).forEach(x => x.classList.add('n'));
+      el.querySelector('.enc-x').innerHTML = va ? '<button type="button" class="btn ghost sm" data-x="salta">Seguir sin esperar</button>' : `${r.dice ? `<blockquote>${esc(r.dice)}</blockquote>` : ''}<div class="enc-f">${r.st === 'ok' ? '' : `<button type="button" class="btn" data-x="otra">Revisar otra vez</button><button type="button" class="btn" data-x="tab" data-t="tarea">Cambiar a ${esc(a.name)}</button>`}<button type="button" class="btn ${r.st === 'mal' ? '' : 'pri'}" data-x="sigue">${i < agentes.length - 1 ? 'Siguiente' : esc(r.st === 'mal' ? 'Dejarlo así' : fin || 'Listo')}</button></div>`;
+      const b = el.querySelector('nova-bot[k]'); if (!va) { if (b) b.mood = r.st === 'mal' ? 'sad' : 'happy'; setTimeout(() => { if (b && b.isConnected && r.st !== 'mal') b.mood = 'idle'; }, 2600); const f = el.querySelector('[data-x="sigue"]'); if (f) f.focus({preventScroll: true}); }
+    };
+    let suelta = null; const espera = () => new Promise(r => { suelta = r; });
+    el.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (b && suelta) { const s = suelta; if (b.dataset.x !== 'ir') e.preventDefault(); s(b); } }); el.addEventListener('keydown', e => { if (e.key === 'Escape' && suelta) suelta({dataset: {x: 'salta'}}); });
+    const acaba = () => { if (vivo === yo) cierra(); if (foco && foco.isConnected) foco.focus({preventScroll: true}); if (alTerminar) alTerminar(R); };
+    for (; i < agentes.length; i++) {
+      const a = agentes[i]; let ult = {pasos: []}, salto = false; pinta(a, ult, true);
+      const corre = async () => { const r = revisa({agente: a, sala, tools, ai, falta, paso: p => { ult = {pasos: p}; if (vivo === yo && !salto && el.dataset.id === a.id) pinta(a, ult, true); }}), s = espera().then(b => b.dataset.x === 'salta' ? 'salta' : espera()); const [x] = await Promise.all([Promise.race([r, s]), dormir(1300)]); return x; }; // nunca tan rápido que no se alcance a ver
+      let r = await corre(); if (vivo !== yo) return; if (r === 'salta') { salto = true; break; }
+      R[a.id] = r; prende(a, r); pinta(a, r, false);
+      if (varios && r.st === 'ok') { await dormir(1100); if (vivo !== yo) return; if (i < agentes.length - 1) continue; }
+      let b; for (;;) {
+        b = await espera(); if (vivo !== yo) return; const x = b.dataset.x;
+        if (x === 'sigue' || x === 'salta') break; if (x === 'ir') { cierra(); if (alTerminar) alTerminar(R, 'ir'); return; } if (x === 'tab') { cierra(); if (alTerminar) alTerminar(R, 'tab'); return acciones.tab(a, b.dataset.t); }
+        if (x === 'salida') acciones.salida(r.pasos[+b.dataset.i].salida); if (x === 'login') await acciones.login();
+        pinta(a, {pasos: []}, true); r = await corre(); if (vivo !== yo) return; if (r === 'salta') break; R[a.id] = r; prende(a, r); pinta(a, r, false);
+      }
+      if (b.dataset.x === 'salta') break;
+    }
+    acaba();
+  }
+  function cierra() { vivo = null; const e = document.getElementById('encSheet'); if (e) e.remove(); }
+  addEventListener('hashchange', cierra);
+  Object.assign(api, {abre, cierra});
+})(typeof self !== 'undefined' ? self : this);

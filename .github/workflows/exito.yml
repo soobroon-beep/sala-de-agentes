@@ -52,6 +52,15 @@ jobs:
           R=${{ github.repository }}
           n=$(gh api "repos/$R/actions/workflows/nahual.yml/runs?per_page=5" --jq '[.workflow_runs[] | select(.status != "completed" or (now - (.created_at | fromdateiso8601)) < 1500)] | length')
           if [ "$n" = "0" ]; then gh workflow run nahual.yml -R $R --ref main && echo "Taller despierto"; else echo "El taller corrió hace poco"; fi
+      - name: Despierta a tus salas propias (cada 20 minutos o más)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          R=${{ github.repository }}
+          n=$(gh api "repos/$R/actions/workflows/salas.yml/runs?per_page=5" --jq '[.workflow_runs[] | select(.status != "completed" or (now - (.created_at | fromdateiso8601)) < 1200)] | length')
+          if [ "$n" = "0" ]; then gh workflow run salas.yml -R $R --ref main && echo "Salas despiertas"; else echo "Corrieron hace poco"; fi
       - name: Siguiente vuelta (siempre, aunque esta vuelta falle; no depende del horario de GitHub, que a veces no arranca)
         if: ${{ !cancelled() }}
         env:
