@@ -8,8 +8,10 @@ Publicada en https://soobroon-beep.github.io/sala-de-agentes/ (se instala en el 
   Vega corre el **mismo motor de Nova Bot Lab** con velas reales; Atlas y Sirius aplican tus límites (riesgo por operación, apalancamiento, caída máxima).
   Si alguno pide cambios, el trabajo regresa a Orion (máx. 3 rondas). Si todos aprueban, el bot llega como **propuesta a Nova Bot Lab** (Agregar / Descartar).
 - **Mesa de análisis** — Lyra (técnica) → Draco (abogado del diablo) → Polaris (jefe) → informe con escenarios.
-- **Zelda** — tu agente personal, de abajo a la derecha: le dices qué sala quieres y llena todo el formulario, creando a los agentes uno por uno. IA propia y gratis (modelo abierto anónimo de Pollinations, aparte de la IA de VORTEX); opcional «Tu IA»; sin IA la arma con las plantillas.
-- **Salas propias** — botón «Crear sala»: nombre, agentes, instrucciones, herramienta (mercado / tus bots) y quién revisa a quién. Se guardan en tu cuenta.
+- **Crear una sala con un prompt** (`js/fabrica.js`): escribes tu idea o pegas el texto que te dio otra IA. Zelda la diseña, crea a los agentes uno por uno, prueba cada uno con datos reales y guarda la sala.
+- **Zelda** — el mismo trabajo desde su chat, y ahí mismo cambia la sala que estás editando.
+- **Salas propias** (`js/editor.js`): una pregunta por pantalla. Cada agente: qué hace, de dónde lee (hasta 4 fuentes), cómo escribe, a quién revisa y una prueba. Al terminar: aviso al celular, publicar en X y Discord (con tu gráfico de VORTEX si quieres), video de Cripto Nahual, pendientes, Nova Hub, Drive u otra sala. Horario por horas y días o por intervalo. Se guardan en tu cuenta, con versiones.
+- **Encender** (`js/encender.js`): cada agente se prueba al crearlo; si algo no puede, lo dice en ese momento.
 
 ## Funciona sola, 24/7 (aunque no abras la app)
 Corre en GitHub Actions desde el repo de VORTEX (ahí están los secretos: cuenta de servicio de Firebase y Groq), usando el código de esta carpeta `server/`:

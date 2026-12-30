@@ -8,6 +8,7 @@
    Las salas propias que crees en la app usan este mismo formato y se guardan en tu cuenta. */
 (function (root) {
   'use strict';
+  const O = typeof module === 'object' && module.exports ? require('./opciones.js') : root.SalaOpciones; // todas las opciones de una sala propia
 
   const SPEC_GUIDE = `FORMATO DE LA ESTRATEGIA (motor de Nova Bot Lab de VORTEX). Escribe UN bloque \`\`\`json con este objeto:
 {"name":"nombre corto","sides":"long|short|both","entry":{"long":[COND],"short":[COND]},"exit":{"long":[COND],"short":[COND]},
@@ -115,23 +116,24 @@ NO pongas símbolo, monedas ni temporalidad: los fija la sala.`;
   const BOT_ICONS = ['robot', 'astronauta', 'alien', 'cohete', 'planeta', 'estrella', 'ovni', 'luna', 'cometa', 'pulpo', 'satelite', 'vortice']; // los que entiende Nova Bot Lab (VORTEX): no cambiarlos aquí
   const icon = (k, d) => ICONS.includes(k) ? k : ICON_OLD[k] || d;
   const COLORS = ['#7c5cff', '#548fff', '#22d3ee', '#20bf9f', '#f0b90b', '#fb923c', '#f06b79', '#f472b6', '#a3e635', '#94a3b8'];
-  const TOOLS = {'': 'Ninguna', market: 'Datos del mercado', bots: 'Mis bots de Nova Bot Lab', web: 'Buscar en internet', novahub: 'Mis notas y proyectos', agenda: 'Mi agenda y citas', github: 'Mis repos de GitHub'};
+  const TOOLS = Object.assign({'': 'Ninguna'}, Object.fromEntries(Object.entries(O.FUENTES).map(([k, f]) => [k, f.n])));
 
   /* Sala propia → misma forma que las incluidas (sin JSON de bots: entrega un informe) */
   function normalizeCustom(r) {
-    const agents = (r.agents || []).filter(a => a && a.name).slice(0, 8).map((a, i) => ({
+    const agents = (r.agents || []).filter(a => a && a.name).slice(0, 8).map((a, i) => Object.assign({
       id: a.id || ('a' + i), name: String(a.name).slice(0, 24), role: String(a.role || 'Agente').slice(0, 40), icon: icon(a.icon, ICONS[i % ICONS.length]),
-      color: COLORS.includes(a.color) ? a.color : COLORS[i % COLORS.length], prompt: String(a.prompt || '').slice(0, 3000), tool: TOOLS[a.tool] ? a.tool || '' : '',
-      output: a.back ? 'verdict' : 'text', back: a.back || ''}));
+      color: COLORS.includes(a.color) ? a.color : COLORS[i % COLORS.length], prompt: String(a.prompt || '').slice(0, 3000), tool: O.fuentesDe(a)[0] || '',
+      output: a.back ? 'verdict' : 'text', back: a.back || ''}, O.extras(a), a.luz && a.luz.st ? {luz: a.luz} : {}));
     const ids = agents.map(a => a.id); agents.forEach(a => { if (a.back && !ids.includes(a.back)) { a.back = ''; a.output = 'text'; } });
     const last = agents[agents.length - 1]; if (last && last.output !== 'verdict') { last.output = 'verdict'; last.back = last.back || (agents.length > 1 ? agents[0].id : ''); if (!last.back) last.output = 'text'; }
-    return {id: r.id, builtin: false, kind: 'general', name: String(r.name || 'Mi sala').slice(0, 40), color: COLORS.includes(r.color) ? r.color : COLORS[1], icon: icon(r.icon, 'orbita'),
+    const salidas = O.limpiaSalidas(r.salidas), preguntas = O.limpiaPreguntas(r.preguntas), recuerda = [3, 7].includes(+r.recuerda) ? +r.recuerda : 0;
+    return Object.assign({id: r.id, builtin: false, kind: 'general', name: String(r.name || 'Mi sala').slice(0, 40), color: COLORS.includes(r.color) ? r.color : COLORS[1], icon: icon(r.icon, 'orbita'),
       desc: String(r.desc || '').slice(0, 200), final: 'report', maxRounds: Math.max(1, Math.min(4, +r.maxRounds || 2)),
-      inputs: [{id: 'goal', label: r.ask || 'Tema o pregunta para la sala', type: 'textarea', placeholder: '', def: ''}].concat(agents.some(a => a.tool === 'market') ? [
-        {id: 'coins', label: 'Monedas', type: 'coins', def: ['BTCUSDT', 'ETHUSDT']}, {id: 'interval', label: 'Temporalidad', type: 'pills', options: [['15m', '15 min'], ['1h', '1 hora'], ['4h', '4 horas'], ['1d', '1 día']], def: '4h'}] : []),
-      agents, flow: ids, auto: r.auto && typeof r.auto === 'object' ? {on: !!r.auto.on, goal: String(r.auto.goal || '').slice(0, 600), everyHours: [3, 6, 12, 24].includes(+r.auto.everyHours) ? +r.auto.everyHours : 12} : {on: false, goal: '', everyHours: 12},
+      inputs: [{id: 'goal', label: r.ask || 'Tema o pregunta para la sala', type: 'textarea', placeholder: '', def: ''}].concat(O.campos(preguntas), agents.some(a => O.fuentesDe(a).includes('market')) ? [
+        {id: 'coins', label: 'Monedas', type: 'coins', def: r.monedas && r.monedas.length ? r.monedas.map(O.moneda).filter(Boolean).slice(0, 8) : ['BTCUSDT', 'ETHUSDT']}, {id: 'interval', label: 'Temporalidad', type: 'pills', options: [['15m', '15 min'], ['1h', '1 hora'], ['4h', '4 horas'], ['1d', '1 día']], def: O.TF[r.tf] ? r.tf : '4h'}] : []),
+      agents, flow: ids, auto: O.limpiaAuto(r.auto),
       chain: r.chain && r.chain.to ? {to: String(r.chain.to), goal: String(r.chain.goal || '').slice(0, 400)} : null, ver: +r.ver || 1,
-      createdAt: r.createdAt || Date.now(), updatedAt: r.updatedAt || Date.now()};
+      createdAt: r.createdAt || Date.now(), updatedAt: r.updatedAt || Date.now()}, salidas.length ? {salidas} : {}, preguntas.length ? {preguntas} : {}, recuerda ? {recuerda} : {});
   }
 
   /* ───────── Asistente: plantillas de sala y papeles listos para agentes ───────── */
@@ -148,16 +150,36 @@ NO pongas símbolo, monedas ni temporalidad: los fija la sala.`;
   ];
   const role = id => Object.assign({}, ROLES.find(r => r.id === id));
   const ag = (id, rid, name, extra) => Object.assign({id, name, role: role(rid).name, icon: role(rid).icon, color: role(rid).color, prompt: role(rid).prompt, tool: ''}, extra || {});
+  const solo = (horas, goal, dias) => ({on: false, modo: 'horas', horas, dias: dias || [0, 1, 2, 3, 4, 5, 6], everyHours: 12, goal}); // vienen con hora puesta pero apagadas: tú las enciendes
+  /* g = para qué sirve (así se agrupan en «Crear sala»). Las cinco primeras son las de siempre. */
   const TEMPLATES = [
-    {id: 'contenido', name: 'Contenido de tatuajes', icon: 'nebulosa', color: '#f472b6', desc: 'Ideas, guion y textos para Instagram y TikTok de tus tatuajes.', ask: '¿Qué tatuaje o tema vamos a publicar?',
+    {id: 'contenido', g: 'Crear', name: 'Contenido de tatuajes', icon: 'nebulosa', color: '#f472b6', desc: 'Ideas, guion y textos para Instagram y TikTok de tus tatuajes.', ask: '¿Qué tatuaje o tema vamos a publicar?',
       agents: [ag('t1', 'investigador', 'Lumen', {role: 'Tendencias', prompt: 'Eres Lumen, experto en tendencias de Instagram y TikTok para tatuadores. Di qué formatos, audios, ganchos y estilos de video funcionan ahora para el tema del usuario y por qué.'}), ag('t2', 'creativo', 'Iris', {role: 'Guionista', prompt: 'Eres Iris, guionista de videos cortos. Con lo que dijo Lumen, escribe 2 guiones de 15-30 s (gancho en los primeros 2 s, tomas, texto en pantalla) para mostrar el tatuaje.'}), ag('t3', 'redactor', 'Echo', {role: 'Copy y hashtags', prompt: 'Eres Echo. Escribe el caption (corto, con llamada a la acción para agendar cita) y 15 hashtags mezclando grandes y de nicho para cada guion de Iris.'}), ag('t4', 'juez', 'Halo', {role: 'Editor jefe', back: 't2'})]},
-    {id: 'proyecto', name: 'Revisión de proyecto', icon: 'circuito', color: '#20bf9f', desc: 'Revisan una idea o app tuya y te dan prioridades claras.', ask: '¿Qué proyecto o idea revisamos y qué te preocupa?',
+    {id: 'proyecto', g: 'Analizar', name: 'Revisión de proyecto', icon: 'circuito', color: '#20bf9f', desc: 'Revisan una idea o app tuya y te dan prioridades claras.', ask: '¿Qué proyecto o idea revisamos y qué te preocupa?',
       agents: [ag('p1', 'analista', 'Atlas', {role: 'Analista de producto'}), ag('p2', 'programador', 'Bit'), ag('p3', 'critico', 'Draco'), ag('p4', 'juez', 'Polaris', {back: 'p1'})]},
-    {id: 'investigacion', name: 'Investigación', icon: 'rover', color: '#22d3ee', desc: 'Investigan un tema, lo cuestionan y te entregan un resumen.', ask: '¿Qué tema quieres investigar?',
+    {id: 'investigacion', g: 'Analizar', name: 'Investigación', icon: 'rover', color: '#22d3ee', desc: 'Investigan un tema, lo cuestionan y te entregan un resumen.', ask: '¿Qué tema quieres investigar?',
       agents: [ag('i1', 'investigador', 'Nova'), ag('i2', 'critico', 'Vex'), ag('i3', 'redactor', 'Quill', {role: 'Redactor del resumen'}), ag('i4', 'juez', 'Sol', {back: 'i1'})]},
-    {id: 'trading', name: 'Mesa de trading', icon: 'saturno', color: '#548fff', desc: 'Analizan monedas con datos reales y te dan un plan.', ask: '¿Qué quieres que analice la mesa?',
+    {id: 'trading', g: 'Analizar', name: 'Mesa de trading', icon: 'saturno', color: '#548fff', desc: 'Analizan monedas con datos reales y te dan un plan.', ask: '¿Qué quieres que analice la mesa?',
       agents: [ag('m1', 'analista', 'Lyra', {role: 'Analista técnica', tool: 'market', prompt: 'Eres Lyra, analista técnica. Con los datos reales del mercado di tendencia, volatilidad, niveles importantes y tu sesgo para cada moneda.'}), ag('m2', 'riesgo', 'Atlas'), ag('m3', 'juez', 'Polaris', {role: 'Jefe de mesa', back: 'm1'})]},
-    {id: 'blanco', name: 'En blanco', icon: 'orbita', color: '#94a3b8', desc: 'Empiezas desde cero y armas tu propio equipo.', ask: '', agents: [ag('b1', 'investigador', 'Agente 1'), ag('b2', 'juez', 'Agente 2', {back: 'b1'})]}
+    {id: 'grafico', g: 'Publicar', name: 'Gráfico de VORTEX en X', icon: 'galaxia', color: '#8b5cf6', desc: 'Leen el gráfico, escriben un post corto y lo publican con la imagen.', ask: '¿Qué moneda y qué quieres destacar?', monedas: ['BTC'], tf: '4h', recuerda: 7,
+      agents: [ag('g1', 'analista', 'Lyra', {role: 'Lee el gráfico', tool: 'market', prompt: 'Eres Lyra. Lee los datos reales de la moneda y di en 4 puntos: en qué precio va, si la tendencia es alcista, bajista o de rango, qué nivel importa ahora y qué lo invalidaría. Solo datos, sin decir qué comprar o vender.'}), ag('g2', 'redactor', 'Echo', {role: 'Escribe el post', formato: 'final', prompt: 'Eres Echo. Con lo que leyó Lyra escribe un post corto para X que se entienda de un vistazo: qué está haciendo el precio, el nivel que hay que mirar y por qué. Una idea por post. Nunca des órdenes de compra o venta ni prometas nada.'}), ag('g3', 'juez', 'Halo', {role: 'Revisa antes de publicar', back: 'g2', criterio: 'que los números sean los de Lyra, que no diga qué comprar o vender y que se lea en 10 segundos'})],
+      salidas: [{tipo: 'redes', nets: ['x', 'dc'], pieza: 'grafico', moneda: 'BTCUSDT', tf: '4h', modo: 'preguntar', max: 2, hoy: true}], auto: solo(['09:00', '20:30'], 'Actualiza el gráfico de Bitcoin: cómo va y qué nivel hay que mirar.')},
+    {id: 'posts', g: 'Publicar', name: 'Posts para X y Discord', icon: 'cometa', color: '#fb923c', desc: 'Buscan un tema, escriben el post y lo mandan a publicar.', ask: '¿De qué hablamos hoy?', recuerda: 7,
+      agents: [ag('x1', 'investigador', 'Nova', {tools: ['web', 'noticias'], role: 'Busca el tema'}), ag('x2', 'redactor', 'Echo', {role: 'Escribe el post', formato: 'final', tono: 'cercano'}), ag('x3', 'juez', 'Halo', {role: 'Editor', back: 'x2'})],
+      salidas: [{tipo: 'redes', nets: ['x', 'dc'], modo: 'preguntar', max: 2}], auto: solo(['10:00'], 'Busca el tema más interesante de hoy y escribe un post.')},
+    {id: 'vigia', g: 'Vigilar', name: 'Vigía del mercado', icon: 'agujero', color: '#e879f9', desc: 'Vigilan precio, noticias y calendario, y solo te avisan si vale la pena.', ask: '¿Qué quieres que vigilen?', monedas: ['BTC', 'ETH'], recuerda: 3,
+      agents: [ag('v1', 'analista', 'Orion', {role: 'Precio y tendencia', tools: ['market', 'radar']}), ag('v2', 'investigador', 'Heraldo', {role: 'Noticias y calendario', tools: ['noticias', 'calendario']}), ag('v3', 'juez', 'Oráculo', {role: 'Decide si te avisa', back: 'v1', largo: 'corto'})],
+      salidas: [{tipo: 'aviso', cuando: 'importante', criterio: 'Hay un posible cambio de tendencia en 4 h o una noticia que mueva fuerte el mercado'}], auto: Object.assign(solo(['09:00'], 'Revisa si algo importante cambió en el mercado desde la última vez.'), {modo: 'cada', everyHours: 3})},
+    {id: 'paginas', g: 'Vigilar', name: 'Vigía de páginas', icon: 'satelite', color: '#22d3ee', desc: 'Abren tus páginas y apps, y te avisan si algo se cayó o cambió.', ask: '¿Qué reviso?', recuerda: 3,
+      agents: [ag('w1', 'investigador', 'Kepler', {role: 'Abre tus páginas', tools: ['paginas', 'revision'], cfg: {urls: ['https://vortex-nexus.pages.dev']}, prompt: 'Eres Kepler. Di de cada página si abre, cuánto tardó y qué dice lo más importante. Si algo cambió contra lo que la sala ya entregó, dilo primero.'}), ag('w2', 'juez', 'Cassini', {role: 'Decide si te avisa', back: 'w1', largo: 'corto'})],
+      salidas: [{tipo: 'aviso', cuando: 'importante', criterio: 'Una página no abre, tarda demasiado o cambió algo importante'}], auto: Object.assign(solo(['09:00'], 'Revisa mis páginas y dime si algo está mal o cambió.'), {modo: 'cada', everyHours: 6})},
+    {id: 'midia', g: 'Mi día', name: 'Resumen de mi día', icon: 'orbita', color: '#a3e635', desc: 'Juntan agenda, pendientes y clima, y te dicen qué va primero.', ask: '¿Qué quieres saber de tu día?',
+      agents: [ag('d1', 'investigador', 'Juno', {role: 'Junta tu día', tools: ['agenda', 'pendientes', 'clima'], prompt: 'Eres Juno. Junta lo que hay hoy: citas con su hora, pendientes urgentes y el clima si afecta. No inventes nada; si una fuente no contestó, dilo.'}), ag('d2', 'estratega', 'Astra', {role: 'Pone el orden', formato: 'lista'}), ag('d3', 'juez', 'Luna', {role: 'Te lo entrega', back: 'd2', largo: 'corto', tono: 'cercano'})],
+      salidas: [{tipo: 'aviso', cuando: 'siempre'}], auto: solo(['08:00'], 'Dime cómo viene mi día y qué hago primero.')},
+    {id: 'numeros', g: 'Mi día', name: 'Qué funcionó esta semana', icon: 'prisma', color: '#ffd166', desc: 'Ven los números de tus redes y te dicen qué repetir.', ask: '¿Qué quieres mejorar?', recuerda: 3,
+      agents: [ag('n1', 'analista', 'Vega', {tool: 'redes', role: 'Lee los números'}), ag('n2', 'creativo', 'Iris', {role: 'Propone qué hacer'}), ag('n3', 'juez', 'Sirius', {back: 'n2', formato: 'pasos'})],
+      salidas: [{tipo: 'pendientes'}], auto: solo(['11:00'], 'Dime qué funcionó esta semana y 3 cosas por hacer la siguiente.', [1])},
+    {id: 'blanco', g: 'Desde cero', name: 'En blanco', icon: 'orbita', color: '#94a3b8', desc: 'Empiezas desde cero y armas tu propio equipo.', ask: '', agents: [ag('b1', 'investigador', 'Agente 1'), ag('b2', 'juez', 'Agente 2', {back: 'b1'})]}
   ];
   const NAMES = ['Nova', 'Orion', 'Vega', 'Atlas', 'Sirius', 'Lyra', 'Draco', 'Polaris', 'Altair', 'Rigel', 'Deneb', 'Electra', 'Kepler', 'Halley', 'Cassini', 'Juno', 'Titan', 'Luna', 'Cosmo', 'Astra', 'Quasar', 'Pulsar', 'Zenit', 'Aurora'];
 

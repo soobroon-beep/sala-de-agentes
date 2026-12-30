@@ -34,7 +34,7 @@ function loadScript(file) { vm.runInThisContext(fs.readFileSync(file, 'utf8'), {
 function loadAll() {
   browserShim();
   for (const f of ['nova-nexus.js', 'botlab-engine.js', 'llm.js']) loadScript(path.join(VORTEX_DIR, f));
-  for (const f of ['engine.js', 'rooms.js', 'tools.js']) loadScript(path.join(SALA_DIR, 'js', f));
+  for (const f of ['opciones.js', 'engine.js', 'rooms.js', 'tools.js', 'entregas.js']) loadScript(path.join(SALA_DIR, 'js', f));
   if (!globalThis.CCTBotLab || !globalThis.CCTLLM || !globalThis.SalaEngine || !globalThis.SalaTools) throw new Error('No cargaron las piezas de la sala');
 }
 
@@ -69,7 +69,8 @@ let pick = ''; const setPick = v => { pick = String(v || ''); }; // la IA que el
 const personalKey = () => /vortex/i.test(process.env.GITHUB_REPOSITORY || '') ? '' : process.env.GROQ_KEY || '';
 async function ai(messages, o = {}) {
   const spec = o.purpose === 'spec', json = o.purpose === 'json', errs = []; groqMod = groqMod || await import('../worker/groq.mjs');
-  const nova = () => groqMod.openBackup(messages, {json, pick, max: spec ? 1800 : json ? 1600 : 1100, temperature: spec ? .3 : json ? .2 : .5});
+  const ag = o.agent || {}, tibio = spec ? .3 : json ? .2 : ag.temp == null ? .5 : ag.temp; // cada agente puede traer su propia IA y creatividad
+  const nova = () => groqMod.openBackup(messages, {json, pick: ag.ia || pick, max: spec ? 1800 : json ? 1600 : 1100, temperature: tibio});
   const stop = e => { if (o.signal && o.signal.aborted) throw new Error('cancelado'); errs.push(e); };
   try { return await nova(); } catch (e) { stop('Nova Hub: ' + clip(e.message, 80)); }
   const key = personalKey();

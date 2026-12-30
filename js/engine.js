@@ -5,6 +5,7 @@
    Todo lo que pasa se emite como eventos para la animación y el chat. */
 (function (root) {
   'use strict';
+  const O = () => typeof module === 'object' && module.exports ? require('./opciones.js') : root.SalaOpciones;
   const MAX_CALLS = 18, MSG_CAP = 1400, HIST = 12;
 
   /* Veredicto al final del mensaje: «VEREDICTO: APROBADO» o «VEREDICTO: CAMBIOS» (acepta variantes) */
@@ -31,7 +32,9 @@
     let p = `${ag.prompt}\n\nESTÁS EN UNA SALA DE AGENTES DE IA llamada «${room.name}». Equipo, en orden: ${team}. Tú eres ${ag.name}. Le hablas a ${toName}.
 Escribe en español, directo, sin emojis ni saludos, como un mensaje de chat entre colegas (máximo ${ag.words || (ag.output === 'spec' ? 140 : 170)} palabras fuera de bloques de código). Responde a lo que dijeron tus compañeros por su nombre cuando haga falta.
 NO inventes datos: usa solo los de las herramientas y los mensajes. Si un dato no está, dilo.`;
+    p += O().estilo(ag);
     if (room.memory) p += `\nMEMORIA DE ESTA SALA (lo que el usuario quiere que el equipo recuerde siempre; respétalo):\n${String(room.memory).slice(0, 1500)}`;
+    if (room.previos) p += `\nLO QUE ESTA SALA YA ENTREGÓ ANTES (no lo repitas; si algo cambió, dilo):\n${String(room.previos).slice(0, 2600)}`;
     if (ag.output === 'verdict') p += `\nTERMINA SIEMPRE con una última línea exacta: «VEREDICTO: APROBADO» o «VEREDICTO: CAMBIOS». Si pides cambios, antes de esa línea di exactamente qué cambiar.`;
     return p;
   }
@@ -59,11 +62,12 @@ NO inventes datos: usa solo los de las herramientas y los mensajes. Si un dato n
       const ag = byId(flow[i]), to = i + 1 < flow.length ? flow[i + 1] : 'user';
 
       /* 1) Herramienta real */
-      let toolTxt = '';
-      if (ag.tool && deps.tools && deps.tools[ag.tool]) {
-        emit({type: 'tool', agent: ag.id, tool: ag.tool, state: 'run'});
-        try { const r = await deps.tools[ag.tool](ctx); ctx.tools[ag.tool] = r; toolTxt = r.text || ''; emit({type: 'tool', agent: ag.id, tool: ag.tool, state: 'ok', text: r.summary || '', data: r.data}); }
-        catch (e) { toolTxt = 'La herramienta falló: ' + String(e && e.message || e).slice(0, 200); ctx.tools[ag.tool] = {error: toolTxt}; emit({type: 'tool', agent: ag.id, tool: ag.tool, state: 'err', text: toolTxt}); }
+      let toolTxt = ''; const usa = (ag.tools && ag.tools.length ? ag.tools : [ag.tool]).filter(t => t && deps.tools && deps.tools[t]); // una o varias, una tras otra
+      for (const tool of usa) {
+        let t; emit({type: 'tool', agent: ag.id, tool, state: 'run'});
+        try { const r = await deps.tools[tool](ctx, ag); ctx.tools[tool] = r; t = r.text || ''; emit({type: 'tool', agent: ag.id, tool, state: 'ok', text: r.summary || '', data: r.data}); }
+        catch (e) { t = 'La herramienta falló: ' + String(e && e.message || e).slice(0, 200); ctx.tools[tool] = {error: t}; emit({type: 'tool', agent: ag.id, tool, state: 'err', text: t}); }
+        toolTxt += usa.length > 1 ? `${toolTxt ? '\n\n' : ''}— ${(O().FUENTES[tool] || {n: tool}).n.toUpperCase()} —\n${t.slice(0, 5000)}` : t; if (aborted()) break;
       }
 
       /* 2) Mensajes para la IA: su papel + pedido + conversación del equipo + datos */

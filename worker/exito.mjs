@@ -16,6 +16,7 @@ import {groqJSON, setBackup} from './groq.mjs';
 import {personalRoute, vuelta, leeVida, patch} from './zelda.mjs';
 import {nahualRoute, vueltaNahual, leeCabina} from './nahual.mjs';
 import {vortexRoute, llamaVortex} from './vortex-redes.mjs';
+import {salasRoute} from './salas.mjs';
 
 export const SALA = 'https://soobroon-beep.github.io/sala-de-agentes/';
 const GRAPH = 'https://graph.instagram.com/v25.0';
@@ -722,6 +723,7 @@ export default {
       if (path.startsWith('/personal/')) return personalRoute(req, env, ctx, path, {config, cors, gToken, ias: misIAs}); // «Tareas y Pendientes»
       if (path.startsWith('/nahual/') || path.startsWith('/nsrv/')) return nahualRoute(req, env, ctx, path, {config, cors, trusted}); // «Cripto Nahual»
       if (path.startsWith('/vxr/') || path.startsWith('/vxrsrv/')) return vortexRoute(req, env, ctx, path, {config, cors, trusted}); // «Vortex»: las redes de la app
+      if (path.startsWith('/salas/') || path.startsWith('/ssrv/')) return salasRoute(req, env, ctx, path, {config, cors, trusted, ias: misIAs}); // tus salas propias
       if (path === '/widget/clientes') return widgetClientes(req, env);
       if (path === '/widget/nahual') return widgetCabina(req, env);
       if (path === '/widget/vida') return widgetVida(req, env);

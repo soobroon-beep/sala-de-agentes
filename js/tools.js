@@ -192,5 +192,61 @@ ${r.perSymbol ? 'Por moneda: ' + r.perSymbol.map(p => `${base(p.symbol)} ${p.n} 
     return {text, summary: `${rows.length} repos · ${rows.reduce((n, r) => n + r.bad.length, 0)} tareas fallando`, data: {repos: rows.length}};
   }
 
-  window.SalaTools = {web, novahub, agenda, github, queryOf, candles, market, backtest, bots, parseSpec, checks, propose, sendProposal, buildProposal};
+  /* ───────── Fuentes de las salas propias (js/opciones.js › FUENTES): solo leen lo que tus otras salas ya juntaron en tu cuenta ───────── */
+  const doc = async (n, quien) => { const c = C(); if (!c || !c.user()) throw new Error('Inicia sesión para leer ' + quien); const d = await c.get(n); if (!d) throw new Error(quien + ' todavía no tiene nada guardado'); return d; };
+  const deS = d => { try { return typeof d.s === 'string' ? JSON.parse(d.s) : d; } catch { return {}; } };
+  const cuandoMx = t => new Date(t).toLocaleString('es-MX', {timeZone: 'America/Mexico_City', weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
+  async function ojos() { const n = deS(await doc('radar_srv', 'Ojos de Dios')).now; if (!n || !n.read) throw new Error('Ojos de Dios todavía no hace su primera lectura'); return n; }
+  async function radar() {
+    const n = await ojos(), v = n.verdict || {}, N = {orion: 'Estructura 4 h', leviatan: 'Ballenas y flujos', pulso: 'Miedo, codicia y dólar', heraldo: 'Noticias cripto', atlas: 'Noticias del mundo', cronos: 'Calendario'};
+    const lado = v.dir > 0 ? 'alcista' : v.dir < 0 ? 'bajista' : 'neutral';
+    return {text: `Lectura de Ojos de Dios (${ago2(n.at) || 'reciente'}): apunta ${lado}, fuerza ${v.pct || 0}%${v.strong ? ', con confluencia fuerte' : ', sin confluencia fuerte'}.\n` + Object.entries(N).filter(([k]) => n.read[k]).map(([k, t]) => `- ${t}: ${n.read[k].ok ? (n.read[k].notes || []).slice(0, 4).join(' · ') || 'sin novedades' : 'no contestó'}`).join('\n'), summary: `${lado} · fuerza ${v.pct || 0}%`, data: {dir: v.dir || 0}};
+  }
+  async function noticias() {
+    const n = await ojos(), L = ['heraldo', 'atlas'].flatMap(k => ((n.read[k] || {}).items || [])).sort((a, b) => (b.imp || 0) - (a.imp || 0) || b.t - a.t).slice(0, 12);
+    return {text: `Noticias que pueden mover el mercado (leídas ${ago2(n.at) || 'hace poco'}):\n` + (L.length ? L.map(x => `- ${clipT(x.es || x.title, 160)} (${clipT(x.src, 30)}, ${ago2(x.t)}) · impacto ${x.imp} de 3, ${x.dir > 0 ? 'a favor' : x.dir < 0 ? 'en contra' : 'sin dirección clara'}`).join('\n') : 'Ninguna noticia con peso en las últimas horas.'), summary: L.length === 1 ? '1 noticia con peso' : `${L.length} noticias con peso`, data: {n: L.length}};
+  }
+  async function calendario() {
+    const n = await ojos(), now = Date.now(), L = ((n.read.cronos || {}).events || []).filter(e => e.t > now - 6 * 36e5).slice(0, 10); if (!n.read.cronos || !n.read.cronos.ok) throw new Error('El calendario económico no contestó');
+    return {text: 'Datos económicos fuertes de EE. UU. (hora del centro de México):\n' + (L.length ? L.map(e => `- ${cuandoMx(e.t)}: ${e.title}${e.t < now ? ' (ya salió)' : ''}${e.forecast ? ` · esperado ${e.forecast}` : ''}${e.previous ? ` · antes ${e.previous}` : ''}`).join('\n') : 'Nada fuerte en las próximas 48 horas.'), summary: `${L.length} eventos`, data: {n: L.length}};
+  }
+  async function pendientes() { // el dinero nunca pasa por la IA
+    const s = deS(await doc('personal_srv', 'Tareas y Pendientes')), act = (await C().get('personal_act')) || {}, now = Date.now(), ab = i => { const a = act[i.id]; return !a || a.s === 'open' || (a.s === 'snooze' && +a.u <= now); };
+    const L = (s.items || []).filter(i => i && !i.money && i.a !== 'sofia' && ab(i)).slice(0, 15);
+    return {text: `Pendientes abiertos (${ago2(s.at) || 'hace poco'}):\n` + (L.length ? L.map(i => `- ${i.now ? 'URGENTE: ' : ''}${clipT(i.t, 120)}${i.n ? ' (' + clipT(i.n, 120) + ')' : ''}`).join('\n') : 'No hay nada pendiente.'), summary: L.length === 1 ? '1 pendiente' : `${L.length} pendientes`, data: {n: L.length}};
+  }
+  async function revision() {
+    const r = await doc('sala_revision', 'la Revisión de apps'), L = (r.issues || []).filter(i => i.status !== 'resuelta').slice(0, 12), A = Object.values(r.apps || {});
+    return {text: `Revisión de apps (${ago2(r.at) || 'hace poco'}). ${A.map(a => `${a.name}: ${a.state === 'bien' ? 'bien' : a.state === 'falla' ? 'con falla' : 'con detalles'}`).join(' · ')}.\n` + (L.length ? 'Fallas abiertas:\n' + L.map(i => `- [${i.sev}] ${((r.apps || {})[i.app] || {}).name || i.app}: ${clipT(i.title, 160)}`).join('\n') : 'No hay fallas abiertas.'), summary: L.length ? `${L.length} fallas abiertas` : 'Todo bien', data: {n: L.length}};
+  }
+  async function redes() {
+    const c = C(); if (!c || !c.user()) throw new Error('Inicia sesión para leer los números de tus redes'); const [e, n] = await Promise.all([c.get('exito_srv'), c.get('nahual_srv')]), out = [], num0 = x => Number(x || 0).toLocaleString('es-MX');
+    const P = Object.values(deS(e || {}).items || {}).filter(s => s && s.ig && s.metrics && s.plan).sort((a, b) => b.ig.at - a.ig.at).slice(0, 12);
+    if (P.length) out.push('INSTAGRAM (de la más nueva a la más vieja):\n' + P.map(s => { const m = s.metrics; return `- «${clipT(String(s.plan.hook || '').replace(/\*/g, ''), 80)}» (${s.plan.kind === 'reel' ? 'Reel' : 'publicación'}, ${ago2(s.ig.at)}): ${num0(m.views || m.reach)} vistas, ${num0(m.likes)} me gusta, ${num0(m.saved)} guardados, ${num0(m.shares)} compartidos`; }).join('\n'));
+    const y = deS(n || {}).num; if (y) out.push(`YOUTUBE DE CRIPTO NAHUAL: ${num0(y.subs)} suscriptores, ${num0(y.vistas)} vistas en videos de los últimos 60 días.${(y.top || []).length ? ' Los mejores: ' + y.top.map(v => `«${clipT(v.t, 70)}» (${num0(v.v)})`).join(', ') + '.' : ''}`);
+    if (!out.length) throw new Error('Todavía no hay números de tus redes'); return {text: out.join('\n\n'), summary: `${P.length} publicaciones${y ? ' · YouTube' : ''}`, data: {n: P.length}};
+  }
+  const CIELO = c => c >= 95 ? 'tormenta' : c >= 71 && c <= 77 ? 'nieve' : c >= 61 ? 'lluvia' : c >= 51 ? 'llovizna' : c >= 45 ? 'niebla' : ['despejado', 'casi despejado', 'algo nublado', 'nublado'][c] || 'variable';
+  async function clima(ctx, ag) {
+    const ciudad = (ag && ag.cfg && ag.cfg.ciudad) || 'Orizaba', g = ((await getJ(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(ciudad.split(',')[0])}&count=5&language=es`)).results || []), l = g.find(x => x.country_code === 'MX') || g[0]; if (!l) throw new Error('No encontré «' + ciudad + '»');
+    const j = await getJ(`https://api.open-meteo.com/v1/forecast?latitude=${l.latitude}&longitude=${l.longitude}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&current=temperature_2m,weather_code&timezone=auto&forecast_days=4`), d = j.daily;
+    return {text: `Clima en ${l.name}${l.admin1 ? ', ' + l.admin1 : ''}. Ahora ${Math.round(j.current.temperature_2m)} °C, ${CIELO(j.current.weather_code)}.\n` + d.time.map((t, i) => `- ${i ? new Date(t + 'T12:00:00').toLocaleDateString('es-MX', {weekday: 'long'}) : 'hoy'}: ${CIELO(d.weather_code[i])}, de ${Math.round(d.temperature_2m_min[i])} a ${Math.round(d.temperature_2m_max[i])} °C, lluvia ${d.precipitation_probability_max[i] == null ? '—' : d.precipitation_probability_max[i]}%`).join('\n'), summary: `${l.name} · ${Math.round(j.current.temperature_2m)} °C`, data: {ciudad: l.name}};
+  }
+  const srv = () => { const s = window.SalaServidor; if (!s) throw new Error('El servidor de tus salas no está disponible'); return s; };
+  async function paginas(ctx, ag) {
+    const L = (ag && ag.cfg && ag.cfg.urls) || []; if (!L.length) throw new Error('Este agente no tiene páginas elegidas'); const r = (await srv().pide('lee', {urls: L})).paginas || [];
+    return {text: r.map(p => `PÁGINA ${p.url}\n${p.ok ? `Abre bien, tardó ${(p.ms / 1000).toFixed(1)} s.${p.titulo ? ' Título: ' + p.titulo : ''}\n${clipT(p.texto, 2200)}` : `NO ABRE: ${p.err}`}`).join('\n\n'), summary: `${r.filter(p => p.ok).length} de ${r.length} abren bien`, data: {paginas: r.map(p => ({url: p.url, ok: p.ok, ms: p.ms}))}};
+  }
+  async function ias() {
+    const L = ((await srv().pide('ias', {})).ias || []).slice(0, 20); if (!L.length) throw new Error('No hay conversaciones guardadas en Neural Brain');
+    return {text: 'Últimas conversaciones guardadas en Neural Brain:\n' + L.map(x => `- ${clipT(x.title, 90)}${x.proyecto ? ` [${x.proyecto}]` : ''} (${x.ia}, ${ago2(x.at)})${x.pend.length ? '. Sin terminar: ' + x.pend.slice(0, 4).map(p => clipT(p, 110)).join('; ') : ''}`).join('\n'), summary: `${L.length} conversaciones`, data: {n: L.length}};
+  }
+  async function sala(ctx, ag) {
+    const id = ag && ag.cfg && ag.cfg.sala, r = id && window.SalaResultado && await window.SalaResultado(id); if (!r) throw new Error('Esa sala todavía no ha entregado nada');
+    return {text: `Lo último que entregó «${r.name}» (${ago2(r.at)}):\n${String(r.text).replace(/VEREDICTO:.*$/m, '').trim().slice(0, 3500)}`, summary: `${r.name} · ${ago2(r.at)}`, data: {sala: id}};
+  }
+  /* todas las que puede usar una sala propia */
+  const fuentes = {market, bots, web, novahub, agenda, github, radar, noticias, calendario, pendientes, revision, redes, clima, paginas, ias, sala};
+
+  window.SalaTools = {fuentes, web, novahub, agenda, github, queryOf, candles, market, backtest, bots, parseSpec, checks, propose, sendProposal, buildProposal};
 })();

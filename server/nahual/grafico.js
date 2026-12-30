@@ -43,6 +43,7 @@ const NUBE = {
 const MIRO = {encima: 'si la nube aguanta como soporte', rebote: 'si ese rebote junta fuerza', rompio: 'si la nube aguanta como soporte', saliendo_arriba: 'si la vela confirma arriba', dentro: 'de qué lado de la nube sale', debajo: 'si logra regresar a la nube', rechazo: 'si defiende el último piso', perdio: 'si logra regresar a la nube', saliendo_abajo: 'si la vela confirma abajo'};
 const SALUDO = {manana: ['Buenos días.', 'Así amanece el gráfico.', 'Primer vistazo del día.'], noche: ['Así cierra el día.', 'Último vistazo del día.', 'Buenas noches.']};
 const usd = x => '$' + Math.round(x).toLocaleString('en-US'), pct = x => `${x >= 0 ? '+' : ''}${x.toFixed(1)} %`, porc = x => x.toFixed(2) + ' %';
+const plata = x => x >= 1000 ? usd(x) : '$' + (x >= 1 ? x.toFixed(2) : x.toPrecision(3)); // monedas chicas: con sus centavos
 const fraseOsc = o => !o ? '' : (o.zona ? `Oscilador en ${o.zona}${o.sube ? ' y subiendo' : ' y bajando'}` : `Oscilador girando ${o.sube ? 'al alza' : 'a la baja'}`) + (o.flujo ? `, con flujo de dinero ${o.flujo}.` : '.');
 /* L: {tf, nube, osc, d24} · dom: lo mismo para USDT.D (solo en la noche) · manana: precio del post de la mañana */
 function textos({L, dom, momento, manana, dia = 0}) {
@@ -51,6 +52,12 @@ function textos({L, dom, momento, manana, dia = 0}) {
   const cabe = P => P.filter(Boolean).join('\n\n'), larg = t => [...t].length; let x = cabe([p1, nb, osc, ud, miro]); if (larg(x) > 275) x = cabe([p1, nb, osc, ud]); if (larg(x) > 275) x = cabe([p1, nb, osc]);
   const dc = cabe([`**${hola} Bitcoin en ${usd(n.precio)}**${c == null ? ` (${pct(L.d24)} en 24 horas)` : `, ${pct(c)} desde la mañana`}. Gráfico de ${tf}.`, nb, osc, ud && ud + ' Cuando USDT.D sube, el dinero se está refugiando en dólares; cuando baja, regresa a las criptos.', miro, noche ? '¿Cómo les fue hoy?' : '¿Ustedes qué zona están mirando?']);
   return {x, dc};
+}
+
+/* El texto de cualquier moneda, para las salas propias que eligen «lo que se ve en el gráfico»: mismas frases, sin IA */
+function textoMoneda(L) {
+  const n = L.nube, m = L.sym.replace(/USDT$/, ''), d = {a: plata(n.arriba), b: plata(n.abajo), nb: L.n ? `la nube de ${L.n} periodos` : 'la nube'}, nb = NUBE[n.estado](d), osc = fraseOsc(L.osc), miro = `Ahora miro ${MIRO[n.estado]}.`, tf = TF[L.tf] || L.tf, cabe = P => P.filter(Boolean).join('\n\n');
+  const p1 = `${m} en ${plata(n.precio)}, ${pct(L.d24)} en 24 horas.`; let x = cabe([p1, nb, osc, miro]); if ([...x].length > 275) x = cabe([p1, nb, osc]); return {x, dc: cabe([`**${m} en ${plata(n.precio)}** (${pct(L.d24)} en 24 horas). Gráfico de ${tf}.`, nb, osc, miro, '¿Ustedes qué zona están mirando?'])};
 }
 
 /* ───────── la foto ───────── */
@@ -79,7 +86,7 @@ async function toma(p, sym, tf, {velas = 270, aire = .24, log = console.log} = {
 }
 /* el marco: cielo negro con estrellas, la V oficial y VORTEX. 1600×900, que en X se ve completa sin recortar */
 function marcoHTML({img, L, cuando, ejemplo = ''}) {
-  const b = (f, t) => `data:${t};base64,` + fs.readFileSync(f).toString('base64'), dom = /^USDT\.D/.test(L.sym), V = b(path.join(VX(), 'icons', 'vortex-mark.png'), 'image/png'), pr = dom ? porc(L.nube.precio) : usd(L.nube.precio); let st = '', s = dom ? 91 : 23; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, libre = (x, y, m) => !(y > 836 - m && y < 892 + m && (x < 290 + m || x > 1340 - m || x > 520 - m && x < 1080 + m) || y > 18 - m && y < 136 + m && (x < 400 + m || x > 530 - m && x < 1070 + m || x > 1225 - m));
+  const b = (f, t) => `data:${t};base64,` + fs.readFileSync(f).toString('base64'), dom = /^USDT\.D/.test(L.sym), V = b(path.join(VX(), 'icons', 'vortex-mark.png'), 'image/png'), pr = dom ? porc(L.nube.precio) : plata(L.nube.precio); let st = '', s = dom ? 91 : 23; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, libre = (x, y, m) => !(y > 836 - m && y < 892 + m && (x < 290 + m || x > 1340 - m || x > 520 - m && x < 1080 + m) || y > 18 - m && y < 136 + m && (x < 400 + m || x > 530 - m && x < 1070 + m || x > 1225 - m));
   for (let i = 0; i < 1700; i++) { const x = r() * 1600, y = r() * 900, z = r(), g = .5 + z * z * 1.5; if (y > 142 && y < 832 && x > 28 && x < 1572 || !libre(x, y, 3)) continue; st += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${g.toFixed(2)}" fill="${r() < .2 ? '#bcd0ff' : '#fff'}" opacity="${(.35 + r() * .6).toFixed(2)}"/>`; } // cielo del marco: nunca sobre las letras ni sobre el gráfico
   const pica = (x, y, t, o) => `<path d="M${x} ${y - t}Q${x} ${y} ${x + t} ${y}Q${x} ${y} ${x} ${y + t}Q${x} ${y} ${x - t} ${y}Q${x} ${y} ${x} ${y - t}Z" fill="#fff" opacity="${o}"/>`; for (const [x, y, t, o] of [[468, 44, 11, .95], [430, 112, 6, .6], [1134, 108, 9, .85], [1188, 36, 6, .65], [402, 866, 8, .8], [1200, 858, 7, .7], [1288, 878, 4, .5]]) st += pica(x, y, t, o); // la misma estrella de la V
   return `<!doctype html><meta charset="utf-8"><style>@font-face{font-family:S;src:url(${b(path.join(VX(), 'fonts', 'space-grotesk.woff2'), 'font/woff2')});font-weight:300 700}@font-face{font-family:G;src:url(${b(path.join(VX(), 'fonts', 'geist.woff2'), 'font/woff2')});font-weight:100 900}
@@ -88,7 +95,7 @@ header{position:absolute;left:44px;right:44px;top:22px;height:108px;display:grid
 .v{display:flex;align-items:center;justify-content:flex-end;gap:12px}.v img{width:96px}.v b{font:700 46px S;letter-spacing:.14em;margin-right:-.14em}
 main{position:absolute;left:28px;right:28px;top:140px;height:694px;border-radius:26px;overflow:hidden;background:#05070d;border:1.5px solid #ffffff42}main .c{position:absolute;inset:0 6px 0 6px;display:block;width:calc(100% - 12px);height:100%;object-fit:cover;object-position:right bottom}main .w{position:absolute;left:50%;top:38%;width:170px;transform:translate(-50%,-50%);opacity:.1}
 footer{position:absolute;left:44px;right:44px;bottom:12px;height:48px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font-size:22px;color:#a3abba}footer div{display:flex;align-items:center;gap:12px}footer b{color:#fff;font-weight:600}footer img{height:48px}footer span:last-child{text-align:right}.ej{color:#ffcf5c;font-weight:650}</style>
-<svg width="1600" height="900">${st}</svg><header><div class="a"><b>${dom ? 'USDT.D' : 'BTC / USDT'}</b><span>${dom ? 'Dominancia de USDT, ' : ''}${TF[L.tf] || L.tf}</span></div><div class="m"><b>${pr}</b><i>${pct(L.d24)} en 24 h</i><p>${ROTULO[L.nube.estado].replace('la nube', L.n ? 'la nube de ' + L.n : 'la nube')}</p></div><div class="v"><img src="${V}" alt=""><b>VORTEX</b></div></header>
+<svg width="1600" height="900">${st}</svg><header><div class="a"><b>${dom ? 'USDT.D' : L.sym.replace(/USDT$/, '') + ' / USDT'}</b><span>${dom ? 'Dominancia de USDT, ' : ''}${TF[L.tf] || L.tf}</span></div><div class="m"><b>${pr}</b><i>${pct(L.d24)} en 24 h</i><p>${ROTULO[L.nube.estado].replace('la nube', L.n ? 'la nube de ' + L.n : 'la nube')}</p></div><div class="v"><img src="${V}" alt=""><b>VORTEX</b></div></header>
 <main><img class="c" src="${img}" alt=""><img class="w" src="${V}" alt=""></main><footer><div><img src="${b(path.join(RAIZ, 'icons', 'nahual', 'busto.webp'), 'image/webp')}" alt=""><b>Cripto Nahual</b></div><span class="${ejemplo ? 'ej' : ''}">${ejemplo || cuando}</span><span>Contenido educativo</span></footer>`;
 }
 async function enmarca(p, foto, salida, o) { const cx = await p.context().browser().newContext({viewport: {width: 1600, height: 900}, deviceScaleFactor: 2.4}), q = await cx.newPage(); /* 3840×2160: el gráfico se dibuja más grande y se reduce, para que quede nítido; X empeora lo que pasa de 4096 */ try { await q.setContent(marcoHTML(Object.assign({}, foto, o))); await q.evaluate(() => document.fonts.ready); await q.screenshot({path: salida, type: 'jpeg', quality: 95}); } finally { await cx.close(); } return salida; }
@@ -105,4 +112,9 @@ async function produce({vx, momento, manana, dir, dia, trae: t = trae, ejemplo, 
     return {fotos, L: b.L, dom, txt: textos({L: b.L, dom, momento, manana, dia})};
   } finally { await cierra(); }
 }
-module.exports = {nube, bordes, oscilador, onda, textos, produce, ROTULO, marcoHTML};
+/* Una sola foto de la moneda y temporalidad que pidió una sala propia (kind «sala» con «pide») */
+async function una({vx, sym, tf, salida, trae: t = trae, log = console.log}) {
+  const {p, cierra} = await abre(vx, {trae: t, log}), cuando = new Date().toLocaleString('es-MX', {timeZone: 'America/Mexico_City', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit'}) + ', hora de México';
+  try { const b = await toma(p, sym, tf, {log}); await enmarca(p, b, salida, {cuando}); return {L: b.L, txt: textoMoneda(b.L)}; } finally { await cierra(); }
+}
+module.exports = {una, textoMoneda, nube, bordes, oscilador, onda, textos, produce, ROTULO, marcoHTML};

@@ -1,0 +1,23 @@
+name: Tus salas propias · 24/7
+# Cada media hora: ¿a alguna de tus salas le toca trabajar? (server/salas.js). Si no, termina en segundos.
+# No guarda llaves de Firebase: se identifica con el token firmado de GitHub y el servidor «sala-exito» lee, guarda y publica por él.
+# Quien lo despierta de verdad es la vuelta de exito.yml (el horario de GitHub se salta horas); el de abajo queda de respaldo.
+on:
+  schedule: [{cron: '3,33 * * * *'}]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency: {group: salas, cancel-in-progress: false}
+jobs:
+  salas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Tus salas
+        run: node server/salas.js
+        env:
+          GROQ_KEY: ${{ secrets.GROQ_KEY }}
