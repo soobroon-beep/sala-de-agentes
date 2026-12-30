@@ -208,3 +208,34 @@ test('botones: dejar para después y quitar de la fila; el widget enseña el tur
     const [, q] = await F.pide('/nahual/guarda', {id: 'p_uno', quita: true}); assert.equal(q.items.find(p => p.id === 'p_uno').st, 'publicado'); assert.equal((await F.pide('/nahual/guarda', {id: 'p_uno', quita: true}))[0], 409);
   } finally { F.fin(); }
 });
+/* El gráfico del día */
+const GR = require('../server/nahual/grafico.js'), MOT = require('../server/nahual/motor.js');
+const serie = (cs, t = 110, b = 100) => ({cs: cs.map((c, i) => Array.isArray(c) ? {t: i, o: c[0], h: c[1], l: c[2], c: c[3]} : {t: i, o: c, h: c + 1, l: c - 1, c}), top: cs.map(() => t), bot: cs.map(() => b)}), donde = cs => { const s = serie(cs); return GR.nube(s.cs, s.top, s.bot).estado; };
+test('gráfico del día: reconoce qué pasa con la nube', () => {
+  const r = (n, v) => Array(n).fill(v); assert.equal(donde(r(20, 130)), 'encima'); assert.equal(donde(r(20, 80)), 'debajo'); assert.equal(donde([...r(19, 130), 105]), 'dentro');
+  assert.equal(donde([...r(17, 130), 105, 120, 125]), 'rebote'); assert.equal(donde([...r(17, 130), [130, 131, 108, 120], 122, 125]), 'rebote', 'solo la mecha tocó'); assert.equal(donde([...r(17, 80), 105, 90, 85]), 'rechazo');
+  assert.equal(donde([...r(15, 80), 105, 106, 120, 125, 126]), 'rompio'); assert.equal(donde([...r(15, 130), 105, 104, 90, 85, 84]), 'perdio'); assert.equal(donde([...r(15, 80), 105, 106, 120]), 'saliendo_arriba', 'con la vela abierta no se afirma'); assert.throws(() => GR.nube([{c: 1}], [NaN], [NaN]));
+});
+const azar = (n, s = 9) => { const r = () => (s = (s * 16807) % 2147483647) / 2147483647, o = []; let p = 50000; for (let i = 0; i < n; i++) { const a = p; p *= 1 + (r() - .5) * .01; o.push({t: i, o: a, c: p, h: Math.max(a, p) * (1 + r() * .002), l: Math.min(a, p) * (1 - r() * .002)}); } return o; };
+test('gráfico del día: encuentra tu nube y tu oscilador entre las líneas, y si no los reconoce no inventa', () => {
+  const cs = azar(500), k = 2 / 101; let e = cs[0].c; const em = cs.map(x => e += (x.c - e) * k), arr = em.map(x => x + 200), aba = em.map(x => x - 200), otra = cs.map(x => x.c * 1.03);
+  const B = GR.bordes(cs, [{t: 'Banda', v: otra}, {t: 'EMA Cloud Bot', v: aba}, {t: 'EMA Cloud Top', v: arr}]); assert.equal(B.n, 100); assert.equal(B.top, arr); const S = GR.bordes(cs, [{t: 'Plot 1', v: aba}, {t: 'Plot 2', v: otra}, {t: 'Plot 3', v: arr}]); assert.equal(S.top, arr); assert.throws(() => GR.bordes(cs, [{t: 'x', v: otra}]), /nube/);
+  const o = GR.onda(cs), r = GR.oscilador(cs, [cs.map(x => x.c), o.mf, o.wt]); assert.equal(r.valor, +o.wt[499].toFixed(1)); assert.equal(r.sube, o.wt[499] >= o.wt[498]); assert.equal(r.flujo, o.mf[499] >= 0 ? 'positivo' : 'negativo'); assert.equal(GR.oscilador(cs, [cs.map(x => x.c)]), null); assert.equal(GR.oscilador(cs, []), null);
+});
+test('gráfico del día: todos los textos caben en X y pasan las reglas', async () => {
+  const N = await load(), O = [null, {zona: 'sobrecompra', sube: false, flujo: 'negativo'}, {zona: '', sube: true, flujo: 'positivo'}], E = Object.keys(GR.ROTULO); assert.equal(E.length, 9);
+  for (const estado of E) for (const osc of O) for (const momento of ['manana', 'noche']) for (const dia of [0, 1, 2]) for (const dom of [null, {nube: {precio: 9.51, lado: -1}}]) {
+    const L = {tf: '1h', n: 100, osc, d24: -.7, nube: {estado, precio: 148581, arriba: 148820, abajo: 148376, lado: 0}}, t = GR.textos({L, dom: momento === 'noche' ? dom : null, momento, manana: 148000, dia}); assert.ok(N.largoX(t.x) <= 280, t.x); assert.equal(N.insegura(t.x), '', t.x); assert.equal(N.insegura(t.dc), '', t.dc); assert.ok(!/undefined|NaN|—/.test(t.x + t.dc)); assert.match(t.x, /148,581/); assert.equal(/Oscilador/.test(t.x), !!osc);
+  }
+});
+test('gráfico del día: sale solo dos veces al día, con sus imágenes, y no se repite', async () => {
+  const N = await load(), cfg = N.cleanCfg({}), T = h => Date.parse(`2027-01-13T${h}:00-06:00`), P = (mo, at) => ({id: 'p_graf_' + mo, kind: 'grafico', momento: mo, dia: '2027-01-13', titulo: 'Bitcoin', nets: ['x', 'dc'], txt: {x: 'a', dc: 'b'}, ok: true, at, exp: at + 1.5 * H, media: {id: 'n_g', url: 'https://s/m/1', poster: 'https://s/m/1', foto: true, mas: ['https://s/m/2'], masId: ['n_g1']}});
+  assert.deepEqual([cfg.graficos, cfg.horasGrafico], [2, ['08:00', '21:30']]); assert.equal(MOT.tocaGrafico(cfg, [], T('07:30')), ''); assert.equal(MOT.tocaGrafico(cfg, [], T('07:50')), 'manana'); assert.equal(MOT.tocaGrafico(cfg, [], T('12:00')), ''); assert.equal(MOT.tocaGrafico(cfg, [], T('21:41')), 'noche'); assert.equal(MOT.tocaGrafico(cfg, [P('noche', T('21:35'))], T('21:41')), ''); assert.equal(MOT.tocaGrafico(N.cleanCfg({graficos: 0}), [], T('08:00')), ''); assert.equal(MOT.tocaGrafico(N.cleanCfg({graficos: 1}), [], T('21:41')), '');
+  const t = T('08:02'), g = P('manana', t), post = pza('p_post', {at: t - H}), {X, sal, via} = mundo(N, {p_graf_manana: g, p_post: post}, {p_post: {s: 'si', when: T('09:00')}}, {}, {dc: SEC.dc, bf: {key: 'k', redes: {x: {id: 'c'}}}}); assert.equal(N.estado(g, null, null, cfg, t), 'programado'); assert.equal(N.estado(g, {s: 'no'}, null, cfg, t), 'descartado'); assert.equal(N.estado(g, null, null, cfg, t + 2 * H), 'vencido', 'un precio viejo no sale'); assert.equal(N.estado(g, null, null, N.cleanCfg({graficos: 0}), t), 'revisar');
+  await N.publicaVuelta({}, X, t + 5 * 6e4, via); assert.deepEqual(sal.map(s => s[1]), ['p_graf_manana', 'p_graf_manana']); await N.publicaVuelta({}, X, t + 15 * 6e4, via); assert.equal(sal.length, 2, 'no sale doble');
+  assert.deepEqual(N.bufferInput('x', 'c', g, 'a', t).assets, [{image: {url: 'https://s/m/1'}}, {image: {url: 'https://s/m/2'}}]); assert.deepEqual(N.bufferInput('x', 'c', vid('v', {media: {url: 'u'}}), 'a', t).assets, [{video: {url: 'u'}}]);
+});
+test('gráfico del día: de VORTEX solo sale lo que se dibuja, nunca llaves ni webhooks', async () => {
+  const N = await load(), st = {light: false, discord: {url: 'https://discord.com/api/webhooks/1/abc'}, tcast: {url: 'secreto'}, alerts: [{id: 'a'}], drawings: {BTC: [1]}, chartStyle: {bg: '#000'}, tabs: [{n: 'ATLAS', i: '4h'}, {n: 'Cloud', i: '1h', c: 'candles', cfg: {indicators: {volume: true}, pine: [{sid: 'cat:nova-osc', on: true, inputs: {0: '#ff0000', 1: 'sk-abcdefghijklmnop1234'}}, {sid: 'cat:x', on: true, hide: true}, {sid: 'cat:y', on: false}, {sid: 'cat:nova-atlas', on: true}]}}]}, r = N.pestana(st), t = JSON.stringify(r);
+  assert.equal(r.tf, '1h'); assert.deepEqual(r.snap.pine.map(x => x.sid), ['cat:nova-osc']); assert.equal(r.snap.pine[0].inputs[0], '#ff0000'); assert.equal(r.snap.chartStyle.bg, '#000'); assert.ok(!/webhook|secreto|sk-|alerts|drawings/.test(t)); assert.equal(N.pestana({tabs: []}), null);
+});

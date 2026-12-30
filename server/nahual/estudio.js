@@ -55,5 +55,5 @@ async function produce(guion, salida, o = {}) {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', mudo, '-i', path.join(dir, 'audio.wav'), '-c:v', 'copy', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=9', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-shortest', '-movflags', '+faststart', salida]);
   return {file: salida, T: g.T, plan: g};
 }
-module.exports = {produce, tiempos, filma, voces};
+module.exports = {produce, tiempos, filma, voces, servidor, CHROME, pw};
 if (require.main === module) produce(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')), process.argv[3], process.argv[4] ? {solo: process.argv[4].split(',').map(Number)} : {}).then(r => console.log(r.file || r), e => { console.error(e); process.exit(1); });

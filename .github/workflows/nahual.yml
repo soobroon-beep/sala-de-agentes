@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       ensayo: {description: 'Ensayo: escribe y filma de prueba, sin mandar nada a la terminal', type: boolean, default: false}
+      grafico: {description: 'Ensayo del gráfico del día: solo la foto y su texto, sin publicar', type: boolean, default: false}
       textos: {description: 'Ensayo corto: solo textos y guiones, sin filmar', type: boolean, default: false}
 permissions:
   contents: read
@@ -26,7 +27,7 @@ jobs:
         with: {node-version: 22}
       - id: hay
         name: ¿Hay algo que hacer?
-        run: node server/nahual/motor.js hay ${{ (inputs.ensayo || inputs.textos) && 'ensayo' || '' }}
+        run: node server/nahual/motor.js hay ${{ (inputs.ensayo || inputs.textos || inputs.grafico) && 'ensayo' || '' }}
       - uses: actions/checkout@v4
         if: steps.hay.outputs.si
         with: {repository: soobroon-beep/Vortex-By-Nova-Nexus, path: vx, persist-credentials: false}
@@ -50,8 +51,8 @@ jobs:
       - name: Taller
         if: steps.hay.outputs.si
         env: {GH_API_TOKEN: '${{ github.token }}'} # solo para preguntar cuál es la última versión de llama.cpp
-        run: node server/nahual/motor.js ${{ inputs.textos && 'ensayo textos' || inputs.ensayo && 'ensayo' || '' }}
+        run: node server/nahual/motor.js ${{ inputs.grafico && 'ensayo grafico' || inputs.textos && 'ensayo textos' || inputs.ensayo && 'ensayo' || '' }}
       - name: Guardar el ensayo
-        if: always() && (inputs.ensayo || inputs.textos)
+        if: always() && (inputs.ensayo || inputs.textos || inputs.grafico)
         uses: actions/upload-artifact@v4
         with: {name: ensayo, path: ensayo, retention-days: 3}

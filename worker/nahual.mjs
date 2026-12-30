@@ -33,11 +33,11 @@ export async function turno(sa, uid, now = Date.now(), ms = 4 * MIN) {
 }
 
 /* ───────── ajustes ───────── */
-export const DEFAULTS = {on: true, modo: 'aprobar', posts: 2, videos: 1, horasPost: ['09:00', '20:30'], horasVideo: ['13:30', '19:00'], dc: 'solo', yt: 'aprobar', avisar: true};
+export const DEFAULTS = {on: true, modo: 'aprobar', posts: 2, videos: 1, horasPost: ['09:00', '20:30'], horasVideo: ['13:30', '19:00'], graficos: 2, horasGrafico: ['08:00', '21:30'], dc: 'solo', yt: 'aprobar', avisar: true};
 export function cleanCfg(c) {
   c = obj(c); const t = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || ''), hs = (a, d) => { const r = [...new Set((Array.isArray(a) ? a : d).filter(t))].sort().slice(0, 4); return r.length ? r : d; }, modo = (v, d) => ['solo', 'aprobar', 'no'].includes(v) ? v : d;
   return {on: c.on !== false, avisar: c.avisar !== false, modo: c.modo === 'auto' ? 'auto' : 'aprobar', posts: Math.max(0, Math.min(4, c.posts == null ? 2 : Math.round(num(c.posts)))), videos: Math.max(0, Math.min(2, c.videos == null ? 1 : Math.round(num(c.videos)))),
-    horasPost: hs(c.horasPost, DEFAULTS.horasPost), horasVideo: hs(c.horasVideo, DEFAULTS.horasVideo), dc: modo(c.dc, 'solo'), yt: modo(c.yt, 'aprobar')};
+    horasPost: hs(c.horasPost, DEFAULTS.horasPost), horasVideo: hs(c.horasVideo, DEFAULTS.horasVideo), graficos: Math.max(0, Math.min(2, c.graficos == null ? 2 : Math.round(num(c.graficos)))), horasGrafico: (h => h.length > 1 ? h.slice(0, 2) : DEFAULTS.horasGrafico)(hs(c.horasGrafico, DEFAULTS.horasGrafico)), dc: modo(c.dc, 'solo'), yt: modo(c.yt, 'aprobar')};
 }
 
 /* ───────── textos ───────── */
@@ -63,11 +63,12 @@ export function hueco(horas, ocupados, now) {
   for (let i = 0; i < 60; i++, d = addDays(d, 1)) for (const h of horas) { const t = localMs(d, h); if (t > now + 5 * MIN && !oc.has(Math.round(t / MIN))) return t; }
   return now + H;
 }
-export const esVideo = p => p.kind !== 'post';
+export const esVideo = p => p.kind !== 'post' && p.kind !== 'grafico';
 export function estado(p, a, pub, cfg, now) { // qué pasa con una pieza: revisar · cambio · programado · parte · publicado · descartado
   a = obj(a); pub = obj(pub); const nets = redesDe(p, a), st = nets.map(n => obj(pub[n]).st || '');
   if (a.s === 'no') return 'descartado'; if (p.exp && now > p.exp && !st.some(Boolean)) return 'vencido'; if (a.s === 'cambio') return 'cambio';
   if (st.length && st.every(s => s === 'ok' || s === 'paso')) return st.includes('ok') ? 'publicado' : 'vencido'; if (st.some(Boolean)) return 'parte';
+  if (p.kind === 'grafico' && p.ok !== false && cfg.graficos !== 0) return 'programado'; /* el gráfico del día sale solo: él lo pidió así y a la hora ya no serviría */
   if (a.s === 'si' || (cfg.modo === 'auto' && p.ok !== false && now - num(p.at) > 2 * H)) return 'programado'; return 'revisar';
 }
 export const redesDe = (p, a) => { const n = Array.isArray(obj(a).nets) ? a.nets : p.nets || []; return REDES.filter(r => n.includes(r) && (p.nets || []).includes(r)); };
@@ -115,10 +116,10 @@ async function dc(tok, path, init = {}) {
   const r = await fetch(DC + path, Object.assign({}, init, {headers: Object.assign({authorization: 'Bot ' + tok, 'user-agent': 'DiscordBot (https://vortex-nexus.pages.dev, 1.0)'}, init.headers || {})}));
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(r.status === 401 ? 'Discord no reconoce el token del bot' : r.status === 403 ? 'Al bot le falta permiso en ese canal' : r.status === 429 ? 'Discord pidió esperar' : 'Discord ' + r.status + (j.message ? ': ' + j.message : '')); return j;
 }
-async function dcManda(tok, canal, texto, file, ref) {
+async function dcManda(tok, canal, texto, file, ref) { // file: un archivo o varios
   const body = {content: clip(texto, 1900), allowed_mentions: {parse: [], replied_user: !!ref}}; if (ref) body.message_reference = {message_id: ref, fail_if_not_exists: false};
   if (!file) return dc(tok, `/channels/${canal}/messages`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
-  const fd = new FormData(); body.attachments = [{id: 0, filename: file.name}]; fd.append('payload_json', JSON.stringify(body)); fd.append('files[0]', new Blob([file.buf], {type: file.type}), file.name); return dc(tok, `/channels/${canal}/messages`, {method: 'POST', body: fd});
+  const fd = new FormData(), F = [].concat(file); body.attachments = F.map((f, id) => ({id, filename: f.name})); fd.append('payload_json', JSON.stringify(body)); F.forEach((f, i) => fd.append(`files[${i}]`, new Blob([f.buf], {type: f.type}), f.name)); return dc(tok, `/channels/${canal}/messages`, {method: 'POST', body: fd});
 }
 async function mediaBuf(env, id) { const m = await env.KV.get('exmeta:' + id, 'json'); if (!m || m.size > 9.8 * 1048576) return null; const out = new Uint8Array(m.size); let o = 0; for (let k = 0; k < m.parts; k++) { const b = new Uint8Array(await env.KV.get(`exm:${id}:${k}`, 'arrayBuffer')); out.set(b, o); o += b.length; } return {buf: out, type: m.type}; }
 
@@ -135,7 +136,7 @@ export async function bufferRedes(key, q = buffer) {
 }
 export function bufferInput(net, canal, p, texto, when) {
   const inp = {channelId: canal, text: texto, schedulingType: 'automatic', mode: 'customScheduled', dueAt: new Date(when).toISOString()};
-  if (p.media && p.media.url) inp.assets = [{video: {url: p.media.url}}];
+  if (p.media && p.media.url) inp.assets = p.media.foto ? [p.media.url].concat(p.media.mas || []).slice(0, 4).map(url => ({image: {url}})) : [{video: {url: p.media.url}}];
   if (net === 'yt') inp.metadata = {youtube: {title: clip(p.titulo, 95), categoryId: '27', privacy: 'public', madeForKids: false, isAiGenerated: true, type: 'short'}};
   return inp;
 }
@@ -220,7 +221,7 @@ async function analistaVuelta(S, sec, now) {
 /* La hora de cada pieza aprobada. Se fija en cuanto dices Sí, para poder decirte cuándo sale. → {plan: [[pieza, decisión, hora]], nuevos: [ids]} */
 export function agenda({items, act, pub, cfg}, now) {
   const oc = {v: [], p: []}, plan = [], nuevos = [];
-  for (const p of Object.values(items)) { if (!p || !p.id) continue; const a = obj(act[p.id]), st = estado(p, a, pub[p.id], cfg, now); if (st !== 'programado' && st !== 'parte') continue; const w = a.now ? num(a.at) || now : num(a.when) || num(obj(pub[p.id]).when); if (w && w > now - DAY && !a.now) oc[esVideo(p) ? 'v' : 'p'].push(w); plan.push([p, a, w]); }
+  for (const p of Object.values(items)) { if (!p || !p.id) continue; const a = obj(act[p.id]), st = estado(p, a, pub[p.id], cfg, now); if (st !== 'programado' && st !== 'parte') continue; const w = a.now ? num(a.at) || now : num(a.when) || num(obj(pub[p.id]).when) || (p.kind === 'grafico' ? num(p.at) : 0); if (w && w > now - DAY && !a.now && p.kind !== 'grafico') oc[esVideo(p) ? 'v' : 'p'].push(w); plan.push([p, a, w]); }
   plan.sort((a, b) => num(a[0].at) - num(b[0].at));
   for (const L of plan) if (!L[2]) { const p = L[0], k = esVideo(p) ? 'v' : 'p'; let w = hueco(k === 'v' ? cfg.horasVideo.slice(0, Math.max(1, cfg.videos)) : cfg.horasPost, oc[k], now); /* con 1 video al día solo se usa el primer horario */ if (p.exp && w > p.exp) w = now + 5 * MIN; /* lo del día sale hoy */ oc[k].push(w); L[2] = w; pub[p.id] = Object.assign(obj(pub[p.id]), {when: w}); nuevos.push(p.id); }
   return {plan, nuevos};
@@ -275,7 +276,7 @@ export async function saludVuelta(S, sec, now, guarda) {
   for (const k of ['yt', 'gd']) { const y = obj(sec[k]); if (!y.refresh) continue; await prueba(k, async () => { const t = await gTok(y); if (Math.abs(t.vence - num(y.vence)) > H) { y.vence = t.vence; await guarda({[k]: y}); } if (t.vence && t.vence - now < 36 * H && S.vence !== k + t.vence) { S.vence = k + t.vence; av.push({title: `Google va a cortar ${q[k]}`, body: 'Tu app de Google sigue en modo de prueba. Publícala y conecta una última vez.', tag: 'nahual-con', url: APP + '/conexiones'}); } }); }
   for (const k of Object.keys(hoy)) if (!antes[k]) av.push({title: q[k] + ' se desconectó', body: hoy[k].m, tag: 'nahual-con', url: APP + '/conexiones'}); S.salud = hoy; return av;
 }
-const viaDe = (env, sec) => ({dc: async (p, n, t) => { const f = p.media && p.media.chico ? await mediaBuf(env, p.media.chico) : null; const r = await dcManda(sec.dc.token, sec.dc.publica, t, f && {buf: f.buf, type: 'video/mp4', name: safeId(p.titulo).toLowerCase() + '.mp4'}); return {ref: r.id, url: `https://discord.com/channels/${sec.dc.guild}/${sec.dc.publica}/${r.id}`}; }, bf: async (p, n, t, w) => ({st: 'enviando', ref: await bufferManda(sec.bf.key, n, sec.bf.redes[n].id, p, t, w)})});
+const viaDe = (env, sec) => ({dc: async (p, n, t) => { const n0 = safeId(p.titulo).toLowerCase(), F = []; for (const k of !p.media ? [] : p.media.foto ? [p.media.id].concat(p.media.masId || []) : p.media.chico ? [p.media.chico] : []) { const f = await mediaBuf(env, k); if (f) F.push({buf: f.buf, type: p.media.foto ? 'image/jpeg' : 'video/mp4', name: n0 + (F.length ? '-' + (F.length + 1) : '') + (p.media.foto ? '.jpg' : '.mp4')}); } if (p.media && p.media.foto && !F.length) throw new Error('No encontré la imagen'); const r = await dcManda(sec.dc.token, sec.dc.publica, t, F.length ? F : null); return {ref: r.id, url: `https://discord.com/channels/${sec.dc.guild}/${sec.dc.publica}/${r.id}`}; }, bf: async (p, n, t, w) => ({st: 'enviando', ref: await bufferManda(sec.bf.key, n, sec.bf.redes[n].id, p, t, w)})});
 const limpios = I => Object.fromEntries(Object.entries(I).filter(([k, v]) => /^p_/.test(k) && v && v.id));
 /* «Ahora mismo»: sale en este momento, sin esperar la vuelta */
 async function publicaYa(env, sa, uid, id) {
@@ -321,6 +322,24 @@ export async function leeCabina(sa, uid, now = Date.now()) {
   const [items, act, pub, cfg, s, sec] = await Promise.all(['items', 'act', 'pub', 'cfg', 'srv'].map(n => D(uid, n)).concat(SEC).map(d => fsGet(sa, d).then(x => x || {}))); return cabina({items, act, pub, cfg, srv: J(s.s), sec}, now);
 }
 
+/* ───────── «El gráfico del día»: tu pestaña de VORTEX, tal como la tienes en tu cuenta ─────────
+   Solo se LEE, y solo sale lo que dibuja el gráfico: nada de webhooks, llaves, alertas, exchange ni tus dibujos. */
+export const PESTANA = 'CLOUD';
+const abreZ = async t => new Response(new Blob([Uint8Array.from(atob(t), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+const DIBUJA = ['indicators', 'stdParams', 'stdHide', 'candleZ', 'novaParams', 'novaSaved', 'chartStyle', 'ctype', 'pn'];
+const sinLlaves = v => Array.isArray(v) ? v.map(sinLlaves) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !/api.?key|llave|token|secret|webhook/i.test(k)).map(([k, x]) => [k, sinLlaves(x)])) : typeof v === 'string' && (v.length > 400 || /^(sk|gsk|AIza|xai)[-_A-Za-z0-9]{12,}|https?:\/\//.test(v)) ? '' : v;
+export function pestana(st, nombre = PESTANA) {
+  st = obj(st); const T = Array.isArray(st.tabs) ? st.tabs : [], n = x => String(x && x.n || '').trim().toLowerCase(), t = T.find(x => n(x) === nombre.toLowerCase()); if (!t) return null;
+  const c = Object.assign({}, st, obj(t.cfg)), snap = {}; for (const k of DIBUJA) if (c[k] !== undefined) snap[k] = sinLlaves(c[k]); snap.chartStyle = sinLlaves(obj(st.chartStyle)); snap.ctype = t.c || 'candles';
+  snap.pine = (Array.isArray(c.pine) ? c.pine : []).filter(x => x && x.sid && x.on !== false && !x.hide && x.sid !== 'cat:nova-atlas').map(sinLlaves); return {snap, tf: String(t.i || '1h'), luz: !!st.light};
+}
+async function leeGrafico(sa, uid) {
+  const d = await fsGet(sa, `users/${uid}/data/cct_mobile`) || {}, st = J(d.stateZ ? await abreZ(d.stateZ) : d.state), tab = pestana(st); if (!tab) return {error: `No encontré tu pestaña ${PESTANA} en VORTEX`};
+  const pro = {}, sids = tab.snap.pine.map(x => String(x.sid)); for (const s of sids) { const id = (/^cat:([\w-]{3,40})$/.exec(s) || [])[1]; if (id) { const x = await fsGet(sa, 'pro/' + id).catch(() => null); if (x && x.code) pro[id] = x.code; } }
+  let mios = []; if (sids.some(s => !/^(cat|free|oss):/.test(s))) { const x = await fsGet(sa, `users/${uid}/data/scripts`) || {}, t = String(x.items || ''), L = J(/^gz1:/.test(t) ? await abreZ(t.slice(4)) : t || '[]'); mios = (Array.isArray(L) ? L : []).filter(q => q && sids.includes(q.id)); }
+  return {ok: true, tab, pro, mios};
+}
+
 /* ───────── rutas /nahual/* (tu app) y /nsrv/* (el servidor que hace los videos) ───────── */
 export async function nahualRoute(req, env, ctx, path, deps) {
   const now = Date.now(), H0 = Object.assign({'content-type': 'application/json', 'cache-control': 'no-store'}, deps.cors(req)), R = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: H0}), sa = saOf(env); if (!sa) return R({error: 'Servidor sin configurar'}, 503);
@@ -329,6 +348,7 @@ export async function nahualRoute(req, env, ctx, path, deps) {
   if (path.startsWith('/nsrv/')) {
     if (!await deps.trusted(req, env)) return R({error: 'No autorizado'}, 401); if (!uid) return R({ok: false});
     if (path === '/nsrv/state') { const [items, act, pub, c, s, long] = await Promise.all(['items', 'act', 'pub', 'cfg', 'srv', 'long'].map(rd)); return R({ok: !!c.at, items, act, pub, cfg: cleanCfg(c), srv: J(s.s), long}); }
+    if (path === '/nsrv/grafico') return R(await leeGrafico(sa, uid));
     if (path === '/nsrv/put' && req.method === 'POST') { const ok = (o, rx) => Object.fromEntries(Object.entries(obj(o)).filter(([k]) => rx.test(k))); await patch(sa, D(uid, 'items'), ok(b.items, /^p_[a-z0-9_]{3,60}$/), (b.drop || []).filter(k => /^p_[a-z0-9_]{3,60}$/.test(k)).slice(0, 60)); await patch(sa, D(uid, 'act'), {}, (b.dropAct || []).filter(k => /^p_[a-z0-9_]{3,60}$/.test(k)).slice(0, 60)); await patch(sa, D(uid, 'pub'), {}, (b.dropPub || []).filter(k => /^p_[a-z0-9_]{3,60}$/.test(k)).slice(0, 60)); await patch(sa, D(uid, 'long'), ok(b.long, /^v_[A-Za-z0-9_]{6,100}$/)); return R({ok: true}); }
     if (path === '/nsrv/push' && req.method === 'POST') { const n = await pushAll(env, (Array.isArray(b.msgs) ? b.msgs : []).slice(0, 3).map(m => ({title: clip(m.title, 80), body: clip(m.body, 200), tag: 'nahual', url: APP}))); return R({ok: true, sent: n}); }
     return R({error: 'No existe'}, 404);
