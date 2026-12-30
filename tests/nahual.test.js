@@ -239,3 +239,14 @@ test('gráfico del día: de VORTEX solo sale lo que se dibuja, nunca llaves ni w
   const N = await load(), st = {light: false, discord: {url: 'https://discord.com/api/webhooks/1/abc'}, tcast: {url: 'secreto'}, alerts: [{id: 'a'}], drawings: {BTC: [1]}, chartStyle: {bg: '#000'}, tabs: [{n: 'ATLAS', i: '4h'}, {n: 'Cloud', i: '1h', c: 'candles', cfg: {indicators: {volume: true}, pine: [{sid: 'cat:nova-osc', on: true, inputs: {0: '#ff0000', 1: 'sk-abcdefghijklmnop1234'}}, {sid: 'cat:x', on: true, hide: true}, {sid: 'cat:y', on: false}, {sid: 'cat:nova-atlas', on: true}]}}]}, r = N.pestana(st), t = JSON.stringify(r);
   assert.equal(r.tf, '4h'); assert.equal(N.pestana({tabs: [{n: 'CLOUD', i: '15m'}]}).tf, '4h'); assert.deepEqual(r.snap.pine.map(x => x.sid), ['cat:nova-osc']); assert.equal(r.snap.pine[0].inputs[0], '#ff0000'); assert.equal(r.snap.chartStyle.bg, '#000'); assert.ok(!/webhook|secreto|sk-|alerts|drawings/.test(t)); assert.equal(N.pestana({tabs: []}), null);
 });
+test('envío cortado: Buffer dice si llegó; no se confunde con otra publicación y nada sale doble', async () => {
+  const N = await load(), corte = {st: 'publicando', at: NOW - 7 * 6e4, n: 1}, pub = {p_a: {when: NOW - 1, x: {...corte}, dc: {st: 'ok'}}, p_b: {x: {st: 'enviando', ref: 'deB', at: NOW - 7 * 6e4}}}, {X, sal, via} = mundo(N, {p_a: pza('p_a')}, {p_a: {s: 'si', when: NOW - 1}}, pub, SEC); let L = [{node: {id: 'deB', channelId: 'cx', createdAt: new Date(NOW - 6.9 * 6e4).toISOString()}}];
+  const q = async (k, s) => /organizations/.test(s) ? {account: {organizations: [{id: 'o'}]}} : /channels\(/.test(s) ? {channels: [{id: 'cx'}]} : {posts: {edges: L}}, busca = (c, d, ya) => N.buscaBuffer('k', 'cx', d, ya, q);
+  await N.retoma(X, NOW, busca, ['x']); assert.equal(pub.p_a.x, undefined); await N.publicaVuelta({}, X, NOW, via); assert.equal(sal.filter(x => x[0] !== 'dc').length, 1);
+  pub.p_a.x = {...corte}; L = L.concat({node: {id: 'mio', channelId: 'cx', createdAt: new Date(NOW - 6.8 * 6e4).toISOString()}}); await N.retoma(X, NOW, busca, ['x']); assert.equal(pub.p_a.x.ref, 'mio'); assert.equal(pub.p_a.x.st, 'enviando');
+  pub.p_a.x = {...corte}; await N.retoma(X, NOW, (c, d, ya) => N.buscaBuffer('k', 'otro', d, ya, q), ['x']); assert.equal(pub.p_a.x.st, 'publicando', 'si no se sabe, no se repite');
+});
+test('revisión en vivo del Nahual: no enseña llaves ni nombres', async () => {
+  const N = await load(), r = await N.saludNahual({bf: {key: 'SECRETA', redes: {x: {id: 'cx', name: 'micuenta'}}}, dc: {token: 'TOK', publica: '1'}}, {items: {p_a: pza('p_a')}, act: {}, pub: {}, cfg: N.cleanCfg({}), srv: {}}, NOW, async (k, s) => /organizations/.test(s) ? {account: {organizations: [{id: 'o'}]}} : {channels: [{id: 'cx', name: 'micuenta', service: 'twitter'}]}, async () => ({}));
+  assert.deepEqual([r.redes.x.viva, r.redes.dc.viva, r.redes.yt.viva, r.cfg.modo], [true, true, false, 'aprobar']); assert.ok(!/SECRETA|TOK|micuenta/.test(JSON.stringify(r)));
+});
