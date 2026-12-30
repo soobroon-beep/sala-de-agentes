@@ -88,7 +88,7 @@
       const s = salida('redes'), b = 's.redes', g = s.pieza === 'grafico';
       return `${faltaHTML('redes')}${grandes(b + '.pieza', [['post', 'note', 'Solo texto'], ['grafico', 'chart', 'Con mi gráfico de VORTEX']], s.pieza || 'post')}
         ${g ? `<div class="ed-dos"><label>Moneda${campo(b + '.moneda', String(s.moneda || 'BTCUSDT').replace(/USDT$/, ''), {max: 10, ej: 'BTC', lbl: 'Moneda'})}</label><label>Temporalidad${lista(b + '.tf', Object.entries(O.TF), s.tf || '4h', 'Temporalidad')}</label></div>` : ''}
-        ${mas('m3', () => `${q('¿Dónde sale?', 'Lo que va a X sale también en Discord.')}${pills(b + '.nets', [['x', 'X y Discord'], ['dc', 'Solo Discord']], (s.nets || ['x']).includes('x') ? 'x' : 'dc', 'Dónde')}${g ? `${q('¿Quién escribe el texto?')}${pills(b + '.texto', [['equipo', 'El equipo'], ['grafico', 'Lo que se ve en el gráfico']], s.texto || 'equipo', 'Quién escribe el texto')}` : ''}${g && s.texto === 'grafico' ? '' : instrS(s, 'Ej.: Una sola idea, que termine con una pregunta')}`)}`;
+        ${mas('m3', () => `${q('¿Dónde sale?', g ? 'Con tu gráfico también sale en TikTok, en vertical.' : 'Lo que va a X sale también en Discord.')}${pills(b + '.nets', [['x', g ? 'X, Discord y TikTok' : 'X y Discord'], ['dc', 'Solo Discord']], (s.nets || ['x']).includes('x') ? 'x' : 'dc', 'Dónde')}${g ? `${q('¿Quién escribe el texto?')}${pills(b + '.texto', [['equipo', 'El equipo'], ['grafico', 'Lo que se ve en el gráfico']], s.texto || 'equipo', 'Quién escribe el texto')}` : ''}${g && s.texto === 'grafico' ? '' : instrS(s, 'Ej.: Una sola idea, que termine con una pregunta')}`)}`;
     }
     function decide() {
       const s = salida('redes'), b = 's.redes', g = s.pieza === 'grafico', solo = s.modo === 'solo';
@@ -118,7 +118,7 @@
       if (draft.chain && !draft.chain.to) L.push(['cadena', 'Elige a qué sala le pasa el resultado', 1]); if (a.on && !a.goal.trim()) L.push(['tarea', 'Escribe la tarea que hace sola', 1]);
       for (const s of draft.salidas || []) { const f = falta(s.tipo); if (f) L.push([s.tipo, `${O.SALIDAS[s.tipo].n}: ${f[0].replace(/^./, c => c.toLowerCase())}`, 0]); } return L;
     }
-    const enSalida = s => s.tipo === 'redes' ? `${s.pieza === 'grafico' ? 'Gráfico de ' + O.moneda(s.moneda || 'BTC').replace(/USDT$/, '') : 'Publicación'} en ${(s.nets || ['x']).includes('x') ? 'X y Discord' : 'Discord'}, ${s.modo === 'solo' ? 'sale sola' : 'tú dices Sí'}` : O.SALIDAS[s.tipo].n + (s.cuando === 'importante' ? ', solo si es importante' : '');
+    const enSalida = s => s.tipo === 'redes' ? `${s.pieza === 'grafico' ? 'Gráfico de ' + O.moneda(s.moneda || 'BTC').replace(/USDT$/, '') : 'Publicación'} en ${(s.nets || ['x']).includes('x') ? s.pieza === 'grafico' ? 'X, Discord y TikTok' : 'X y Discord' : 'Discord'}, ${s.modo === 'solo' ? 'sale sola' : 'tú dices Sí'}` : O.SALIDAS[s.tipo].n + (s.cuando === 'importante' ? ', solo si es importante' : '');
     function listo() {
       const a = auto(), F = [...new Set(draft.agents.flatMap(fuentes))], X = problemas(), ch = draft.chain && draft.chain.to && rooms().find(r => r.id === draft.chain.to);
       const fila = (n, i, t, v) => `<button type="button" class="ed-res" data-e="ir" data-s="${n}">${ic(i, 18)}<span><small>${t}</small><b>${v}</b></span>${ic('edit', 15)}</button>`;

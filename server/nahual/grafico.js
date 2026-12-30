@@ -44,6 +44,7 @@ const MIRO = {encima: 'si la nube aguanta como soporte', rebote: 'si ese rebote 
 const SALUDO = {manana: ['Buenos días.', 'Así amanece el gráfico.', 'Primer vistazo del día.'], noche: ['Así cierra el día.', 'Último vistazo del día.', 'Buenas noches.']};
 const usd = x => '$' + Math.round(x).toLocaleString('en-US'), pct = x => `${x >= 0 ? '+' : ''}${x.toFixed(1)} %`, porc = x => x.toFixed(2) + ' %';
 const plata = x => x >= 1000 ? usd(x) : '$' + (x >= 1 ? x.toFixed(2) : x.toPrecision(3)); // monedas chicas: con sus centavos
+const paraTT = (x, m) => `${x}\n\n#${/^USDT/.test(m) ? 'usdt' : m.toLowerCase()} #trading #criptomonedas #vortex`; // TikTok encuentra por etiquetas
 const fraseOsc = o => !o ? '' : (o.zona ? `Oscilador en ${o.zona}${o.sube ? ' y subiendo' : ' y bajando'}` : `Oscilador girando ${o.sube ? 'al alza' : 'a la baja'}`) + (o.flujo ? `, con flujo de dinero ${o.flujo}.` : '.');
 /* L: {tf, nube, osc, d24} · dom: lo mismo para USDT.D (solo en la noche) · manana: precio del post de la mañana */
 function textos({L, dom, momento, manana, dia = 0}) {
@@ -51,13 +52,13 @@ function textos({L, dom, momento, manana, dia = 0}) {
   const p1 = `${hola} Bitcoin en ${usd(n.precio)}${c == null ? '' : Math.abs(c) < .1 ? ', casi igual que en la mañana' : `, ${pct(c)} desde la mañana`}.`, nb = NUBE[n.estado](d), ud = dom ? `USDT.D en ${porc(dom.nube.precio)}, ${LADO[dom.nube.lado]} su nube.` : '', miro = `${noche ? 'Mañana' : 'Hoy'} miro ${MIRO[n.estado]}.`;
   const cabe = P => P.filter(Boolean).join('\n\n'), larg = t => [...t].length; let x = cabe([p1, nb, osc, ud, miro]); if (larg(x) > 275) x = cabe([p1, nb, osc, ud]); if (larg(x) > 275) x = cabe([p1, nb, osc]);
   const dc = cabe([`**${hola} Bitcoin en ${usd(n.precio)}**${c == null ? ` (${pct(L.d24)} en 24 horas)` : `, ${pct(c)} desde la mañana`}. Gráfico de ${tf}.`, nb, osc, ud && ud + ' Cuando USDT.D sube, el dinero se está refugiando en dólares; cuando baja, regresa a las criptos.', miro, noche ? '¿Cómo les fue hoy?' : '¿Ustedes qué zona están mirando?']);
-  return {x, dc};
+  return {x, dc, tt: paraTT(x, 'bitcoin')};
 }
 
 /* El texto de cualquier moneda, para las salas propias que eligen «lo que se ve en el gráfico»: mismas frases, sin IA */
 function textoMoneda(L) {
   const n = L.nube, m = L.sym.replace(/USDT$/, ''), d = {a: plata(n.arriba), b: plata(n.abajo), nb: L.n ? `la nube de ${L.n} periodos` : 'la nube'}, nb = NUBE[n.estado](d), osc = fraseOsc(L.osc), miro = `Ahora miro ${MIRO[n.estado]}.`, tf = TF[L.tf] || L.tf, cabe = P => P.filter(Boolean).join('\n\n');
-  const p1 = `${m} en ${plata(n.precio)}, ${pct(L.d24)} en 24 horas.`; let x = cabe([p1, nb, osc, miro]); if ([...x].length > 275) x = cabe([p1, nb, osc]); return {x, dc: cabe([`**${m} en ${plata(n.precio)}** (${pct(L.d24)} en 24 horas). Gráfico de ${tf}.`, nb, osc, miro, '¿Ustedes qué zona están mirando?'])};
+  const p1 = `${m} en ${plata(n.precio)}, ${pct(L.d24)} en 24 horas.`; let x = cabe([p1, nb, osc, miro]); if ([...x].length > 275) x = cabe([p1, nb, osc]); return {x, tt: paraTT(x, m === 'BTC' ? 'bitcoin' : m), dc: cabe([`**${m} en ${plata(n.precio)}** (${pct(L.d24)} en 24 horas). Gráfico de ${tf}.`, nb, osc, miro, '¿Ustedes qué zona están mirando?'])};
 }
 
 /* ───────── la foto ───────── */
@@ -75,6 +76,12 @@ async function abre(vx, {trae, log = console.log} = {}) {
     return {p, cierra};
   } catch (e) { await cierra(); throw e; }
 }
+/* la misma pantalla en vertical para TikTok: menos velas y más altas, sin volver a pedir datos. Si falla, el post sale igual en las demás redes */
+const ALTO = {width: 940, height: 824}; // así la foto mide lo mismo que su hueco en el marco y no se corta nada
+async function tomaAlta(p, {velas = 120, aire = .3, log = console.log} = {}) {
+  const antes = p.viewportSize(); try { await p.setViewportSize(ALTO); await new Promise(r => setTimeout(r, 900)); await p.evaluate(([V, A]) => window.__vx(`(() => { stopMotion(); PR.cd = 'off'; priceMan = null; visible = ${V}; pan = -Math.round(${V} * ${A}); render(); })()`), [velas, aire]); for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r, 350)); await p.evaluate(() => window.__vx('render()')); }
+    return await p.evaluate(() => window.__vx(`(() => { const c = CCT_tradeHost.shot([], 4000); return c && c.height > c.width * .8 ? c.toDataURL('image/png') : ''; })()`)); } catch (e) { log('  la foto para TikTok no salió: ' + String(e.message).slice(0, 120)); return ''; } finally { await p.setViewportSize(antes).catch(() => {}); await new Promise(r => setTimeout(r, 600)); }
+}
 async function toma(p, sym, tf, {velas = 270, aire = .24, log = console.log} = {}) {
   await p.evaluate(([s, t]) => window.__vx(`(() => { candles = []; state.interval = ${JSON.stringify(t)}; state.symbol = ''; selectSymbol(${JSON.stringify(s)}); })()`), [sym, tf]);
   await p.waitForFunction(([s, t]) => window.__vx(`state.symbol === ${JSON.stringify(s)} && candles.length > 150`), [sym, tf], {timeout: 40e3, polling: 400});
@@ -82,7 +89,7 @@ async function toma(p, sym, tf, {velas = 270, aire = .24, log = console.log} = {
   await p.evaluate(([V, A]) => window.__vx(`(() => { stopMotion(); PR.cd = 'off'; priceMan = null; visible = ${V}; pan = -Math.round(${V} * ${A}); render(); })()`), [velas, aire]); for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r, 350)); await p.evaluate(() => window.__vx('render()')); } // la escala de precio se acomoda poco a poco: se espera a que quepan todas las velas
   const r = await p.evaluate(() => window.__vx(`(() => { const c = CCT_tradeHost.shot([], 8000), n = Math.min(500, candles.length), corta = a => Array.from(a || []).slice(-n); if (!c) return null;
     return {img: c.toDataURL('image/png'), src: dataSrc, cs: candles.slice(-n), encima: ind.nn && ind.nn.emaTop ? [{t: 'EMA Cloud Top', v: corta(ind.nn.emaTop)}, {t: 'EMA Cloud Bot', v: corta(ind.nn.emaBot)}] : activePine().filter(x => !x.hide && pineRes[x.sid] && (pineRes[x.sid].meta || {}).overlay).flatMap(x => pineRes[x.sid].plots.map(q => ({t: String(q.title || ''), v: corta(q.values)}))), lineas: activePine().filter(x => !x.hide && pineRes[x.sid] && !(pineRes[x.sid].meta || {}).overlay).flatMap(x => pineRes[x.sid].plots.map(q => corta(q.values)))}; })()`));
-  if (!r) throw new Error('VORTEX no entregó la foto'); const ult = r.cs[r.cs.length - 1], viejo = Date.now() - ult.t; if (viejo > MS[tf] + 40 * 6e4) throw new Error('las velas no están al día'); const v = r.cs, d = Math.round(24 * H / MS[tf]); const B = bordes(v, r.encima), L = {sym, src: r.src, tf, n: B.n, nube: nube(v, B.top, B.bot), osc: oscilador(v, r.lineas), d24: v.length > d ? (ult.c / v[v.length - 1 - d].c - 1) * 100 : 0}; if (!L.osc) { const R = onda(v); log(`  no reconocí las líneas del oscilador (${r.lineas.length}): ` + r.lineas.map((x, i) => [i, parecido(R.wt, x), parecido(R.mf, x), x.filter(bien).pop()]).filter(x => Math.abs(x[1]) > .5 || Math.abs(x[2]) > .5).map(x => `${x[0]}:${x[1].toFixed(3)}/${x[2].toFixed(3)}/${(+x[3]).toFixed(1)}`).join(' ') + ` · referencia ${R.wt[v.length - 1].toFixed(1)}/${R.mf[v.length - 1].toFixed(1)}`); } return {img: r.img, L};
+  if (!r) throw new Error('VORTEX no entregó la foto'); const ult = r.cs[r.cs.length - 1], viejo = Date.now() - ult.t; if (viejo > MS[tf] + 40 * 6e4) throw new Error('las velas no están al día'); const v = r.cs, d = Math.round(24 * H / MS[tf]); const B = bordes(v, r.encima), L = {sym, src: r.src, tf, n: B.n, nube: nube(v, B.top, B.bot), osc: oscilador(v, r.lineas), d24: v.length > d ? (ult.c / v[v.length - 1 - d].c - 1) * 100 : 0}; if (!L.osc) { const R = onda(v); log(`  no reconocí las líneas del oscilador (${r.lineas.length}): ` + r.lineas.map((x, i) => [i, parecido(R.wt, x), parecido(R.mf, x), x.filter(bien).pop()]).filter(x => Math.abs(x[1]) > .5 || Math.abs(x[2]) > .5).map(x => `${x[0]}:${x[1].toFixed(3)}/${x[2].toFixed(3)}/${(+x[3]).toFixed(1)}`).join(' ') + ` · referencia ${R.wt[v.length - 1].toFixed(1)}/${R.mf[v.length - 1].toFixed(1)}`); } return {img: r.img, L, alta: await tomaAlta(p, {log})};
 }
 /* el marco: cielo negro con estrellas, la V oficial y VORTEX. 1600×900, que en X se ve completa sin recortar */
 function marcoHTML({img, L, cuando, ejemplo = ''}) {
@@ -99,22 +106,42 @@ footer{position:absolute;left:44px;right:44px;bottom:12px;height:48px;display:gr
 <main><img class="c" src="${img}" alt=""><img class="w" src="${V}" alt=""></main><footer><div><img src="${b(path.join(RAIZ, 'icons', 'nahual', 'busto.webp'), 'image/webp')}" alt=""><b>Cripto Nahual</b></div><span class="${ejemplo ? 'ej' : ''}">${ejemplo || cuando}</span><span>Contenido educativo</span></footer>`;
 }
 async function enmarca(p, foto, salida, o) { const cx = await p.context().browser().newContext({viewport: {width: 1600, height: 900}, deviceScaleFactor: 2.4}), q = await cx.newPage(); /* 3840×2160: el gráfico se dibuja más grande y se reduce, para que quede nítido; X empeora lo que pasa de 4096 */ try { await q.setContent(marcoHTML(Object.assign({}, foto, o))); await q.evaluate(() => document.fonts.ready); await q.screenshot({path: salida, type: 'jpeg', quality: 95}); } finally { await cx.close(); } return salida; }
+/* el mismo marco en vertical, 1080×1350, para TikTok (no acepta imágenes de más de 1080) */
+function marcoAltoHTML({alta, L, cuando, ejemplo = ''}) {
+  const b = (f, t) => `data:${t};base64,` + fs.readFileSync(f).toString('base64'), dom = /^USDT\.D/.test(L.sym), V = b(path.join(VX(), 'icons', 'vortex-mark.png'), 'image/png'), pr = dom ? porc(L.nube.precio) : plata(L.nube.precio); let st = '', s = dom ? 77 : 41; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 1300; i++) { const x = r() * 1080, y = r() * 1350, z = r(), g = .5 + z * z * 1.6; if (y > 296 && y < 1262 && x > 22 && x < 1058) continue; st += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${g.toFixed(2)}" fill="${r() < .2 ? '#bcd0ff' : '#fff'}" opacity="${(.35 + r() * .6).toFixed(2)}"/>`; }
+  for (const [x, y, t, o] of [[560, 66, 11, .95], [640, 116, 6, .6], [706, 48, 8, .8], [560, 1306, 7, .75]]) st += `<path d="M${x} ${y - t}Q${x} ${y} ${x + t} ${y}Q${x} ${y} ${x} ${y + t}Q${x} ${y} ${x - t} ${y}Q${x} ${y} ${x} ${y - t}Z" fill="#fff" opacity="${o}"/>`;
+  return `<!doctype html><meta charset="utf-8"><style>@font-face{font-family:S;src:url(${b(path.join(VX(), 'fonts', 'space-grotesk.woff2'), 'font/woff2')});font-weight:300 700}@font-face{font-family:G;src:url(${b(path.join(VX(), 'fonts', 'geist.woff2'), 'font/woff2')});font-weight:100 900}
+*{box-sizing:border-box;margin:0}body{width:1080px;height:1350px;background:#000;color:#fff;font-family:G;position:relative;overflow:hidden}svg{position:absolute;inset:0}
+.v{position:absolute;left:44px;top:30px;display:flex;align-items:center;gap:14px}.v img{width:104px}.v b{font:700 50px S;letter-spacing:.14em}.a{position:absolute;right:44px;top:38px;text-align:right}.a b{font:700 40px/46px S;display:block}.a span{font-size:26px;color:#a3abba}
+.m{position:absolute;left:44px;right:44px;top:146px}.m b{font:700 76px/82px S}.m i{font:600 34px G;margin-left:18px;color:${L.d24 >= 0 ? '#20bf9f' : '#ff5468'}}.m p{font-size:36px;line-height:46px;font-weight:550;color:#e6eaf2}
+main{position:absolute;left:22px;right:22px;top:296px;height:966px;border-radius:30px;overflow:hidden;background:#05070d;border:1.5px solid #ffffff42}main .c{position:absolute;inset:0 6px;display:block;width:calc(100% - 12px);height:100%;object-fit:cover;object-position:right bottom}main .w{position:absolute;left:44%;top:36%;width:190px;transform:translate(-50%,-50%);opacity:.1}
+footer{position:absolute;left:44px;right:44px;bottom:14px;height:62px;display:flex;align-items:center;justify-content:space-between;font-size:26px;color:#a3abba}footer div{display:flex;align-items:center;gap:12px}footer b{color:#fff;font-weight:600}footer img{height:58px}.ej{color:#ffcf5c;font-weight:650}</style>
+<svg width="1080" height="1350">${st}</svg><div class="v"><img src="${V}" alt=""><b>VORTEX</b></div><div class="a"><b>${dom ? 'USDT.D' : L.sym.replace(/USDT$/, '') + ' / USDT'}</b><span>${dom ? 'Dominancia de USDT, ' : ''}${TF[L.tf] || L.tf}</span></div><div class="m"><b>${pr}</b><i>${pct(L.d24)} en 24 h</i><p>${ROTULO[L.nube.estado].replace('la nube', L.n ? 'la nube de ' + L.n : 'la nube')}</p></div>
+<main><img class="c" src="${alta}" alt=""><img class="w" src="${V}" alt=""></main><footer><div><img src="${b(path.join(RAIZ, 'icons', 'nahual', 'busto.webp'), 'image/webp')}" alt=""><b>Cripto Nahual</b></div><span class="${ejemplo ? 'ej' : ''}">${ejemplo || cuando}</span></footer>`;
+}
+/* → el archivo para TikTok, o '' si esa foto no salió (entonces el post no va a TikTok) */
+async function enmarcaAlta(p, foto, salida, o, log = console.log) {
+  if (!foto.alta) return ''; const cx = await p.context().browser().newContext({viewport: {width: 1080, height: 1350}, deviceScaleFactor: 1}), q = await cx.newPage();
+  try { await q.setContent(marcoAltoHTML(Object.assign({}, foto, o))); await q.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode())])); await q.evaluate(() => { const L = []; for (const e of document.querySelectorAll('.v,.a b,.a span,.m b,.m i,.m p,footer div,footer>span')) { const g = document.createRange(); g.selectNodeContents(e); L.push(...g.getClientRects()); } for (const c of document.querySelectorAll('svg>*')) { const b = c.getBoundingClientRect(); if (L.some(r => b.right > r.left - 5 && b.left < r.right + 5 && b.bottom > r.top - 5 && b.top < r.bottom + 5)) c.remove(); } }); /* ninguna estrella sobre las letras */ await q.screenshot({path: salida, type: 'jpeg', quality: 93}); return salida; }
+  catch (e) { log('  el marco para TikTok no salió: ' + String(e.message).slice(0, 120)); return ''; } finally { await cx.close(); }
+}
 /* datos públicos y gratis: velas de Binance y las muestras de dominancia de VORTEX. Todo lo demás se corta. */
 async function trae(u) {
   const x = new URL(u); let v = ''; if (/^(api|data-api)\.binance\.(com|vision)$/.test(x.hostname) && /\/klines$/.test(x.pathname)) v = 'https://data-api.binance.vision' + x.pathname + x.search; else if (/^vortex-push\./.test(x.hostname) && x.pathname === '/dom') v = u; else return null;
   const r = await fetch(v, {signal: AbortSignal.timeout(20e3)}); return r.ok ? r.json() : null;
 }
 async function produce({vx, momento, manana, dir, dia, trae: t = trae, ejemplo, log = console.log}) {
-  const {p, cierra} = await abre(vx, {trae: t, log}), cuando = new Date().toLocaleString('es-MX', {timeZone: 'America/Mexico_City', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit'}) + ', hora de México', tf = MS[vx.tab.tf] ? vx.tab.tf : '1h', fotos = [];
+  const {p, cierra} = await abre(vx, {trae: t, log}), cuando = new Date().toLocaleString('es-MX', {timeZone: 'America/Mexico_City', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit'}) + ', hora de México', tf = MS[vx.tab.tf] ? vx.tab.tf : '1h', fotos = [], altas = [];
   try {
-    const b = await toma(p, 'BTCUSDT', tf, {log}); /* Binance: Bybit no contesta desde GitHub, y con el mismo exchange las señales no cambian de un post a otro */ fotos.push(await enmarca(p, b, path.join(dir, 'btc.jpg'), {cuando, ejemplo})); let dom = null;
-    if (momento === 'noche') try { const d = await toma(p, 'USDT.D@dom', tf, {log}); fotos.push(await enmarca(p, d, path.join(dir, 'usdtd.jpg'), {cuando})); dom = d.L; } catch (e) { log('  USDT.D no salió: ' + String(e.message).slice(0, 120)); } // el post de Bitcoin sale igual
-    return {fotos, L: b.L, dom, txt: textos({L: b.L, dom, momento, manana, dia})};
+    const b = await toma(p, 'BTCUSDT', tf, {log}); /* Binance: Bybit no contesta desde GitHub, y con el mismo exchange las señales no cambian de un post a otro */ fotos.push(await enmarca(p, b, path.join(dir, 'btc.jpg'), {cuando, ejemplo})); altas.push(await enmarcaAlta(p, b, path.join(dir, 'btc-tt.jpg'), {cuando, ejemplo}, log)); let dom = null;
+    if (momento === 'noche') try { const d = await toma(p, 'USDT.D@dom', tf, {log}); fotos.push(await enmarca(p, d, path.join(dir, 'usdtd.jpg'), {cuando})); dom = d.L; altas.push(await enmarcaAlta(p, d, path.join(dir, 'usdtd-tt.jpg'), {cuando}, log)); } catch (e) { log('  USDT.D no salió: ' + String(e.message).slice(0, 120)); } // el post de Bitcoin sale igual
+    return {fotos, altas: altas[0] ? altas.filter(Boolean) : [], L: b.L, dom, txt: textos({L: b.L, dom, momento, manana, dia})};
   } finally { await cierra(); }
 }
 /* Una sola foto de la moneda y temporalidad que pidió una sala propia (kind «sala» con «pide») */
-async function una({vx, sym, tf, salida, trae: t = trae, log = console.log}) {
+async function una({vx, sym, tf, salida, conAlta = false, trae: t = trae, log = console.log}) {
   const {p, cierra} = await abre(vx, {trae: t, log}), cuando = new Date().toLocaleString('es-MX', {timeZone: 'America/Mexico_City', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit'}) + ', hora de México';
-  try { const b = await toma(p, sym, tf, {log}); await enmarca(p, b, salida, {cuando}); return {L: b.L, txt: textoMoneda(b.L)}; } finally { await cierra(); }
+  try { const b = await toma(p, sym, tf, {log}); await enmarca(p, b, salida, {cuando}); return {L: b.L, txt: textoMoneda(b.L), alta: conAlta ? await enmarcaAlta(p, b, salida.replace(/\.jpg$/, '-tt.jpg'), {cuando}, log) : ''}; } finally { await cierra(); }
 }
-module.exports = {una, textoMoneda, nube, bordes, oscilador, onda, textos, produce, ROTULO, marcoHTML};
+module.exports = {marcoAltoHTML, una, textoMoneda, nube, bordes, oscilador, onda, textos, produce, ROTULO, marcoHTML};

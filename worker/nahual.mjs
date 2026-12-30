@@ -141,7 +141,7 @@ export async function bufferRedes(key, q = buffer) {
 }
 export function bufferInput(net, canal, p, texto, when) {
   const inp = {channelId: canal, text: texto, schedulingType: 'automatic', mode: 'customScheduled', dueAt: new Date(when).toISOString()};
-  if (p.media && p.media.url) inp.assets = p.media.foto ? [p.media.url].concat(p.media.mas || []).slice(0, 4).map(url => ({image: {url}})) : [{video: {url: p.media.url}}];
+  if (p.media && p.media.url) inp.assets = p.media.foto ? net === 'tt' && (p.media.tt || []).length ? p.media.tt.slice(0, 4).map(url => ({image: {url}})) : /* vertical, de 1080: TikTok no acepta más */ [p.media.url].concat(p.media.mas || []).slice(0, 4).map(url => ({image: {url}})) : [{video: {url: p.media.url}}];
   if (net === 'yt') inp.metadata = {youtube: {title: clip(p.titulo, 95), categoryId: '27', privacy: 'public', madeForKids: false, isAiGenerated: true, type: 'short'}};
   return inp;
 }
@@ -364,7 +364,7 @@ async function leeGrafico(sa, uid) {
 export async function saludNahual(sec, X, now, q = buffer, d = dc) {
   const b = obj(sec.bf), k = obj(sec.dc), redes = {}; let vivas = null, err = ''; if (b.key) try { vivas = await bufferRedes(b.key, q); } catch (x) { err = clip(x.message, 120); }
   for (const n of REDES) if (n !== 'dc') redes[n] = {guardada: !!obj(obj(b.redes)[n]).id, viva: !!(vivas && vivas[n] && !vivas[n].caida)}; let v = false; if (k.token && k.publica) try { await d(k.token, '/channels/' + k.publica); v = true; } catch (x) { err = err || clip(x.message, 120); } redes.dc = {guardada: !!(k.token && k.publica), viva: v};
-  const cuenta = {}, movidas = [], sigue = []; for (const p of Object.values(X.items)) { const a = obj(X.act[p.id]), e = obj(X.pub[p.id]), st = estado(p, a, e, X.cfg, now); cuenta[st] = (cuenta[st] || 0) + 1; const L = REDES.filter(n => obj(e[n]).st), t = Math.max(0, ...L.map(n => num(e[n].at))); if (L.length) movidas.push({que: p.kind || (p.media ? 'video' : 'post'), hace_h: Math.round((now - t) / H * 10) / 10, t, redes: Object.fromEntries(L.map(n => [n, e[n].st + (e[n].err || e[n].duda ? ': ' + (e[n].err || e[n].duda) : '')]))}); else if (st === 'programado') sigue.push(num(a.when) || num(e.when)); }
+  const cuenta = {}, movidas = [], sigue = []; for (const p of Object.values(X.items)) { const a = obj(X.act[p.id]), e = obj(X.pub[p.id]), st = estado(p, a, e, X.cfg, now); cuenta[st] = (cuenta[st] || 0) + 1; const L = REDES.filter(n => obj(e[n]).st), t = Math.max(0, ...L.map(n => num(e[n].at))); if (L.length) movidas.push({que: p.kind || (p.media ? 'video' : 'post'), hace_h: Math.round((now - t) / H * 10) / 10, t, redes: Object.fromEntries(L.map(n => [n, `${e[n].st}, hace ${Math.round((now - num(e[n].at)) / H * 10) / 10} h` + (e[n].err || e[n].duda ? ': ' + (e[n].err || e[n].duda) : '')]))}); else if (st === 'programado') sigue.push(num(a.when) || num(e.when)); }
   return {ok: true, err, redes, cfg: {on: X.cfg.on, modo: X.cfg.modo, horasPost: X.cfg.horasPost, horasVideo: X.cfg.horasVideo, posts: X.cfg.posts, videos: X.cfg.videos}, avisos: {salud: Object.keys(obj(X.srv.salud)), err: obj(X.srv.err)}, cuenta, ytPausa: enPausa(X.pub), sigue: sigue.filter(Boolean).sort().slice(0, 4), movidas: movidas.sort((x, y) => y.t - x.t).slice(0, 8)};
 }
 
