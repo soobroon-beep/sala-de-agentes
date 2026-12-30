@@ -1,0 +1,43 @@
+/* Abre VORTEX de verdad (la copia del repo, solo se lee) en computadora o celular, con precios de EJEMPLO, para tomarle fotos y filmarla.
+   Nada sale a internet y no se usa ninguna cuenta. Lo que se publica con estos precios siempre lleva «Precios de ejemplo». */
+'use strict';
+const fs = require('fs'), path = require('path'), est = require('../nahual/estudio.js');
+const VX = () => process.env.VORTEX_DIR || path.join(__dirname, '..', '..', '..', 'vortex');
+const IV = {'1m': 6e4, '3m': 18e4, '5m': 3e5, '15m': 9e5, '30m': 18e5, '1h': 36e5, '2h': 72e5, '4h': 144e5, '6h': 216e5, '12h': 432e5, '1d': 864e5, '1w': 6048e5};
+/* monedas de ejemplo: [símbolo, precio, cambio de 24 h, volumen en millones] */
+const MON = [['BTC', 88240, 1.8, 21000], ['ETH', 3120, 2.6, 11000], ['SOL', 188.4, 4.1, 4200], ['BNB', 884, .7, 1900], ['XRP', 2.214, -1.2, 2600], ['DOGE', .1642, 3.3, 1300], ['ADA', .5412, -2.1, 620], ['AVAX', 22.41, 5.2, 540], ['LINK', 17.86, 2.9, 610], ['DOT', 3.92, -.8, 210], ['TRX', .2871, .4, 480], ['SUI', 2.146, 6.4, 830], ['LTC', 96.2, -1.6, 420], ['NEAR', 2.38, 3.8, 260], ['UNI', 7.44, -3.2, 230], ['APT', 3.61, 1.1, 190], ['ARB', .3124, -2.7, 180], ['OP', .4418, 2.2, 150], ['ATOM', 3.05, -.5, 120], ['FIL', 1.92, 1.4, 110], ['INJ', 7.81, 4.7, 140], ['AAVE', 214.6, 2.4, 260], ['TIA', .842, -4.4, 90], ['SEI', .1846, 3.1, 100], ['PEPE', .00000812, 7.2, 700], ['SHIB', .0000103, -1.9, 240], ['HBAR', .1722, 1.6, 180], ['ICP', 4.36, -2.3, 80], ['ETC', 15.9, .9, 90], ['RENDER', 3.44, 5.8, 130], ['FET', .3318, 4.4, 120], ['BCH', 512, -1.1, 210], ['TON', 2.04, -.4, 160], ['TAO', 342, 6.9, 190], ['WLD', .744, -3.8, 110], ['ENA', .3672, 2.7, 170]];
+const DE = Object.fromEntries(MON.map(m => [m[0] + 'USDT', m]));
+/* camino de precio con pinta de mercado: tramos, retrocesos y mechas. Siempre igual para la misma moneda. */
+function velas(sym, iv, n, fin) {
+  const m = DE[sym] || ['X', 100, 1, 50]; let s = 7; for (const c of sym) s = (s * 131 + c.charCodeAt(0)) % 2147483647; for (let i = 0; i < 9; i++) s = (s * 16807) % 2147483647;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647, g = () => (r() + r() + r() + r() - 2) / 1.15, w = .0042 * Math.sqrt(iv / 36e5) * (m[0] === 'BTC' ? .8 : 1.25), a = []; let v = 0, vol = 1, der = 0, queda = 0;
+  for (let i = 0; i < n; i++) { if (queda-- <= 0) { der = (r() - .44) * w * .55; queda = 12 + r() * 46; } vol += (.55 + r() * .9 - vol) * .12 + (r() < .03 ? 1.1 : 0); const o = v, d = der + g() * w * vol; v += d; a.push([o, Math.max(o, v) + Math.abs(g()) * w * vol * .62, Math.min(o, v) - Math.abs(g()) * w * vol * .62, v, vol * (.6 + r() * .8) * (1 + Math.abs(d) / w)]); }
+  { const d = Math.max(1, Math.round(864e5 / iv)); if (n > d + 2) { const falta = Math.log(1 + m[2] / 100) - (a[n - 1][3] - a[n - 1 - d][3]); for (let i = n - d; i < n; i++) { const f0 = falta * (i - n + d) / d, f1 = falta * (i - n + d + 1) / d; a[i][0] += f0; a[i][3] += f1; a[i][1] += Math.max(f0, f1); a[i][2] += Math.min(f0, f1); } v += falta; } } // lo que se mueve el gráfico en 24 h es lo que dice el porcentaje
+  const k = m[1] / Math.exp(v), t1 = Math.floor(fin / iv) * iv, P = x => +(k * Math.exp(x)).toPrecision(7); return a.map((x, i) => { const t = t1 - (n - 1 - i) * iv; return [t, P(x[0]), P(x[1]), P(x[2]), P(x[3]), +(x[4] * m[3] * 1e6 / m[1] / 24 * iv / 36e5).toFixed(3), t + iv - 1, String(Math.round(x[4] * m[3] * 1e6 / 24)), 1000, '1', '1', '0']; });
+}
+const ICONOS = process.env.ICONOS_CRIPTO; // carpeta 128/color del paquete libre cryptocurrency-icons; sin ella se bajan de su CDN
+const memo = {}; function klines(u, ahora) { const q = new URL(u).searchParams, iv = IV[q.get('interval')] || 36e5, sym = q.get('symbol') || 'BTCUSDT', k = sym + iv, T = memo[k] = memo[k] || velas(sym, iv, 2600, ahora), fin = +q.get('endTime') || Infinity, ini = +q.get('startTime') || 0; return T.filter(x => x[0] <= fin && x[0] >= ini).slice(-Math.min(1500, +q.get('limit') || 500)); }
+const ticker = s => { const m = DE[s], o = m[1] / (1 + m[2] / 100); return {symbol: s, lastPrice: String(m[1]), priceChange: String(m[1] - o), priceChangePercent: String(m[2]), openPrice: String(o), highPrice: String(m[1] * 1.012), lowPrice: String(o * .985), volume: String(m[3] * 1e6 / m[1]), quoteVolume: String(m[3] * 1e6), weightedAvgPrice: String(m[1]), count: 1e6}; };
+function api(u, ahora) {
+  const x = new URL(u), p = x.pathname, s = x.searchParams.get('symbol');
+  if (/klines/i.test(p) && /binance/.test(x.hostname)) return klines(u, ahora);
+  if (/binance/.test(x.hostname)) { if (/ticker\/24hr/.test(p)) return s ? ticker(DE[s] ? s : 'BTCUSDT') : MON.map(m => ticker(m[0] + 'USDT')); if (/ticker\/price/.test(p)) return s ? {symbol: s, price: String((DE[s] || MON[0])[1])} : MON.map(m => ({symbol: m[0] + 'USDT', price: String(m[1])})); if (/exchangeInfo/.test(p)) return {symbols: MON.map(m => ({symbol: m[0] + 'USDT', status: 'TRADING', baseAsset: m[0], quoteAsset: 'USDT', contractType: 'PERPETUAL', isSpotTradingAllowed: true, filters: []}))}; if (/time$/.test(p)) return {serverTime: ahora}; }
+  return null;
+}
+/* kind: pc | movil · vp: tamaño en puntos · escala: nitidez · pre: función que corre antes de cargar */
+async function abre({kind = 'pc', vp, escala = 2, estilo = 'clasico', claro = false, pre, log = () => {}, reloj = false} = {}) {
+  const srv = await est.servidor(), port = srv.address().port, br = await est.pw().chromium.launch({executablePath: process.env.CHROMIUM || est.CHROME(), args: ['--no-sandbox', '--disable-background-timer-throttling', '--font-render-hinting=none']}), movil = kind === 'movil', fuera = new Set();
+  const app = fs.readFileSync(path.join(VX(), 'app.js'), 'utf8'), k = app.lastIndexOf('})();'), ahora = Date.now();
+  const cx = await br.newContext({viewport: vp || (movil ? {width: 390, height: 844} : {width: 1440, height: 810}), deviceScaleFactor: escala, serviceWorkers: 'block', locale: 'es-MX', timezoneId: 'America/Mexico_City', ...(movil ? {isMobile: true, hasTouch: true, screen: {width: 390, height: 844}, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36'} : {screen: {width: 1920, height: 1080}})});
+  const p = await cx.newPage(); p.on('pageerror', e => log('  VORTEX: ' + e.message.slice(0, 140)));
+  await p.route('**/*', rt => { const u = rt.request().url(); if (u.startsWith(`http://127.0.0.1:${port}`)) return /tour/.test(u) ? rt.abort() : new URL(u).pathname === '/app.js' ? rt.fulfill({contentType: 'text/javascript', body: app.slice(0, k) + ';window.__vx = s => eval(s);\n' + app.slice(k)}) : rt.continue(); const j = api(u, ahora); if (j) return rt.fulfill({json: j, headers: {'access-control-allow-origin': '*'}}); if (ICONOS && /cryptocurrency-icons.*\/([a-z0-9]+)\.png/.test(u)) { const f = path.join(ICONOS, RegExp.$1 + '.png'); if (fs.existsSync(f)) return rt.fulfill({path: f, headers: {'access-control-allow-origin': '*'}}); } else if (!ICONOS && /cdn\.jsdelivr\.net\/gh\/spothq/.test(u)) return rt.continue(); fuera.add(u.slice(0, 120)); return rt.abort(); });
+  const redes = new Set(); await p.routeWebSocket(/^wss?:/, w => { redes.add(w); w.onClose(() => redes.delete(w)); }); // ningún exchange: el precio en vivo lo pone precio()
+  if (reloj) await p.clock.install({time: ahora});
+  await p.addInitScript(e => { try { localStorage.setItem('vx-style', e); localStorage.setItem('vx_tour_done', '1'); localStorage.setItem('cct_nov_gz', '1'); } catch {} }, estilo); if (pre) await p.addInitScript(pre);
+  const quita = () => p.evaluate(() => { for (const s of ['#plGate', '#vxSplash', '.vt-ov', '#welcome', '.vw-ov', '.vw-chip', '.wl-ov', '.gz-novb']) document.querySelectorAll(s).forEach(e => e.remove()); });
+  await p.goto(`http://127.0.0.1:${port}/`); await p.waitForFunction(() => window.__vx && window.CCTPlans, null, {timeout: 60e3}); await p.waitForTimeout(4500); await quita();
+  await p.evaluate(l => { CCTPlans.can = () => true; const st = document.createElement('style'); st.textContent = '.px-peek,.vx-tour,.wl-ov,.vw-ov,.vw-chip,.gz-novb,.dv-c.dim{display:none!important}'; document.head.appendChild(st); if (l) CCT_pixel.setTheme(true); window.__vx('state.indicators.derivs = false; render()'); }, claro);
+  const precio = (v, t, sym = 'btcusdt') => { for (const w of redes) if (new RegExp('stream.*' + sym + '@aggTrade').test(w.url())) try { w.send(JSON.stringify({stream: sym + '@aggTrade', data: {e: 'aggTrade', p: String(v), q: '0.02', T: t}})); } catch {} };
+  return {p, cx, br, precio, ahora, fuera, quita, W: ms => p.waitForTimeout(ms), vx: s => p.evaluate(s => window.__vx(s), s), cierra: async () => { await br.close().catch(() => {}); srv.close(); }};
+}
+module.exports = {abre, velas, MON, VX};
