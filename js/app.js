@@ -180,9 +180,9 @@
   function roomIssues(room) {
     if (room.server) return appIssues();
     const runs = allRuns().filter(x => x.room === room.id), last = runs.slice(0, 10), out = [], lead = room.agents[room.agents.length - 1] || room.agents[0];
-    const add = (sev, title, kind, ev, list) => out.push({id: room.id + '|' + title, group: 'room:' + room.id, groupName: room.name, ag: lead, sev, title, kind, ev, status: list && list.length && list[list.length - 1].at > Date.now() - 6 * 36e5 && list.length === 1 ? 'nueva' : 'sigue', first: list && list.length ? list[list.length - 1].at : Date.now(), seen: list ? list.length : 1, meta: SALA_REPO, room: room.id});
+    const add = (sev, title, kind, ev, list) => out.push({tuyo: !!kind.tuyo, id: room.id + '|' + title, group: 'room:' + room.id, groupName: room.name, ag: lead, sev, title, kind, ev, status: list && list.length && list[list.length - 1].at > Date.now() - 6 * 36e5 && list.length === 1 ? 'nueva' : 'sigue', first: list && list.length ? list[list.length - 1].at : Date.now(), seen: list ? list.length : 1, meta: SALA_REPO, room: room.id});
     const errText = x => ((x.events || []).filter(e => e.type === 'error').slice(-1)[0] || {}).text || '';
-    const err = last.filter(x => x.outcome === 'error');
+    const err = last.filter((x, i) => x.outcome === 'error' && (Date.now() - x.at < 2 * 864e5 || !last.slice(0, i).some(y => y.outcome && y.outcome !== 'error'))); // una falla de hace días que ya se recuperó no sigue abierta (con el Taller en espera no hay sesiones nuevas que la saquen de la lista)
     if (err.length) add(err.length * 2 >= last.length ? 'alta' : 'media', `La IA falló en ${err.length} de ${last.length} sesiones de «${room.name}»`, {icon: 'code', label: 'La IA no respondió', what: 'En algunas sesiones la IA se quedó sin responder y el equipo no terminó.', hint: 'Revisa la cadena de IA de la Sala (js/ai.js y server/lib.js): qué proveedor falla y por qué (límite, clave o tiempo de espera) y que el respaldo entre de verdad.'}, errText(err[0]) || 'sin detalle', err);
     const tool = last.filter(x => (x.events || []).some(e => e.type === 'tool' && e.state === 'error'));
     if (tool.length) { const e = (tool[0].events || []).filter(e => e.type === 'tool' && e.state === 'error').slice(-1)[0] || {};
@@ -193,7 +193,7 @@
     if (inv.length >= 2) add('media', `El estratega no logró una estrategia válida en ${inv.length} sesiones`, {icon: 'code', label: 'Estrategias inválidas', what: 'El agente que escribe la estrategia la entregó con un formato que el motor de backtest no entiende.', hint: 'Revisa SPEC_GUIDE en js/rooms.js y parseSpec en js/tools.js: que la guía y el validador pidan exactamente lo mismo.'}, inv.map(x => when(x.at)).join(', '), inv);
     if (room.id === 'taller-bots' && C.user()) { const c = autoCfg(), a = SRV.auto;
       if (c.on !== false && a && Date.now() - (a.at || 0) > 8 * 36e5) add('alta', 'El Taller automático no ha corrido en más de 8 horas', kindOf('Taller'), 'Última vez hace ' + ago(a.at), [{at: a.at}]);
-      const st = a && a.status && a.status.taller || ''; if (/en espera/.test(st)) add('baja', 'El Taller automático está en espera', {icon: 'bots', label: 'Propuestas sin revisar', what: 'Tienes bots propuestos sin revisar en Nova Bot Lab; el Taller espera a que los revises para no llenarte de bots.', hint: 'Abre Nova Bot Lab y Agrega o Descarta las propuestas automáticas.'}, st, [{at: a.at}]);
+      const st = a && a.status && a.status.taller || ''; if (/en espera/.test(st)) add('baja', 'El Taller automático está en espera', {tuyo: true, icon: 'bots', label: 'Propuestas sin revisar', what: 'Tienes bots propuestos sin revisar en Nova Bot Lab (en la computadora); el Taller espera a que los revises para no llenarte de bots.', hint: 'Abre Nova Bot Lab y Agrega o Descarta las propuestas automáticas.'}, st, [{at: a.at}]);
       const auto = runs.filter(x => x.auto).slice(0, 8); if (auto.length >= 6 && !auto.some(x => x.outcome === 'propuesta')) add('baja', `Ningún bot pasó los filtros en las últimas ${auto.length} sesiones automáticas`, {icon: 'bots', label: 'Sin bots aprobados', what: 'El Taller sigue probando, pero ninguna estrategia pasó tus límites de riesgo.', hint: 'Revisa en la memoria del Taller por qué fallan y ajusta tus límites o los estilos que rota (server/plan.js).'}, auto.map(x => OUT[x.outcome] ? OUT[x.outcome][0] : x.outcome).join(' · '), auto); }
     if (room.auto && room.auto.on) { const lastAuto = runs.find(x => x.auto); const ref = (lastAuto && lastAuto.at) || room.updatedAt, tarde = room.auto.modo ? O.proxima(room.auto, ref, ref) + (room.auto.modo === 'horas' ? 5 : room.auto.everyHours + 3) * 36e5 < Date.now() : !lastAuto || Date.now() - lastAuto.at > (2 * room.auto.everyHours + 3) * 36e5; if (C.user() && tarde) add('media', `«${room.name}» no ha corrido sola`, kindOf('Taller'), lastAuto ? 'Última sesión automática ' + ago(lastAuto.at) : 'Todavía no hay sesiones automáticas', lastAuto ? [lastAuto] : []); }
     const rank = {alta: 0, media: 1, baja: 2}; return out.sort((x, y) => rank[x.sev] - rank[y.sev]);
@@ -221,7 +221,7 @@
     const s = SEV[i.sev] || SEV.media, d = devsOf(i.ev);
     return `<div class="rv-i ${s[1]}"><span class="rv-dot"></span><div class="rv-i-b"><div class="rv-i-t"><b>${esc(i.kind.label)}</b><span class="rv-sev ${s[1]}">${s[0]}</span>${i.status === 'nueva' ? '<span class="rv-tag new">nueva</span>' : ''}${d.map(x => `<span class="rv-tag">${esc(x)}</span>`).join('')}</div>
       <p>${esc(i.kind.what)}</p>
-      <div class="rv-i-x"><button type="button" class="btn sm pri" data-a="revPrompt" data-id="${esc(i.id)}">${ic('wand', 14)}Cómo arreglarlo</button><details><summary>Detalle</summary><small class="rv-i-s">${esc(i.title)}${i.first && i.status !== 'nueva' ? ' · desde ' + ago(i.first) : ''}</small><code>${esc(i.ev || '—')}</code><p class="rv-hint">${esc(i.kind.hint)}</p></details></div></div></div>`;
+      <div class="rv-i-x">${i.tuyo ? `<a class="btn sm pri" href="https://vortex-nexus.pages.dev/" target="_blank" rel="noopener">${ic('bots', 14)}Revisarlas en VORTEX</a>` : `<button type="button" class="btn sm pri" data-a="revPrompt" data-id="${esc(i.id)}">${ic('wand', 14)}Cómo arreglarlo</button>`}<details><summary>Detalle</summary><small class="rv-i-s">${esc(i.title)}${i.first && i.status !== 'nueva' ? ' · desde ' + ago(i.first) : ''}</small><code>${esc(i.ev || '—')}</code><p class="rv-hint">${esc(i.kind.hint)}</p></details></div></div></div>`;
   }
   function groupsHTML(list) {
     const g = new Map(); for (const i of list) { if (!g.has(i.group)) g.set(i.group, []); g.get(i.group).push(i); }
@@ -229,10 +229,10 @@
       return `<div class="rv-g glass ${st}" id="rg-${esc(i0.group.replace(/[^a-z0-9-]/gi, '_'))}" style="--c:${i0.ag.color}"><header>${av(i0.ag, 58)}<div><b>${esc(i0.groupName)}</b><small>${items.length} ${items.length === 1 ? 'falla' : 'fallas'}</small></div></header>${items.map(issueHTML).join('')}</div>`; }).join('');
   }
   function fixSection(list) {
-    revList = list;
+    revList = list.filter(i => !i.tuyo); // lo que decides tú (revisar propuestas) se ve aquí, pero no es una falla que arregle una IA
     return `<h3 class="mt rv-h">${ic('wrench', 17)}Qué hay que arreglar <small>${list.length ? 'lo más grave primero' : ''}</small></h3>
       ${list.length ? `<div class="rv-legend"><span class="rv-sev bad">${ic('oct', 12)}Grave: arréglalo ya</span><span class="rv-sev warn">${ic('tri', 12)}Media: pronto</span><span class="rv-sev info">${ic('info', 12)}Baja: cuando puedas</span></div>${groupsHTML(list)}
-        <div class="rv-all glass"><div><b>¿Quieres arreglar todo de un jalón?</b><small>Un solo prompt corto con las ${list.length} fallas, para pegarlo en Claude, ChatGPT o Gemini.</small></div><button type="button" class="btn pri" data-a="revPrompt" data-id="*">${ic('wand', 16)}Prompt para arreglar todo</button></div>`
+        ${revList.length ? `<div class="rv-all glass"><div><b>¿Quieres arreglar todo de un jalón?</b><small>Un solo prompt corto con ${revList.length === 1 ? 'la falla' : `las ${revList.length} fallas`}, para pegarlo en Claude, ChatGPT o Gemini.</small></div><button type="button" class="btn pri" data-a="revPrompt" data-id="*">${ic('wand', 16)}Prompt para arreglar todo</button></div>` : ''}`
         : `<div class="rv-empty glass">${ic('check', 30)}<b>Nada que arreglar</b><small>Todo lo revisado funciona.</small></div>`}`;
   }
   function heroHTML(list, okN, totN, sub, kpis) {

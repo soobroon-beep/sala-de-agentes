@@ -63,20 +63,36 @@ async function salaState() { const d = await getDoc('sala'); try { return d && d
 /* ───────── IA: SIEMPRE gratis y SIEMPRE la de tus apps personales ─────────
    Servidor de Nova Hub (la elegida en Configuración o la automática: Groq y Cloudflare) → Groq directo con la llave de este repo.
    Nunca usa la IA ni las llaves de VORTEX (es para el público), aunque el Taller corra en los Actions de ese repo.
-   Tampoco «Tu IA» (de pago): el modo automático corre 24/7 y gastaba saldo sin que usaras la app. ───────── */
+   Tampoco «Tu IA» (de pago): el modo automático corre 24/7 y gastaba saldo sin que usaras la app.
+   Si el servidor de Nova Hub contesta 503 es que TODAS sus IAs están en su límite o sin responder: se espera, se vuelve a pedir y,
+   si sigue igual, contesta la misma IA abierta sin cuenta que ya usa la app (js/ai.js), que no gasta el cupo de tus apps. ───────── */
+/* Último recurso: servicio público sin clave. Más lento y más simple, y a ratos contesta 402 (cupo de todos): por eso se le pregunta dos veces. */
+async function abierta(messages, {max, temperature, signal}) {
+  const t = AbortSignal.timeout(60e3), r = await fetch('https://text.pollinations.ai/openai', {method: 'POST', headers: {'content-type': 'application/json'}, signal: signal ? AbortSignal.any([signal, t]) : t,
+    body: JSON.stringify({model: 'openai-fast', messages, temperature, max_tokens: max})}); // igual que en la app; quien pide JSON ya lo saca del texto
+  if (!r.ok) throw new Error('error ' + r.status);
+  const j = await r.json(), text = String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  if (!text) throw new Error('respuesta vacía'); return {text, model: 'pollinations'};
+}
 let groqMod = null;
 let pick = ''; const setPick = v => { pick = String(v || ''); }; // la IA que elegiste en Configuración → IA de tus agentes
 const personalKey = () => /vortex/i.test(process.env.GITHUB_REPOSITORY || '') ? '' : process.env.GROQ_KEY || '';
 async function ai(messages, o = {}) {
   const spec = o.purpose === 'spec', json = o.purpose === 'json', errs = []; groqMod = groqMod || await import('../worker/groq.mjs');
   const ag = o.agent || {}, tibio = spec ? .3 : json ? .2 : ag.temp == null ? .5 : ag.temp; // cada agente puede traer su propia IA y creatividad
-  const nova = () => groqMod.openBackup(messages, {json, pick: ag.ia || pick, max: spec ? 1800 : json ? 1600 : 1100, temperature: tibio});
+  const max = spec ? 1800 : json ? 1600 : 1100, nova = () => groqMod.openBackup(messages, {json, pick: ag.ia || pick, max, temperature: tibio});
   const stop = e => { if (o.signal && o.signal.aborted) throw new Error('cancelado'); errs.push(e); };
   try { return await nova(); } catch (e) { stop('Nova Hub: ' + clip(e.message, 80)); }
   const key = personalKey();
   if (key) { try { return await groqMod.groqChat(key, messages, {temperature: spec || json ? .25 : .5, max: spec ? 2200 : 1400, json, maxWaitMs: 90e3, signal: o.signal}); } catch (e) { stop('Groq: ' + clip(e.message, 160)); } }
-  await new Promise(ok => setTimeout(ok, ai.wait)); if (o.signal && o.signal.aborted) throw new Error('cancelado'); // límite por minuto: se espera y se intenta una vez más
+  const espera = async () => { await new Promise(ok => setTimeout(ok, ai.wait)); if (o.signal && o.signal.aborted) throw new Error('cancelado'); };
+  await espera(); // límite por minuto: se espera y se intenta otra vez
   try { return await nova(); } catch (e) { stop('Nova Hub (2.º intento): ' + clip(e.message, 60)); }
+  const libre = () => abierta(messages, {max, temperature: tibio, signal: o.signal});
+  try { return await libre(); } catch (e) { stop('IA abierta: ' + clip(e.message, 60)); }
+  await espera(); // ya pasó más de un minuto completo desde el primer intento
+  try { return await nova(); } catch (e) { stop('Nova Hub (3.er intento): ' + clip(e.message, 60)); }
+  try { return await libre(); } catch (e) { stop('IA abierta (2.º intento): ' + clip(e.message, 60)); }
   throw new Error('Ninguna IA respondió (' + errs.join(' · ') + ')');
 }
 ai.wait = 45000;
