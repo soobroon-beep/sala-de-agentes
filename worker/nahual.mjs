@@ -331,7 +331,7 @@ const sinLlaves = v => Array.isArray(v) ? v.map(sinLlaves) : v && typeof v === '
 export function pestana(st, nombre = PESTANA) {
   st = obj(st); const T = Array.isArray(st.tabs) ? st.tabs : [], n = x => String(x && x.n || '').trim().toLowerCase(), t = T.find(x => n(x) === nombre.toLowerCase()); if (!t) return null;
   const c = Object.assign({}, st, obj(t.cfg)), snap = {}; for (const k of DIBUJA) if (c[k] !== undefined) snap[k] = sinLlaves(c[k]); snap.chartStyle = sinLlaves(obj(st.chartStyle)); snap.ctype = t.c || 'candles';
-  snap.pine = (Array.isArray(c.pine) ? c.pine : []).filter(x => x && x.sid && x.on !== false && !x.hide && x.sid !== 'cat:nova-atlas').map(sinLlaves); const btc = x => /^BTC[-_]?USDT?@[a-z]{2,12}$/.test(x || ''), sym = btc(t.s) ? t.s : (Array.isArray(st.symbols) ? st.symbols : []).find(btc) || 'BTCUSDT'; return {snap, tf: '1h', sym, luz: !!st.light}; // siempre 1 hora y el BTC de su exchange (el de la pestaña o el de su lista), aunque deje la pestaña en otra cosa: así las señales caen donde él las ve
+  snap.pine = (Array.isArray(c.pine) ? c.pine : []).filter(x => x && x.sid && x.on !== false && !x.hide && x.sid !== 'cat:nova-atlas').map(sinLlaves); return {snap, tf: '4h', luz: !!st.light}; // siempre 4 horas (él lo eligió), aunque deje la pestaña en otra cosa
 }
 async function leeGrafico(sa, uid) {
   const d = await fsGet(sa, `users/${uid}/data/cct_mobile`) || {}, st = J(d.stateZ ? await abreZ(d.stateZ) : d.state), tab = pestana(st); if (!tab) return {error: `No encontré tu pestaña ${PESTANA} en VORTEX`};
