@@ -134,6 +134,14 @@ export async function vueltaVortex(env, deps, {now = Date.now(), solo = ''} = {}
   if (Object.keys(toca).length || lim.length) await patch(sa, D(uid, 'msg'), toca, lim); await patch(sa, D(uid, 'srv'), {s: JSON.stringify(Object.assign({}, S, {at: now})), at: now}); return S;
 }
 
+/* ───────── revisión de conexiones: le pregunta a Buffer y a Meta en este momento; solo lee y nunca devuelve llaves ni nombres de cuentas ───────── */
+export async function salud(sec, X, now, q = buffer, M = meta) {
+  const b = obj(sec.bf), m = obj(sec.meta), e = J(X.srv.s); let vivas = null, err = '', me = ''; if (b.key) try { vivas = await bufferRedes(b.key, q); } catch (x) { err = clip(x.message, 120); } if (m.tok) try { await M(m.page + '?fields=id', m.tok); } catch (x) { me = clip(x.message, 120); }
+  const redes = Object.fromEntries(REDES.map(n => { const g = obj(obj(b.redes)[n]), v = vivas && vivas[n], via = camino(sec, n); return [n, {via, guardada: !!g.id, viva: via === 'meta' ? !me : !!(v && !v.caida), igual: via === 'meta' || !!(v && v.id === g.id), vortex: /vortex/i.test(via === 'meta' ? (n === 'ig' ? m.igName : m.pageName) || '' : (v || g).name || '')}]; }));
+  const cuenta = {}, movidas = [], sigue = []; for (const p of Object.values(X.items)) { const a = obj(X.act[p.id]), u = obj(X.pub[p.id]), st = estado(p, a, u, X.cfg); cuenta[st] = (cuenta[st] || 0) + 1; const R1 = Object.fromEntries(REDES.filter(n => u[n]).map(n => [n, {st: u[n].st, at: num(u[n].at), enlace: !!u[n].url, err: u[n].err || u[n].duda || ''}])); if (Object.keys(R1).length) movidas.push({ficha: p.ficha, redes: R1}); else if (st === 'programado') sigue.push({ficha: p.ficha, when: num(a.when) || num(u.when), ahora: !!a.now}); }
+  return {ok: true, buffer: {llave: !!b.key, err}, meta: {llave: !!m.tok, err: me}, redes, vuelta: {at: num(X.srv.at), hace: Math.round((now - num(X.srv.at)) / MIN), err: obj(e.err)}, cfg: {on: X.cfg.on, modo: X.cfg.modo, horas: X.cfg.horas}, cuenta, movidas, sigue: sigue.sort((p, r) => (p.when || 9e15) - (r.when || 9e15)).slice(0, 4)};
+}
+
 /* ───────── rutas /vxr/* (tu app) y /vxrsrv/* (el taller) ───────── */
 export async function vortexRoute(req, env, ctx, path, deps) {
   const now = Date.now(), H0 = Object.assign({'content-type': 'application/json', 'cache-control': 'no-store'}, deps.cors(req)), R = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: H0}), sa = saOf(env); if (!sa) return R({error: 'Servidor sin configurar'}, 503);
@@ -142,6 +150,7 @@ export async function vortexRoute(req, env, ctx, path, deps) {
     if (!await deps.trusted(req, env)) return R({error: 'No autorizado'}, 401); if (!uid) return R({ok: false});
     if (path === '/vxrsrv/vuelta' && req.method === 'POST') { await vueltaVortex(env, deps); return R({ok: true}); }
     if (path === '/vxrsrv/state') { const [items, act, pub, c] = await Promise.all(['items', 'act', 'pub', 'cfg'].map(rd)); if (!c.at) { Object.assign(c, DEFAULTS, {at: now}); await patch(sa, D(uid, 'cfg'), c); } /* él pidió dejarla encendida y cargada (30 dic 2026) */ return R({ok: true, items, act, pub, cfg: cleanCfg(c)}); }
+    if (path === '/vxrsrv/salud') { const [s, act, pub, v, items, c] = await Promise.all([secr(), rd('act'), rd('pub'), rd('srv'), rd('items'), rd('cfg')]); return R(await salud(s, {items: limpios(items), act, pub, srv: v, cfg: cleanCfg(c)}, now)); }
     if (path === '/vxrsrv/put' && req.method === 'POST') { const drop = (b.drop || []).filter(k => ID.test(k)).slice(0, 40); await patch(sa, D(uid, 'items'), Object.fromEntries(Object.entries(obj(b.items)).filter(([k]) => ID.test(k))), drop); await patch(sa, D(uid, 'act'), {}, drop); await patch(sa, D(uid, 'pub'), {}, drop); return R({ok: true}); }
     return R({error: 'No existe'}, 404);
   }

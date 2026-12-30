@@ -66,3 +66,7 @@ test('de punta a punta: conectas, el taller entrega, sale en las cuatro redes un
     const [, t] = await pide('/vxr/tuit', {text: '¿Funciona en el celular?', url: 'https://x.com/ana/status/1234567890'}); assert.ok(t.url.startsWith('https://x.com/intent/post?in_reply_to=1234567890&text=')); assert.equal(red.length, 6);
   } finally { globalThis.fetch = real; }
 });
+test('revisar conexiones: pregunta en vivo y no enseña llaves ni nombres', async () => {
+  const N = await load(), q = async (k, s) => /organizations/.test(s) ? {account: {organizations: [{id: 'o'}]}} : {channels: [{id: 'c1', name: 'vortex_app', service: 'twitter'}, {id: 'c2', name: 'otra', service: 'tiktok', isDisconnected: true}]}, r = await N.salud({bf: {key: 'SECRETA', redes: {x: {id: 'c1', name: 'vortex_app'}, tt: {id: 'c2', name: 'otra'}}}}, {items: {p_aaa: pza('p_aaa')}, act: {}, pub: {p_aaa: {x: {st: 'ok', at: 1, url: 'https://x.com/a'}}}, srv: {at: NOW - 6e5, s: '{}'}, cfg: N.cleanCfg({})}, NOW, q);
+  assert.deepEqual([r.redes.x.viva, r.redes.x.vortex, r.redes.tt.viva, r.redes.ig.via, r.vuelta.hace], [true, true, false, '', 10]); assert.equal(r.movidas[0].redes.x.st, 'ok'); assert.ok(!/SECRETA|vortex_app|otra/.test(JSON.stringify(r)));
+});

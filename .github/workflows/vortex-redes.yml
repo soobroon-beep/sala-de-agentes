@@ -7,6 +7,7 @@ on:
     inputs:
       ensayo: {description: 'Ensayo: prepara de prueba y lo deja aquí, sin tocar la sala', type: boolean, default: false}
       todo: {description: 'Cargar de una vez todas las publicaciones del banco', type: boolean, default: false}
+      revisa: {description: 'Solo revisar si las redes están bien conectadas', type: boolean, default: false}
       ficha: {description: 'Ensayo de una sola ficha (gravedad, dia, ecos, radar…)', type: string, default: ''}
 permissions:
   contents: read
@@ -26,7 +27,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22}
+      - name: Revisar conexiones
+        if: inputs.revisa
+        run: node server/vortex-redes/taller.js revisa
       - id: hay
+        if: ${{ !inputs.revisa }}
         name: ¿Hay algo que hacer?
         run: node server/vortex-redes/taller.js hay ${{ inputs.ensayo && 'ensayo' || '' }}
       - uses: actions/checkout@v4
