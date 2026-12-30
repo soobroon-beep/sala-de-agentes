@@ -31,7 +31,7 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 ## Crear y editar salas
 - Todo se puede hacer desde la app, sin pedírselo a la IA: una opción nueva (fuente, entrega, horario) se agrega en `js/opciones.js` y aparece sola en el editor, en Zelda y en el servidor.
 - Guiado: una pregunta por pantalla, poco texto y lo que casi nadie cambia en «Más opciones». No amontonar.
-- Con un prompt (`js/fabrica.js`): se escribe o se pega, y la sala se arma, se prueba y se guarda sola, con la torre de criaturas. Si lo pegado es JSON se usa tal cual.
+- Con un prompt (`js/fabrica.js`): se escribe o se pega, y la sala se arma, se prueba y se guarda sola. La animación cuenta lo que pasa (sus palabras entran en una estrella, de ahí sale el equipo como constelación, cada uno se enciende y al final se juntan): no agregar efectos que no signifiquen algo. La luz se dibuja en `js/brillo.js`. Si lo pegado es JSON se usa tal cual.
 - Todo agente se enciende al crearlo con una prueba real (`js/encender.js`): si algo no puede, se dice ahí mismo. Si la que falló fue la IA gratis, no se marca como falla del agente.
 - Publicar viene en «Yo la apruebo». «Que salga sola» solo si él lo elige o lo escribe con todas sus letras (`SIN_PEDIR`).
 - Las salas guardadas antes conservan su forma y su reloj (`motorDe`): sin opciones nuevas siguen en `server/taller.js`; con ellas trabajan en `server/salas.js`.
