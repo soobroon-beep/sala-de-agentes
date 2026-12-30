@@ -331,7 +331,7 @@ const sinLlaves = v => Array.isArray(v) ? v.map(sinLlaves) : v && typeof v === '
 export function pestana(st, nombre = PESTANA) {
   st = obj(st); const T = Array.isArray(st.tabs) ? st.tabs : [], n = x => String(x && x.n || '').trim().toLowerCase(), t = T.find(x => n(x) === nombre.toLowerCase()); if (!t) return null;
   const c = Object.assign({}, st, obj(t.cfg)), snap = {}; for (const k of DIBUJA) if (c[k] !== undefined) snap[k] = sinLlaves(c[k]); snap.chartStyle = sinLlaves(obj(st.chartStyle)); snap.ctype = t.c || 'candles';
-  snap.pine = (Array.isArray(c.pine) ? c.pine : []).filter(x => x && x.sid && x.on !== false && !x.hide && x.sid !== 'cat:nova-atlas').map(sinLlaves); return {snap, tf: String(t.i || '1h'), luz: !!st.light};
+  snap.pine = (Array.isArray(c.pine) ? c.pine : []).filter(x => x && x.sid && x.on !== false && !x.hide && x.sid !== 'cat:nova-atlas').map(sinLlaves); return {snap, tf: String(t.i || '1h'), sym: /^BTC[-_]?USDT?(@[a-z]{2,12})?$/.test(t.s || '') ? t.s : 'BTCUSDT', luz: !!st.light}; // mismo exchange que tu pestaña: así las señales caen en la misma vela
 }
 async function leeGrafico(sa, uid) {
   const d = await fsGet(sa, `users/${uid}/data/cct_mobile`) || {}, st = J(d.stateZ ? await abreZ(d.stateZ) : d.state), tab = pestana(st); if (!tab) return {error: `No encontré tu pestaña ${PESTANA} en VORTEX`};
