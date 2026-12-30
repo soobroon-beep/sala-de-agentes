@@ -105,8 +105,12 @@ export function colaYT({items, act, pub, cfg}, now) {
   return out;
 }
 /* Una publicación que no salió: ¿se guarda, se revisa a mano o de verdad falló? */
+/* 29 dic 2026: Buffer apagó «por ahora» la publicación automática de YouTube en el plan gratis. Nada se pierde: los videos se quedan guardados y se prueba una vez al día hasta que la reactive. */
+export const esPausa = e => /automatic publishing.{0,60}not available|notify me/i.test(e || '');
+export const enPausa = pub => { let p = 0, o = 0; for (const e of Object.values(obj(pub))) { const y = obj(obj(e).yt); if (y.pausa) p = Math.max(p, num(y.pausa)); if (y.st === 'ok' && !y.tu) o = Math.max(o, num(y.at)); } return p > o; };
 export function trasError(n, s, err, now) {
   s = obj(s); const k = num(s.n); err = clip(err, 160); if (dudoso(err)) return {st: 'toca', at: now, dudo: true, err: 'No se supo si salió. Revisa la red antes de publicarlo tú.'};
+  if (n === 'yt' && esPausa(err)) return {st: 'espera', at: now, n: Math.max(0, k - 1), lim: now + 21 * H, pausa: now};
   if (esLimite(err)) return n === 'yt' ? {st: 'espera', at: now, n: Math.max(0, k - 1), lim: now} : {st: 'espera', at: now, n: Math.max(0, k - 1), when: now + 6 * H};
   return n === 'yt' && k < 3 ? {st: 'espera', at: now, n: k, err} : {st: 'error', at: now, n: k, err};
 }
@@ -137,7 +141,7 @@ export async function bufferRedes(key, q = buffer) {
 }
 export function bufferInput(net, canal, p, texto, when) {
   const inp = {channelId: canal, text: texto, schedulingType: 'automatic', mode: 'customScheduled', dueAt: new Date(when).toISOString()};
-  if (p.media && p.media.url) inp.assets = p.media.foto ? [p.media.url].concat(p.media.mas || []).slice(0, 4).map(url => ({image: {url}})) : [{video: {url: p.media.url}}];
+  if (p.media && p.media.url) inp.assets = p.media.foto ? net === 'tt' && (p.media.tt || []).length ? p.media.tt.slice(0, 4).map(url => ({image: {url}})) : /* vertical, de 1080: TikTok no acepta más */ [p.media.url].concat(p.media.mas || []).slice(0, 4).map(url => ({image: {url}})) : [{video: {url: p.media.url}}];
   if (net === 'yt') inp.metadata = {youtube: {title: clip(p.titulo, 95), categoryId: '27', privacy: 'public', madeForKids: false, isAiGenerated: true, type: 'short'}};
   return inp;
 }
@@ -150,6 +154,21 @@ async function bufferManda(key, net, canal, p, texto, when) {
 export async function bufferMira(key, id, q = buffer) {
   const d = await q(key, 'query M($i:PostInput!){post(input:$i){status externalLink error{message}}}', {i: {id}}), t = obj(d.post), st = String(t.status || '').toLowerCase();
   if (st === 'sent') return Object.assign({st: 'ok'}, /^https:\/\//.test(t.externalLink || '') ? {url: t.externalLink} : {}); if (st === 'error') return {st: 'error', err: clip('Buffer: ' + (obj(t.error).message || 'la red no lo aceptó'), 160)}; return null;
+}
+
+/* Si un envío se cortó a la mitad, se le pregunta a Buffer si sí le llegó (lo usan Cripto Nahual y Vortex). → el post, null si no existe; si no se pudo saber, lanza error. `ya`: los que ya son de otra publicación */
+export const refsDe = pub => new Set(Object.values(obj(pub)).flatMap(e => Object.values(obj(e)).map(x => obj(x).ref)).filter(Boolean));
+export async function buscaBuffer(key, canal, desde, ya = new Set(), q = buffer) {
+  const o = await q(key, 'query{account{organizations{id name}}}');
+  for (const g of (obj(o.account).organizations || []).slice(0, 3)) { const c = await q(key, 'query C($i:ChannelsInput!){channels(input:$i){id name service isDisconnected}}', {i: {organizationId: g.id}}); if (!(c.channels || []).some(x => x.id === canal)) continue;
+    const d = await q(key, 'query B($i:PostsInput!){posts(first:20,input:$i){edges{node{id status createdAt channelId}}}}', {i: {organizationId: g.id, filter: {channelIds: [canal], startDate: new Date(desde - 24 * H).toISOString()}}}); if (!d.posts || !Array.isArray(d.posts.edges)) throw new Error('Buffer no contestó');
+    return d.posts.edges.map(x => obj(x.node)).filter(x => x.channelId === canal && !ya.has(x.id) && Date.parse(x.createdAt) >= desde - MIN).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0] || null; }
+  throw new Error('Buffer no enseñó esa red');
+}
+/* lo que se quedó a medias: si Buffer ya lo tenía, se sigue; si nunca le llegó, se manda otra vez. Nunca doble. */
+export async function retoma(X, now, busca, redes) {
+  for (const p of Object.values(X.items)) { const e = obj(X.pub[p && p.id]); for (const n of redes) { const s = obj(e[n]); if (s.st !== 'publicando' || now - num(s.at) < 6 * MIN) continue; let r; try { r = await busca(X.sec.bf.redes[n].id, num(s.at) - (n === 'yt' ? 16 * MIN : 0), refsDe(X.pub)); } catch { continue; } /* a YouTube se le anota la hora de su turno, hasta 15 min después */
+    if (r) e[n] = {st: 'enviando', ref: r.id, at: num(s.at), n: num(s.n), via: 'bf'}; else delete e[n]; await X.save(p.id); } }
 }
 
 /* ───────── YouTube (tu permiso de Google): comentarios y números ───────── */
@@ -230,21 +249,21 @@ export function agenda({items, act, pub, cfg}, now) {
 export async function publicaVuelta(env, X, now, via, solo = '') { // X = {items, act, pub, cfg, sec}; devuelve avisos
   const {pub, cfg, sec} = X, av = [], bf = obj(sec.bf), d = obj(sec.dc); let hechas = 0;
   /* lo que se quedó por el límite del día se guarda solo; lo que ya no es actual no sale */
-  for (const [id, p] of Object.entries(X.items)) { const e = obj(pub[id]); let c = false; for (const n of redesDe(p, X.act[id])) { const s = obj(e[n]), cad = caduca(p); if (s.st === 'error' && num(s.n) < 9 && esLimite(s.err)) { e[n] = trasError(n, s, s.err, now); if (n === 'yt') delete e[n].lim; c = true; } if (cad && now > cad && (obj(e[n]).st === 'espera' || (s.st === 'error' && num(s.n) < 9))) { e[n] = {st: 'paso', at: now}; c = true; } } if (c) await X.save(id); }
+  for (const [id, p] of Object.entries(X.items)) { const e = obj(pub[id]); let c = false; for (const n of redesDe(p, X.act[id])) { const s = obj(e[n]), cad = caduca(p); if (s.st === 'error' && num(s.n) < 9 && (esLimite(s.err) || (n === 'yt' && esPausa(s.err)))) { e[n] = trasError(n, s, s.err, now); if (n === 'yt') { delete e[n].lim; delete e[n].pausa; } c = true; } if (cad && now > cad && (obj(e[n]).st === 'espera' || (s.st === 'error' && num(s.n) < 9))) { e[n] = {st: 'paso', at: now}; c = true; } } if (c) await X.save(id); }
   const {plan, nuevos} = agenda(X, now); for (const id of nuevos) await X.save(id);
   const yt1 = !!(bf.key && obj(obj(bf.redes).yt).id && !bf.redes.yt.caida), sigue = yt1 && colaYT(X, now)[0], turnoYT = sigue && sigue.when <= now + 15 * MIN ? sigue : null; // si YouTube se desconecta, lo guardado espera
   if (turnoYT) plan.sort((x, y) => (y[0].id === turnoYT.id) - (x[0].id === turnoYT.id)); // el que tiene el turno pasa primero
   for (const [p, a, w] of plan) {
     if (solo && p.id !== solo) continue; const e = pub[p.id] = obj(pub[p.id]);
     if (!(a.now || w <= now) || hechas >= 2) continue; const quedan = redesDe(p, a).filter(n => { const s = obj(e[n]); return !s.st || (s.st === 'espera' && (n === 'yt' ? turnoYT && turnoYT.id === p.id : now >= num(s.when))) || (s.st === 'error' && num(s.n) < 3 && now - num(s.at) > 20 * MIN) || (s.st === 'publicando' && now - num(s.at) > 30 * MIN && !s.dudo); }); if (!quedan.length) continue;
-    hechas++; const guardo = []; for (const n of quedan) {
+    hechas++; const guardo = [], pausado = enPausa(pub); for (const n of quedan) {
       const s = e[n] = obj(e[n]); if (s.st === 'publicando') { e[n] = {st: 'toca', at: now, dudo: true, err: 'Se cortó a la mitad. Revisa si ya salió antes de publicarlo tú.'}; await X.save(p.id); continue; } // jamás se sube dos veces a ciegas
       const red = obj(obj(bf.redes)[n]), auto = n === 'dc' ? d.token && d.publica : bf.key && red.id && !red.caida, txt = n === 'x' ? cabeX(textoDe(p, a, n)) : textoDe(p, a, n), mal = insegura(txt);
       if (mal) { e[n] = {st: 'error', n: 9, at: now, err: 'No lo publiqué porque ' + mal + '. Edita el texto.'}; await X.save(p.id); av.push(p.titulo); continue; }
       if (!auto) { e[n] = Object.assign({st: 'toca', at: now}, red.caida ? {err: `${NOMBRE[n]} se desconectó en Buffer`} : {}); await X.save(p.id); continue; }
       if (n === 'yt' && !(turnoYT && turnoYT.id === p.id)) { e[n] = {st: 'espera', at: now, n: num(s.n)}; await X.save(p.id); continue; } // hoy ya hay uno en YouTube
       const at = n === 'yt' ? Math.max(now, turnoYT.when) : now; e[n] = {st: 'publicando', at, n: num(s.n) + 1}; await X.save(p.id);
-      try { const r = await via[n === 'dc' ? 'dc' : 'bf'](p, n, txt, at); e[n] = Object.assign({st: 'ok', at, n: num(s.n) + 1}, r); } catch (x) { e[n] = trasError(n, e[n], x.message, now); if (e[n].st === 'espera') guardo.push(n); }
+      try { const r = await via[n === 'dc' ? 'dc' : 'bf'](p, n, txt, at); e[n] = Object.assign({st: 'ok', at, n: num(s.n) + 1}, r); } catch (x) { e[n] = trasError(n, e[n], x.message, now); if (e[n].st === 'espera' && !(e[n].pausa && pausado)) guardo.push(n); } // la pausa se avisa una sola vez
       await X.save(p.id);
     }
     const de = k => quedan.filter(n => obj(e[n]).st === k), toca = de('toca'), err = de('error'); if (toca.length) av.push({title: 'Te toca publicar: ' + clip(p.titulo, 50), body: 'Es buena hora. Abre y compártelo en ' + toca.map(n => NOMBRE[n]).join(', ') + '.', tag: 'nahual-toca', url: APP}); if (err.length) av.push(avisoError(p, err, e));
@@ -257,7 +276,7 @@ const lista = L => L.map(n => NOMBRE[n]).join(', ').replace(/, ([^,]*)$/, ' y $1
 const completo = (p, a, e) => { const L = redesDe(p, a).map(n => obj(e[n]).st); return L.includes('ok') && L.every(s => ['ok', 'espera', 'paso'].includes(s)); };
 const dia = (t, now) => { const d = local(t), hoy = local(now).day; return `${d.day === hoy ? 'hoy' : d.day === addDays(hoy, 1) ? 'mañana' : 'el ' + new Intl.DateTimeFormat('es-MX', {weekday: 'long', day: 'numeric', timeZone: 'America/Mexico_City'}).format(t).replace(',', '')} a las ${new Intl.DateTimeFormat('es-MX', {hour: 'numeric', minute: '2-digit', timeZone: 'America/Mexico_City'}).format(t)}`; };
 const turnoDe = (p, X, now) => { const c = obj(X.pub[p.id]).yt, q = c && c.st === 'espera' && colaYT(X, now).find(x => x.id === p.id); return q ? dia(q.when, now) : ''; };
-const avisoGuarda = (p, L, X, now) => { const t = L.includes('yt') && turnoDe(p, X, now); return {title: 'Guardado para después', body: `${clip(p.titulo, 60)}. ${t ? `Sale en YouTube ${t}.` : `Se vuelve a intentar en ${lista(L)}.`}`, tag: 'nahual-guarda', url: APP}; };
+const avisoGuarda = (p, L, X, now) => { const t = L.includes('yt') && turnoDe(p, X, now); if (L.includes('yt') && obj(obj(X.pub[p.id]).yt).pausa) return {title: 'YouTube está en pausa', body: 'Buffer apagó por ahora YouTube automático en el plan gratis. Tus videos quedan guardados y salen solos cuando lo reactive.', tag: 'nahual-guarda', url: APP}; return {title: 'Guardado para después', body: `${clip(p.titulo, 60)}. ${t ? `Sale en YouTube ${t}.` : `Se vuelve a intentar en ${lista(L)}.`}`, tag: 'nahual-guarda', url: APP}; };
 const avisoOk = (p, L, X, now) => { const t = turnoDe(p, X, now); return {title: 'Ya se publicó', body: `${clip(p.titulo, 60)}, en ${lista(L)}.${t ? ` En YouTube sale ${t}.` : ''}`, tag: 'nahual-ok', url: APP}; }, avisoError = (p, L, e) => ({title: 'No salió en ' + lista(L), body: clip(p.titulo, 60) + '. ' + clip(obj(e[L[0]]).err, 160), tag: 'nahual-error', url: APP});
 /* Lo que Buffer aceptó pero todavía no confirma */
 export async function confirmaVuelta(X, now, mira) {
@@ -292,7 +311,7 @@ export async function vueltaNahual(env, deps, {now = Date.now()} = {}) {
   const old = J(s0.s), hoy = local(now).day, S = {vistos: obj(old.vistos), hoy: obj(old.hoy).d === hoy ? old.hoy : {d: hoy, n: 0}, ytAt: old.ytAt, ytDesde: old.ytDesde, num: old.num, salud: obj(old.salud), saludAt: old.saludAt, vence: old.vence, avisado: obj(old.avisado), toca: {}, err: {}};
   const items = limpios(I), X = {items, act, pub: P, cfg, sec, save: id => patch(sa, D(uid, 'pub'), {[id]: P[id]})}; let av = [];
   try { av = await saludVuelta(S, sec, now, d => patch(sa, SEC, d)); } catch (e) { console.warn('nahual salud', clip(e.message, 80)); }
-  if (suelta) { try { if (obj(sec.bf).key) av.push(...await confirmaVuelta(X, now, ref => bufferMira(sec.bf.key, ref))); av.push(...await publicaVuelta(env, X, now, viaDe(env, sec))); } catch (e) { S.err.pub = clip(e.message, 120); } finally { await suelta(); } }
+  if (suelta) { try { if (obj(sec.bf).key) await retoma(X, now, (canal, desde, ya) => buscaBuffer(sec.bf.key, canal, desde, ya), REDES.filter(n => n !== 'dc' && obj(obj(sec.bf.redes)[n]).id)); if (obj(sec.bf).key) av.push(...await confirmaVuelta(X, now, ref => bufferMira(sec.bf.key, ref))); av.push(...await publicaVuelta(env, X, now, viaDe(env, sec))); } catch (e) { S.err.pub = clip(e.message, 120); } finally { await suelta(); } }
   for (const [k, f] of [['dc', discordVuelta], ['yt', youtubeVuelta]]) try { await f(env, S, m0, sec, cfg, now); } catch (e) { S.err[k] = clip(e.message, 120); }
   try { await analistaVuelta(S, sec, now); } catch (e) { S.err.num = clip(e.message, 120); }
   const rev = Object.values(items).filter(p => estado(p, act[p.id], P[p.id], cfg, now) === 'revisar').length, l = local(now);
@@ -341,6 +360,14 @@ async function leeGrafico(sa, uid) {
   return {ok: true, tab, pro, mios};
 }
 
+/* revisión en vivo: solo lee; nunca devuelve llaves ni nombres de cuentas */
+export async function saludNahual(sec, X, now, q = buffer, d = dc) {
+  const b = obj(sec.bf), k = obj(sec.dc), redes = {}; let vivas = null, err = ''; if (b.key) try { vivas = await bufferRedes(b.key, q); } catch (x) { err = clip(x.message, 120); }
+  for (const n of REDES) if (n !== 'dc') redes[n] = {guardada: !!obj(obj(b.redes)[n]).id, viva: !!(vivas && vivas[n] && !vivas[n].caida)}; let v = false; if (k.token && k.publica) try { await d(k.token, '/channels/' + k.publica); v = true; } catch (x) { err = err || clip(x.message, 120); } redes.dc = {guardada: !!(k.token && k.publica), viva: v};
+  const cuenta = {}, movidas = [], sigue = []; for (const p of Object.values(X.items)) { const a = obj(X.act[p.id]), e = obj(X.pub[p.id]), st = estado(p, a, e, X.cfg, now); cuenta[st] = (cuenta[st] || 0) + 1; const L = REDES.filter(n => obj(e[n]).st), t = Math.max(0, ...L.map(n => num(e[n].at))); if (L.length) movidas.push({que: p.kind || (p.media ? 'video' : 'post'), hace_h: Math.round((now - t) / H * 10) / 10, t, redes: Object.fromEntries(L.map(n => [n, `${e[n].st}, hace ${Math.round((now - num(e[n].at)) / H * 10) / 10} h` + (e[n].err || e[n].duda ? ': ' + (e[n].err || e[n].duda) : '')]))}); else if (st === 'programado') sigue.push(num(a.when) || num(e.when)); }
+  return {ok: true, err, redes, cfg: {on: X.cfg.on, modo: X.cfg.modo, horasPost: X.cfg.horasPost, horasVideo: X.cfg.horasVideo, posts: X.cfg.posts, videos: X.cfg.videos}, avisos: {salud: Object.keys(obj(X.srv.salud)), err: obj(X.srv.err)}, cuenta, ytPausa: enPausa(X.pub), sigue: sigue.filter(Boolean).sort().slice(0, 4), movidas: movidas.sort((x, y) => y.t - x.t).slice(0, 8)};
+}
+
 /* ───────── rutas /nahual/* (tu app) y /nsrv/* (el servidor que hace los videos) ───────── */
 export async function nahualRoute(req, env, ctx, path, deps) {
   const now = Date.now(), H0 = Object.assign({'content-type': 'application/json', 'cache-control': 'no-store'}, deps.cors(req)), R = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: H0}), sa = saOf(env); if (!sa) return R({error: 'Servidor sin configurar'}, 503);
@@ -349,6 +376,7 @@ export async function nahualRoute(req, env, ctx, path, deps) {
   if (path.startsWith('/nsrv/')) {
     if (!await deps.trusted(req, env)) return R({error: 'No autorizado'}, 401); if (!uid) return R({ok: false});
     if (path === '/nsrv/state') { const [items, act, pub, c, s, long] = await Promise.all(['items', 'act', 'pub', 'cfg', 'srv', 'long'].map(rd)); return R({ok: !!c.at, items, act, pub, cfg: cleanCfg(c), srv: J(s.s), long}); }
+    if (path === '/nsrv/salud') { const [s, items, act, pub, c, v] = await Promise.all([fsGet(sa, SEC).then(x => x || {}), rd('items'), rd('act'), rd('pub'), rd('cfg'), rd('srv')]); return R(await saludNahual(s, {items: limpios(items), act, pub, cfg: cleanCfg(c), srv: J(v.s)}, now)); }
     if (path === '/nsrv/grafico') return R(await leeGrafico(sa, uid));
     if (path === '/nsrv/put' && req.method === 'POST') { const ok = (o, rx) => Object.fromEntries(Object.entries(obj(o)).filter(([k]) => rx.test(k))); await patch(sa, D(uid, 'items'), ok(b.items, /^p_[a-z0-9_]{3,60}$/), (b.drop || []).filter(k => /^p_[a-z0-9_]{3,60}$/.test(k)).slice(0, 60)); await patch(sa, D(uid, 'act'), {}, (b.dropAct || []).filter(k => /^p_[a-z0-9_]{3,60}$/.test(k)).slice(0, 60)); await patch(sa, D(uid, 'pub'), {}, (b.dropPub || []).filter(k => /^p_[a-z0-9_]{3,60}$/.test(k)).slice(0, 60)); await patch(sa, D(uid, 'long'), ok(b.long, /^v_[A-Za-z0-9_]{6,100}$/)); return R({ok: true}); }
     if (path === '/nsrv/push' && req.method === 'POST') { const n = await pushAll(env, (Array.isArray(b.msgs) ? b.msgs : []).slice(0, 3).map(m => ({title: clip(m.title, 80), body: clip(m.body, 200), tag: 'nahual', url: APP}))); return R({ok: true, sent: n}); }
@@ -366,7 +394,7 @@ export async function nahualRoute(req, env, ctx, path, deps) {
   const state = async () => {
     const [items, act, pub, msg, s, c, long, sec, use] = await Promise.all([rd('items'), rd('act'), rd('pub'), rd('msg'), rd('srv'), rd('cfg'), rd('long'), secr(), fsGet(sa, `users/${uid}/data/usage`).catch(() => null)]), cfg = cleanCfg(c), t = Date.now(), srv = J(s.s), d = obj(sec.dc), bf = obj(sec.bf), y = obj(sec.yt), g = obj(sec.gd), mal = (k, o) => { const x = obj(obj(srv.salud)[k]); return x.m && num(x.at) > num(o.at) ? x.m : ''; }, cola = colaYT({items: limpios(items), act, pub, cfg}, t), turnos = Object.fromEntries(cola.map(q => [q.id, q.when])), subs = await subsDe(env, 'nova');
     return {ok: true, setup: !!c.at, now: t, cfg, push: subs.length, items: Object.values(items).filter(p => p && p.id).map(p => { const a = obj(act[p.id]), e = obj(pub[p.id]); return Object.assign({}, p, {st: estado(p, a, e, cfg, t), when: num(a.when) || num(e.when), ytw: num(turnos[p.id]), nets: redesDe(p, a), todas: p.nets, txt: Object.fromEntries((p.nets || []).map(n => [n, textoDe(p, a, n)])), pub: Object.fromEntries(REDES.filter(n => e[n]).map(n => [n, e[n]])), nota: a.note || ''}); }),
-      msgs: Object.values(msg).filter(m => m && m.id && m.st !== 'nada').sort((p, q) => q.at - p.at).slice(0, 80), long: Object.values(long).filter(v => v && v.id).sort((p, q) => q.at - p.at).slice(0, 12), ytLibre: Math.max(libreYT(pub), cola.length ? cola[cola.length - 1].when + YT_CADA : 0), srv: {at: num(srv.at), num: srv.num || null, err: srv.err || {}, hoy: srv.hoy || {}}, uso: resumeUso(use),
+      msgs: Object.values(msg).filter(m => m && m.id && m.st !== 'nada').sort((p, q) => q.at - p.at).slice(0, 80), long: Object.values(long).filter(v => v && v.id).sort((p, q) => q.at - p.at).slice(0, 12), ytPausa: enPausa(pub), ytLibre: Math.max(libreYT(pub), cola.length ? cola[cola.length - 1].when + YT_CADA : 0), srv: {at: num(srv.at), num: srv.num || null, err: srv.err || {}, hoy: srv.hoy || {}}, uso: resumeUso(use),
       con: {dc: d.token ? {name: d.name, app: d.app, guild: d.guildName || '', canales: d.canales || [], publica: d.publica || '', oye: d.oye || [], mal: mal('dc', d)} : null, bf: bf.key ? {redes: Object.fromEntries(Object.entries(obj(bf.redes)).map(([k, v]) => [k, v.name])), caidas: Object.entries(obj(bf.redes)).filter(([, v]) => v.caida).map(([k]) => k), mal: mal('bf', bf)} : null, yt: y.refresh ? {name: y.name, vence: num(y.vence), mal: mal('yt', y)} : null, gd: g.refresh ? {vence: num(g.vence), mal: mal('gd', g)} : null, gcli: !!((y.id && y.secret) || (g.id && g.secret))}};
   };
   if (req.method === 'GET') return op === 'state' ? R(await state()) : R({error: 'No existe'}, 404);

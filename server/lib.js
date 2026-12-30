@@ -64,8 +64,8 @@ async function salaState() { const d = await getDoc('sala'); try { return d && d
    Servidor de Nova Hub (la elegida en Configuración o la automática: Groq y Cloudflare) → Groq directo con la llave de este repo.
    Nunca usa la IA ni las llaves de VORTEX (es para el público), aunque el Taller corra en los Actions de ese repo.
    Tampoco «Tu IA» (de pago): el modo automático corre 24/7 y gastaba saldo sin que usaras la app.
-   Si el servidor de Nova Hub contesta 503 es que TODAS sus IAs están en su límite (casi siempre por minuto): se espera, se vuelve a pedir y,
-   si sigue igual, contesta la misma IA abierta sin cuenta que ya usa la app (js/ai.js), que no comparte cupo con nadie. ───────── */
+   Si el servidor de Nova Hub contesta 503 es que TODAS sus IAs están en su límite o sin responder: se espera, se vuelve a pedir y,
+   si sigue igual, contesta la misma IA abierta sin cuenta que ya usa la app (js/ai.js), que no gasta el cupo de tus apps. ───────── */
 /* Último recurso: servicio público sin clave. Más lento y más simple, y a ratos contesta 402 (cupo de todos): por eso se le pregunta dos veces. */
 async function abierta(messages, {max, temperature, signal}) {
   const t = AbortSignal.timeout(60e3), r = await fetch('https://text.pollinations.ai/openai', {method: 'POST', headers: {'content-type': 'application/json'}, signal: signal ? AbortSignal.any([signal, t]) : t,

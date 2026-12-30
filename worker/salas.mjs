@@ -18,12 +18,12 @@ class Aviso extends Error { constructor(m, st = 422) { super(m); this.st = st; }
 /* ───────── publicar: arma la pieza que entra a la fila de Cripto Nahual (pura, con pruebas) ───────── */
 const TF = ['15m', '1h', '4h', '1d'], hhmm = h => /^([01]\d|2[0-3]):[0-5]\d$/.test(h || '') ? h : '';
 export function pieza(b, items, now) {
-  const sala = safeId(b.sala || '').slice(0, 30), dia = local(now).day, nets = arr(b.nets).includes('x') ? ['x', 'dc'] : ['dc'], g = obj(b.grafico); // todo lo que va a X va también a Discord
+  const sala = safeId(b.sala || '').slice(0, 30), dia = local(now).day, g = obj(b.grafico), nets = arr(b.nets).includes('x') ? g.sym ? ['tt', 'x', 'dc'] : ['x', 'dc'] : ['dc']; // todo lo que va a X va también a Discord y, si lleva gráfico, a TikTok (no acepta puro texto)
   if (!sala) throw new Aviso('Falta la sala', 400);
   const id = 'p_sala_' + hash(sala + '|' + (b.run || now) + '|redes').toLowerCase().replace(/[^a-z0-9]/g, ''), max = Math.max(1, Math.min(6, Math.round(num(b.max)) || 2));
   if (obj(items)[id]) return {ya: true, id};
   const hoy = Object.values(obj(items)).filter(p => p && p.sala === sala && local(num(p.at)).day === dia).length; if (hoy >= max) return {tope: max};
-  const txt = {}; for (const n of nets) { const t = clip(obj(b.txt)[n] || obj(b.txt).dc || obj(b.txt).x, n === 'x' ? 600 : 1800); if (!t) throw new Aviso('La publicación viene vacía'); const mal = insegura(t); if (mal) throw new Aviso(`No la mandé porque el texto ${mal}`); txt[n] = n === 'x' ? cabeX(t) : t; }
+  const txt = {}; for (const n of nets) { const t = clip(obj(b.txt)[n] || (n === 'tt' && obj(b.txt).x) || obj(b.txt).dc || obj(b.txt).x, n === 'x' ? 600 : 1800); if (!t) throw new Aviso('La publicación viene vacía'); const mal = insegura(t); if (mal) throw new Aviso(`No la mandé porque el texto ${mal}`); txt[n] = n === 'x' ? cabeX(t) : t; }
   const auto = b.modo === 'solo', p = {id, kind: 'sala', sala, titulo: clip(b.titulo, 90) || 'De tu sala', por: `De tu sala «${clip(b.nombre, 40)}»`, nets, txt, at: now, ok: auto}; if (auto) p.auto = true;
   const h = hhmm(b.hora); if (g.sym || b.sale === 'ya') p.when = now; else if (b.sale === 'hora' && h) { const t = localMs(dia, h); p.when = t > now + MIN ? t : localMs(addDays(dia, 1), h); }
   if (g.sym) { if (!/^[A-Z0-9]{2,16}USDT$/.test(g.sym) || !TF.includes(g.tf)) throw new Aviso('Moneda o temporalidad no válida', 400); p.pide = {sym: g.sym, tf: g.tf, lectura: g.lectura === true}; }

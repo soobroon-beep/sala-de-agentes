@@ -1,5 +1,5 @@
 /* SALA «VORTEX» · las redes propias de la app (X, Instagram, Facebook y TikTok). Aparte de Cripto Nahual: otras cuentas, otro contenido y otros documentos.
-   · Publicador: 2 al día, solo. X y TikTok por Buffer (plan gratis); Instagram y Facebook directo con Meta, o por Buffer si no conectaste Meta.
+   · Publicador: solo, las veces al día que él eligió: con foto o video en todas las redes (horas) y de puro texto en X (horasX, de vortex-frases.mjs). X y TikTok por Buffer (plan gratis); Instagram y Facebook directo con Meta, o por Buffer si no conectaste Meta.
    · Comunidad: contesta sola los comentarios de Instagram y Facebook, y dice que es automática. En X la respuesta se deja escrita y se manda con un toque (contestar solo allá cuesta dinero).
    Lo que se publica lo hace server/vortex-redes/ (GitHub Actions) con la app de verdad. El repo de VORTEX solo se lee.
    PRIVACIDAD: repo público, no se escribe ningún dato en los registros. Las llaves viven en exito/vortexredes (solo servidor) y nunca salen a la app.
@@ -9,15 +9,18 @@ import {pushAll} from './webpush.mjs';
 import {groqJSON} from './groq.mjs';
 import {local, hash, isOTP} from './zelda.mjs';
 import {SABER} from './nahual-saber.mjs';
-import {patch, turno, buffer, bufferMira, insegura, largoX, cabeX, hueco, MIN, H, DAY} from './nahual.mjs';
+import {siembra} from './vortex-frases.mjs';
+import {patch, turno, buffer, bufferMira, insegura, largoX, cabeX, hueco, MIN, H, DAY, buscaBuffer, retoma, refsDe} from './nahual.mjs';
 
 export const REDES = ['x', 'ig', 'fb', 'tt'], NOMBRE = {x: 'X', ig: 'Instagram', fb: 'Facebook', tt: 'TikTok'};
 const APP = 'https://soobroon-beep.github.io/sala-de-agentes/#/vortex', SEC = 'exito/vortexredes', D = (uid, n) => `users/${uid}/data/vxr_${n}`, FB = 'https://graph.facebook.com/v26.0', ID = /^p_[a-z0-9_]{3,60}$/;
 const num = v => { const n = +v; return isFinite(n) ? n : 0; }, obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}, clip = (s, n) => { s = String(s == null ? '' : s).trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; }, J = s => { try { return typeof s === 'string' ? JSON.parse(s) : s || {}; } catch { return {}; } };
 
 /* ───────── ajustes y estado de cada pieza ───────── */
-export const DEFAULTS = {on: true, modo: 'auto', horas: ['11:00', '18:30'], responde: 'solo', avisar: true};
-export function cleanCfg(c) { c = obj(c); const h = [...new Set((Array.isArray(c.horas) ? c.horas : DEFAULTS.horas).filter(t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || '')))].sort().slice(0, 3); return {on: c.on !== false, modo: c.modo === 'aprobar' ? 'aprobar' : 'auto', horas: h.length ? h : DEFAULTS.horas, responde: ['solo', 'aprobar', 'no'].includes(c.responde) ? c.responde : 'solo', avisar: c.avisar !== false}; }
+export const DEFAULTS = {on: true, modo: 'auto', horas: ['11:00', '18:30'], horasX: ['09:00', '15:00'], responde: 'solo', avisar: true};
+const MAXDIA = 4, horario = (v, d) => { if (!Array.isArray(v)) return d; const h = [...new Set(v.filter(t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || '')))].sort().slice(0, MAXDIA); return h.length || !v.length ? h : d; }; // lista vacía = ninguna al día
+export function cleanCfg(c) { c = obj(c); return {on: c.on !== false, modo: c.modo === 'aprobar' ? 'aprobar' : 'auto', horas: horario(c.horas, DEFAULTS.horas), horasX: horario(c.horasX, DEFAULTS.horasX), responde: ['solo', 'aprobar', 'no'].includes(c.responde) ? c.responde : 'solo', avisar: c.avisar !== false}; }
+export const esTexto = p => obj(p).kind === 'texto';
 export const redesDe = (p, a) => REDES.filter(r => (p.nets || REDES).includes(r) && (!Array.isArray(obj(a).nets) || a.nets.includes(r)));
 export const textoDe = (p, a, n) => String(obj(obj(a).txt)[n] ?? obj(p.txt)[n] ?? '');
 const FIN = ['ok', 'paso'], ANDA = ['publicando', 'procesa', 'enviando'];
@@ -27,8 +30,8 @@ export function estado(p, a, pub, cfg) { // revisar · programado · parte · pu
 }
 /* a qué hora sale cada una: en orden, una por horario */
 export function agenda({items, act, pub, cfg}, now) {
-  const L = Object.values(items).filter(p => p && p.id && ['programado', 'parte'].includes(estado(p, act[p.id], pub[p.id], cfg))).sort((a, b) => num(a.at) - num(b.at)), w0 = p => { const a = obj(act[p.id]); const e = obj(pub[p.id]), w = num(e.when); return a.now ? num(a.at) || now : num(a.when) || (w && now - w > 6 * H && !REDES.some(n => e[n]) ? 0 : w); } /* si se le pasó la hora sin salir (redes sin conectar), toma otro horario: nunca salen todas de golpe */, oc = L.map(w0).filter(Boolean), nuevos = [], plan = [];
-  for (const p of L) { let w = w0(p); if (!w) { w = hueco(cfg.horas, oc, now); oc.push(w); pub[p.id] = Object.assign(obj(pub[p.id]), {when: w}); nuevos.push(p.id); } plan.push([p, obj(act[p.id]), w]); } return {plan: plan.sort((a, b) => a[2] - b[2]), nuevos};
+  const L = Object.values(items).filter(p => p && p.id && ['programado', 'parte'].includes(estado(p, act[p.id], pub[p.id], cfg))).sort((a, b) => num(a.at) - num(b.at)), w0 = p => { const a = obj(act[p.id]); const e = obj(pub[p.id]), w = num(e.when); return a.now ? num(a.at) || now : num(a.when) || (w && now - w > 6 * H && !REDES.some(n => e[n]) ? 0 : w); } /* si se le pasó la hora sin salir (redes sin conectar), toma otro horario: nunca salen todas de golpe */, oc = {}, nuevos = [], plan = [], tipo = p => esTexto(p) ? 'horasX' : 'horas'; for (const k of ['horas', 'horasX']) oc[k] = L.filter(p => tipo(p) === k).map(w0).filter(Boolean); // cada tipo lleva sus propios horarios
+  for (const p of L) { let w = w0(p); if (!w) { const k = tipo(p); if (!cfg[k].length) { if (num(obj(pub[p.id]).when)) pub[p.id] = Object.assign({}, pub[p.id], {when: 0}); continue; } /* eligió ninguna al día: se queda guardada */ w = hueco(cfg[k], oc[k], now); oc[k].push(w); pub[p.id] = Object.assign(obj(pub[p.id]), {when: w}); nuevos.push(p.id); } plan.push([p, obj(act[p.id]), w]); } return {plan: plan.sort((a, b) => a[2] - b[2]), nuevos};
 }
 
 /* ───────── Buffer (X y TikTok; también Instagram y Facebook si no hay Meta) ───────── */
@@ -38,23 +41,11 @@ export async function bufferRedes(key, q = buffer) {
 }
 const foto = (p, n) => n === 'tt' ? p.media.tt || p.media.alta : n === 'ig' ? p.media.alta : p.media.ancha; // TikTok no acepta imágenes de más de 1080
 export function bufferInput(n, canal, p, texto, when) {
-  const v = p.media.video, i = {channelId: canal, text: texto, schedulingType: 'automatic', mode: 'customScheduled', dueAt: new Date(when).toISOString(), assets: [v ? {video: {url: v}} : {image: {url: foto(p, n)}}]};
+  const i = {channelId: canal, text: texto, schedulingType: 'automatic', mode: 'customScheduled', dueAt: new Date(when).toISOString()}; if (!p.media) return i; const v = p.media.video; i.assets = [v ? {video: {url: v}} : {image: {url: foto(p, n)}}];
   if (n === 'ig') i.metadata = {instagram: {type: v ? 'reel' : 'post', shouldShareToFeed: true}}; if (n === 'fb') i.metadata = {facebook: {type: v ? 'reel' : 'post'}}; return i;
 }
 async function porBuffer(sec, p, n, texto, now) {
   const d = await buffer(sec.bf.key, 'mutation P($i:CreatePostInput!){createPost(input:$i){... on PostActionSuccess{post{id status}} ... on MutationError{message}}}', {i: bufferInput(n, sec.bf.redes[n].id, p, texto, now + 2 * MIN)}), r = obj(d.createPost); if (!r.post) throw new Error('Buffer: ' + clip(r.message || 'no aceptó la publicación', 160)); return {st: 'enviando', via: 'bf', ref: r.post.id};
-}
-
-/* Si el envío se cortó a la mitad, se le pregunta a Buffer si la publicación sí le llegó. → el post, null si no existe, o lanza error si no se pudo saber */
-export async function buscaBuffer(key, canal, desde, q = buffer) {
-  const o = await q(key, 'query{account{organizations{id name}}}'); let suya = 0, r = null;
-  for (const g of (obj(o.account).organizations || []).slice(0, 3)) { const c = await q(key, 'query C($i:ChannelsInput!){channels(input:$i){id name service isDisconnected}}', {i: {organizationId: g.id}}); if (!(c.channels || []).some(x => x.id === canal)) continue; suya = 1;
-    const d = await q(key, 'query B($i:PostsInput!){posts(first:20,input:$i){edges{node{id status createdAt channelId}}}}', {i: {organizationId: g.id, filter: {channelIds: [canal], startDate: new Date(desde - DAY).toISOString()}}}); r = (obj(d.posts).edges || []).map(x => obj(x.node)).filter(x => x.channelId === canal && Date.parse(x.createdAt) >= desde - MIN).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0] || null; break; }
-  if (!suya) throw new Error('Buffer no enseñó esa red'); return r;
-}
-/* lo que se quedó a medias: si Buffer ya lo tenía, se sigue; si nunca le llegó, se manda otra vez. Nunca doble. */
-export async function retoma(X, now, busca) {
-  for (const p of Object.values(X.items)) { const e = obj(X.pub[p.id]); for (const n of REDES) { const s = obj(e[n]); if (s.st !== 'publicando' || camino(X.sec, n) !== 'bf' || now - num(s.at) < 6 * MIN) continue; let r; try { r = await busca(X.sec.bf.redes[n].id, num(s.at)); } catch { continue; } if (r) e[n] = {st: 'enviando', via: 'bf', ref: r.id, at: num(s.at), n: num(s.n)}; else delete e[n]; await X.save(p.id); } }
 }
 
 /* ───────── Meta (Instagram y Facebook) ───────── */
@@ -132,13 +123,19 @@ async function comunidad(env, S, M, sec, cfg, now) {
 /* ───────── la vuelta de cada 10 minutos ───────── */
 /* corre en su propia llamada (servicio YO) para no compartir el cupo de Cripto Nahual */
 export async function llamaVortex(env, deps) { if (!env.YO || !env.MEDIA_KEY) return vueltaVortex(env, deps); const r = await env.YO.fetch('https://sala/vxrsrv/vuelta', {method: 'POST', headers: {'x-key': env.MEDIA_KEY}}); if (!r.ok) throw new Error('vuelta ' + r.status); }
-const limpios = I => Object.fromEntries(Object.entries(I).filter(([k, v]) => ID.test(k) && v && v.id && v.media));
+/* los posts de texto se preparan aquí mismo: siempre dos días por delante. Los viejos se quitan cuando ya hay muchos (la frase más vieja vuelve a salir) */
+async function llena(sa, uid, X, now) {
+  const L = Object.values(X.items).filter(esTexto), quedan = L.filter(p => ['revisar', 'programado'].includes(estado(p, X.act[p.id], X.pub[p.id], X.cfg))).length, mas = siembra(X.items, quedan, X.cfg.horasX.length, now), viejos = L.filter(p => ['publicado', 'descartado'].includes(estado(p, X.act[p.id], X.pub[p.id], X.cfg))).sort((a, b) => b.at - a.at).slice(80).map(p => p.id);
+  if (!mas.length && !viejos.length) return; for (const p of mas) X.items[p.id] = p; await patch(sa, D(uid, 'items'), Object.fromEntries(mas.map(p => [p.id, p])), viejos); if (viejos.length) { await patch(sa, D(uid, 'act'), {}, viejos); await patch(sa, D(uid, 'pub'), {}, viejos); for (const k of viejos) { delete X.items[k]; delete X.act[k]; delete X.pub[k]; } }
+}
+const limpios = I => Object.fromEntries(Object.entries(I).filter(([k, v]) => ID.test(k) && v && v.id && (v.media || esTexto(v))));
 export async function vueltaVortex(env, deps, {now = Date.now(), solo = ''} = {}) {
   const sa = saOf(env); if (!sa) return null; const uid = (await deps.config(sa)).uid; if (!uid) return null; const c0 = await fsGet(sa, D(uid, 'cfg')); if (!c0 || !c0.at) return null; const cfg = cleanCfg(c0); if (!cfg.on) return null;
   const suelta = await turno(sa, uid, now, 4 * MIN, D(uid, 'turno')); if (!suelta) return null; const rd = n => fsGet(sa, D(uid, n)).then(x => x || {});
   const [I, act, pub, M, s0, sec] = await Promise.all([rd('items'), rd('act'), rd('pub'), rd('msg'), rd('srv'), fsGet(sa, SEC).then(x => x || {})]), old = J(s0.s), hoy = local(now).day, S = {desde: num(old.desde), hoy: obj(old.hoy).d === hoy ? old.hoy : {d: hoy, n: 0}, saludAt: num(old.saludAt), avisado: obj(old.avisado), err: {}}, X = {items: limpios(I), act, pub, cfg, sec, save: id => patch(sa, D(uid, 'pub'), {[id]: pub[id]})}; let av = [], toca = {};
+  try { await llena(sa, uid, X, now); } catch (e) { S.err.txt = clip(e.message, 120); }
   try { const b = obj(sec.bf); if (b.key && now - S.saludAt > 3 * H) { S.saludAt = now; const r = await bufferRedes(b.key).catch(() => null); if (r && JSON.stringify(r) !== JSON.stringify(obj(b.redes))) { b.redes = r; await patch(sa, SEC, {bf: b}); } }
-    if (sec.bf) await retoma(X, now, (canal, desde) => buscaBuffer(sec.bf.key, canal, desde)); await confirma(X, now, (n, e) => e.via === 'meta' ? miraMeta(sec.meta, n, e) : bufferMira(sec.bf.key, e.ref)); av = await publica(X, now, {bf: (p, n, t) => porBuffer(sec, p, n, t, now), meta: (p, n, t) => porMeta(sec.meta, p, n, t)}, solo); } catch (e) { S.err.pub = clip(e.message, 120); } finally { await suelta(); }
+    if (sec.bf) await retoma(X, now, (canal, desde, ya) => buscaBuffer(sec.bf.key, canal, desde, ya), REDES.filter(n => camino(sec, n) === 'bf')); await confirma(X, now, (n, e) => e.via === 'meta' ? miraMeta(sec.meta, n, e) : bufferMira(sec.bf.key, e.ref)); av = await publica(X, now, {bf: (p, n, t) => porBuffer(sec, p, n, t, now), meta: (p, n, t) => porMeta(sec.meta, p, n, t)}, solo); } catch (e) { S.err.pub = clip(e.message, 120); } finally { await suelta(); }
   if (!solo) try { toca = await comunidad(env, S, M, sec, cfg, now); } catch (e) { S.err.com = clip(e.message, 120); }
   const tuyos = Object.values(toca).filter(m => m.st === 'tuyo').length; if (tuyos) av.push({title: tuyos === 1 ? 'VORTEX: un comentario te necesita' : `VORTEX: ${tuyos} comentarios te necesitan`, body: 'No quise inventar la respuesta.', tag: 'vortexred-msg', url: APP + '/comentarios'});
   const rev = Object.values(X.items).filter(p => estado(p, act[p.id], pub[p.id], cfg) === 'revisar').length; if (rev && S.avisado.rev !== hoy && local(now).h >= 9) { av.push({title: `VORTEX: ${rev} por aprobar`, body: 'Míralas y di Sí o No.', tag: 'vortexred-revisar', url: APP}); S.avisado.rev = hoy; }
@@ -150,9 +147,9 @@ export async function vueltaVortex(env, deps, {now = Date.now(), solo = ''} = {}
 export async function salud(sec, X, now, q = buffer, M = meta) {
   const b = obj(sec.bf), m = obj(sec.meta), e = J(X.srv.s); let vivas = null, err = '', me = ''; if (b.key) try { vivas = await bufferRedes(b.key, q); } catch (x) { err = clip(x.message, 120); } if (m.tok) try { await M(m.page + '?fields=id', m.tok); } catch (x) { me = clip(x.message, 120); }
   const redes = Object.fromEntries(REDES.map(n => { const g = obj(obj(b.redes)[n]), v = vivas && vivas[n], via = camino(sec, n); return [n, {via, guardada: !!g.id, viva: via === 'meta' ? !me : !!(v && !v.caida), igual: via === 'meta' || !!(v && v.id === g.id), vortex: /vortex/i.test(via === 'meta' ? (n === 'ig' ? m.igName : m.pageName) || '' : (v || g).name || '')}]; }));
-  const cuenta = {}, movidas = [], sigue = []; for (const p of Object.values(X.items)) { const a = obj(X.act[p.id]), u = obj(X.pub[p.id]), st = estado(p, a, u, X.cfg); cuenta[st] = (cuenta[st] || 0) + 1; const R1 = Object.fromEntries(REDES.filter(n => u[n]).map(n => [n, {st: u[n].st, at: num(u[n].at), enlace: !!u[n].url, err: u[n].err || u[n].duda || ''}])); if (Object.keys(R1).length) movidas.push({ficha: p.ficha, redes: R1}); else if (st === 'programado') sigue.push({ficha: p.ficha, when: num(a.when) || num(u.when), ahora: !!a.now}); }
-  let k = 0; for (const p of Object.values(X.items)) for (const n of REDES) { const s = obj(obj(X.pub[p.id])[n]), f = (movidas.find(v => v.ficha === p.ficha) || {redes: {}}).redes[n]; if (!f || !b.key || k >= 4) continue; try { if (s.st === 'enviando') { k++; const t = obj((await q(b.key, 'query M($i:PostInput!){post(input:$i){status schedulingType notificationStatus dueAt sentAt externalLink error{message}}}', {i: {id: s.ref}})).post); f.buffer = {st: t.status, tipo: t.schedulingType, aviso: t.notificationStatus, para: t.dueAt, salio: t.sentAt, enlace: !!t.externalLink, err: clip(obj(t.error).message || '', 160)}; } else if (s.st === 'publicando') { k++; const t = await buscaBuffer(b.key, b.redes[n].id, num(s.at), q); f.buffer = t ? {st: t.status} : 'nunca llegó'; } } catch (x) { f.buffer = clip(x.message, 160); } }
-  return {ok: true, buffer: {llave: !!b.key, err}, meta: {llave: !!m.tok, err: me}, redes, vuelta: {at: num(X.srv.at), hace: Math.round((now - num(X.srv.at)) / MIN), err: obj(e.err)}, cfg: {on: X.cfg.on, modo: X.cfg.modo, horas: X.cfg.horas}, cuenta, movidas, sigue: sigue.sort((p, r) => (p.when || 9e15) - (r.when || 9e15)).slice(0, 4)};
+  const cuenta = {}, movidas = [], sigue = []; for (const p of Object.values(X.items)) { const a = obj(X.act[p.id]), u = obj(X.pub[p.id]), st = estado(p, a, u, X.cfg); cuenta[st] = (cuenta[st] || 0) + 1; const R1 = Object.fromEntries(REDES.filter(n => u[n]).map(n => [n, {st: u[n].st, at: num(u[n].at), enlace: !!u[n].url, err: u[n].err || u[n].duda || ''}])); if (Object.keys(R1).length) movidas.push({ficha: p.ficha || p.frase, redes: R1}); else if (st === 'programado') sigue.push({ficha: p.ficha || p.frase, texto: esTexto(p), when: num(a.when) || num(u.when), ahora: !!a.now}); }
+  let k = 0; for (const p of Object.values(X.items)) for (const n of REDES) { const s = obj(obj(X.pub[p.id])[n]), f = (movidas.find(v => v.ficha === (p.ficha || p.frase)) || {redes: {}}).redes[n]; if (!f || !b.key || k >= 4) continue; try { if (s.st === 'enviando') { k++; const t = obj((await q(b.key, 'query M($i:PostInput!){post(input:$i){status schedulingType notificationStatus dueAt sentAt externalLink error{message}}}', {i: {id: s.ref}})).post); f.buffer = {st: t.status, tipo: t.schedulingType, aviso: t.notificationStatus, para: t.dueAt, salio: t.sentAt, enlace: !!t.externalLink, err: clip(obj(t.error).message || '', 160)}; } else if (s.st === 'publicando') { k++; const t = await buscaBuffer(b.key, b.redes[n].id, num(s.at), refsDe(X.pub), q); f.buffer = t ? {st: t.status} : 'nunca llegó'; } } catch (x) { f.buffer = clip(x.message, 160); } }
+  return {ok: true, buffer: {llave: !!b.key, err}, meta: {llave: !!m.tok, err: me}, redes, vuelta: {at: num(X.srv.at), hace: Math.round((now - num(X.srv.at)) / MIN), err: obj(e.err)}, cfg: {on: X.cfg.on, modo: X.cfg.modo, horas: X.cfg.horas, horasX: X.cfg.horasX}, cuenta, movidas, sigue: sigue.sort((p, r) => (p.when || 9e15) - (r.when || 9e15)).slice(0, 6)};
 }
 
 /* ───────── rutas /vxr/* (tu app) y /vxrsrv/* (el taller) ───────── */
@@ -175,11 +172,11 @@ export async function vortexRoute(req, env, ctx, path, deps) {
   };
   if (req.method === 'GET') return op === 'state' ? R(await state()) : R({error: 'No existe'}, 404);
   if (op === 'start') { const c = await rd('cfg'); if (!c.at) await patch(sa, D(uid, 'cfg'), Object.assign({}, DEFAULTS, {at: now})); return R(await state()); }
-  if (op === 'cfg') { const c = await rd('cfg'); await patch(sa, D(uid, 'cfg'), Object.assign(cleanCfg(Object.assign({}, c, obj(b.cfg))), {at: c.at || now})); if (Array.isArray(obj(b.cfg).horas)) { const [items, act, pub] = await Promise.all(['items', 'act', 'pub'].map(rd)), q = {}; for (const [k, e] of Object.entries(pub)) if (e && num(e.when) > now && limpios(items)[k] && !REDES.some(n => e[n]) && !num(obj(act[k]).when)) q[k] = Object.assign({}, e, {when: 0}); await patch(sa, D(uid, 'pub'), q); } return R(await state()); }
+  if (op === 'cfg') { const c = await rd('cfg'); await patch(sa, D(uid, 'cfg'), Object.assign(cleanCfg(Object.assign({}, c, obj(b.cfg))), {at: c.at || now})); if (Array.isArray(obj(b.cfg).horas) || Array.isArray(obj(b.cfg).horasX)) { const [items, act, pub] = await Promise.all(['items', 'act', 'pub'].map(rd)), q = {}; for (const [k, e] of Object.entries(pub)) if (e && num(e.when) > now && limpios(items)[k] && !REDES.some(n => e[n]) && !num(obj(act[k]).when)) q[k] = Object.assign({}, e, {when: 0}); await patch(sa, D(uid, 'pub'), q); await llena(sa, uid, {items: limpios(items), act, pub, cfg: cleanCfg(Object.assign({}, c, obj(b.cfg)))}, now); } return R(await state()); }
   if (op === 'act') {
     const p = ID.test(b.id || '') ? (await rd('items'))[b.id] : null; if (!p) return R({error: 'Esa publicación ya no está'}, 404); if (!['si', 'no', 'open'].includes(b.s)) return R({error: 'Acción no válida'}, 400); const a = obj((await rd('act'))[p.id]), f = {s: b.s === 'open' ? '' : b.s, at: now, now: b.s === 'si' && !!b.now, when: num(b.when) > now - MIN && num(b.when) < now + 90 * DAY ? num(b.when) : b.when === 0 ? 0 : num(a.when), txt: obj(a.txt)};
     if (b.txt) for (const n of REDES) if (typeof b.txt[n] === 'string') { const t = b.txt[n].trim().slice(0, 2200), mal = insegura(t); if (mal) return R({error: `El texto de ${NOMBRE[n]} ${mal}. Cámbialo y lo guardo.`}, 422); if (n === 'x' && largoX(t) > 280) return R({error: 'El texto de X pasa de 280 caracteres'}, 422); f.txt[n] = t; }
-    const nets = Array.isArray(b.nets) ? REDES.filter(n => b.nets.includes(n)) : a.nets; if (nets) f.nets = nets; if (f.s === 'si' && nets && !nets.length) return R({error: 'Elige al menos una red'}, 422); if (f.now) { const s = await secr(); if (!redesDe(p, f).some(n => camino(s, n))) return R({error: 'Primero conecta una red en Conexiones'}, 422); }
+    const nets = Array.isArray(b.nets) ? REDES.filter(n => b.nets.includes(n) && (p.nets || REDES).includes(n)) : a.nets; if (nets) f.nets = nets; if (f.s === 'si' && nets && !nets.length) return R({error: 'Elige al menos una red'}, 422); if (f.now) { const s = await secr(); if (!redesDe(p, f).some(n => camino(s, n))) return R({error: 'Primero conecta una red en Conexiones'}, 422); }
     if (b.s === 'si') { const e = obj((await rd('pub'))[p.id]); if (REDES.some(n => obj(e[n]).st === 'error')) { for (const n of REDES) if (obj(e[n]).st === 'error') delete e[n]; await patch(sa, D(uid, 'pub'), {[p.id]: e}); } } await patch(sa, D(uid, 'act'), {[p.id]: f}); if (f.now) { const t = vueltaVortex(env, deps, {solo: p.id}).catch(() => {}); ctx.waitUntil(t); await t; } /* se espera: después de contestar, Cloudflare corta todo a los 30 s y dejaba redes a medias */ return R(await state());
   }
   if (op === 'ya') { if (!ID.test(b.id || '') || !REDES.includes(b.net)) return R({error: 'Falta la red'}, 400); const e = obj((await rd('pub'))[b.id]); if (ANDA.includes(obj(e[b.net]).st)) return R({error: 'Está saliendo en este momento'}, 409); e[b.net] = {st: 'ok', at: now, tu: true}; await patch(sa, D(uid, 'pub'), {[b.id]: e}); return R(await state()); }
