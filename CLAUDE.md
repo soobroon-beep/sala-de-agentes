@@ -63,7 +63,7 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 ## Vortex (`#/vortex`): las redes propias de la app
 - X, Instagram, Facebook y TikTok de VORTEX (sin YouTube). Aparte de Cripto Nahual: otra cuenta de Buffer, otros documentos (`vxr_*`) y nunca su contenido ni su nombre.
 - Solo se habla de la app: novedades, funciones y lo que viene («Muy pronto»). Nada de análisis ni de opinar del mercado. El enlace de VORTEX va donde la red lo permite.
-- 2 al día, solas (él lo pidió). Todo gratis. En X la respuesta se deja escrita y se manda con un toque; en Instagram y Facebook se contesta solo, diciendo que es automático. Lo que no se sabe o es delicado se le deja a él.
+- 2 al día, solas (él lo pidió). Todo gratis. X, TikTok e Instagram salen por Buffer; Meta es opcional (Facebook y contestar comentarios). Sin redes conectadas no se gasta ninguna publicación; al conectar toman los siguientes horarios. Para llenar la sala de una vez: lanzar el workflow con `todo`. En X la respuesta se deja escrita y se manda con un toque; en Instagram y Facebook se contesta solo, diciendo que es automático. Lo que no se sabe o es delicado se le deja a él.
 - Se filma la app oficial de verdad, con precios de ejemplo y su letrero «Precios de ejemplo». Imágenes: fondo negro con estrellas (nunca sobre las letras) y la V; ese aspecto le encanta, no cambiarlo. Videos sin voz, con cámara de cine que se acerca y se aleja, de 20 a 28 segundos, sin animaciones de relleno.
 
 ## Sofi (mensajes de Instagram)

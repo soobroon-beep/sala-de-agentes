@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       ensayo: {description: 'Ensayo: prepara de prueba y lo deja aquí, sin tocar la sala', type: boolean, default: false}
+      todo: {description: 'Cargar de una vez todas las publicaciones del banco', type: boolean, default: false}
       ficha: {description: 'Ensayo de una sola ficha (gravedad, dia, ecos, radar…)', type: string, default: ''}
 permissions:
   contents: read
@@ -14,8 +15,10 @@ concurrency: {group: vortex-redes, cancel-in-progress: false}
 jobs:
   taller:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 160
     env:
+      TODO: ${{ inputs.todo && '1' || '' }}
+      COPIAS: ${{ inputs.todo && 'ensayo' || '' }}
       VORTEX_DIR: ${{ github.workspace }}/vx
       VORTEX_DEV: ${{ github.workspace }}/vxdev
       ICONOS_CRIPTO: ${{ github.workspace }}/iconos/node_modules/cryptocurrency-icons/128/color
@@ -44,6 +47,6 @@ jobs:
         env: {FICHA: '${{ inputs.ficha }}'}
         run: if [ "${{ inputs.ensayo }}" = "true" ]; then node server/vortex-redes/taller.js ensayo ${FICHA:+"$FICHA"}; else node server/vortex-redes/taller.js; fi
       - name: Guardar el ensayo
-        if: always() && inputs.ensayo
+        if: always() && (inputs.ensayo || inputs.todo)
         uses: actions/upload-artifact@v4
         with: {name: ensayo-vortex, path: ensayo, retention-days: 3}
