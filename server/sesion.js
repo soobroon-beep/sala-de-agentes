@@ -8,7 +8,7 @@ async function runSession(room, inputs, extra) {
   const run = {id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), room: room.id, roomName: room.name, at: Date.now(), inputs, events: [], outcome: null, auto: true, title: (extra && extra.title) || '', ver: room.ver || 1};
   const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 18 * 6e4);
   const deps = {ai: E.meter((m, o) => L.ai(m, Object.assign({}, o, {signal: ctrl.signal})), run), tools: Object.assign({}, T.fuentes, {backtest: T.backtest}), parseSpec: T.parseSpec, checks: T.checks, signal: ctrl.signal,
-    propose: async ctx => { const p = T.buildProposal(ctx); p.auto = true; p.room = room.name + ' · automático'; await T.sendProposal(p); return p; }};
+    propose: async ctx => { const p = T.buildProposal(ctx); p.auto = true; p.room = room.name + ' · automático'; p.status = 'liga'; if (!room.liga) await T.sendProposal(p); return p; }};
   const emit = e => { run.events.push(L.keepEvent(e)); if (e.type === 'msg') L.log(`  ${e.fromName} → ${e.to}${e.verdict ? ' [' + e.verdict + ']' : ''}`); if (e.type === 'tool' && e.state !== 'run') L.log(`  herramienta ${e.tool}: ${e.state} ${L.clip(e.text, 90)}`); if (e.type === 'note') L.log('  nota: ' + L.clip(e.text, 140)); };
   let ctx; try { ctx = await E.runRoom(room, inputs, deps, {emit}); } finally { clearTimeout(timer); }
   run.outcome = ctx.outcome; run.proposal = ctx.proposal || null; run.ms = Date.now() - run.at;
@@ -16,7 +16,7 @@ async function runSession(room, inputs, extra) {
 }
 
 /* Cadena de salas: el resultado pasa solo a la sala que elegiste (máx. 3 saltos) */
-const OK_OUT = ['informe', 'propuesta', 'rechazado', 'aprobado-sin-enviar'];
+const OK_OUT = ['informe', 'propuesta', 'liga', 'laboratorio', 'rechazado', 'aprobado-sin-enviar'];
 async function chainNext(S, R, from, run, push, depth = 0) {
   if (!from.chain || !from.chain.to || depth >= 3 || !OK_OUT.includes(run.outcome)) return;
   const raw = (S.rooms || []).find(x => x.id === from.chain.to && !(S.deleted && S.deleted[x.id])), target = raw ? R.normalizeCustom(raw) : R.BUILTIN.find(x => x.id === from.chain.to);

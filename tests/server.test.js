@@ -8,6 +8,11 @@ test('con el mercado en rango favorece rango y rupturas', () => {
   let n = 0; for (let i = 0; i < 400; i++) { const {plan} = P.planTaller([], {}, 'rango', Date.now(), Math.random); if (plan.style === 'rango' || plan.style === 'ruptura') n++; }
   assert.ok(n > 400 * 0.5);
 });
+test('prefiere las temporalidades que sí pasan el laboratorio, sin abandonar ninguna', () => {
+  const now = Date.now(), cuenta = tried => { const o = {}; for (let i = 0; i < 1500; i++) { const {plan} = P.planTaller(tried, {}, null, now, Math.random); o[plan.interval] = (o[plan.interval] || 0) + 1; } return o; }, a = cuenta([]); assert.ok(a['4h'] > a['1h'] && a['1h'] > a['15m'] && a['15m'] > 0, JSON.stringify(a));
+  const viejo = now - 5 * 864e5, b = cuenta(Array.from({length: 12}, () => ({at: viejo, style: 'ia', interval: '4h', outcome: 'laboratorio'})).concat(Array.from({length: 4}, () => ({at: viejo, style: 'ia', interval: '1h', outcome: 'propuesta'})))); assert.ok(b['1h'] > b['4h'], JSON.stringify(b));
+  const n4 = P.planTaller([], {styles: ['nova'], intervals: ['4h']}, null, now).inputs.goal; assert.match(n4, /a favor de la EMA 200/); assert.match(n4, /costos al doble/);
+});
 test('pasa al equipo lo que falló antes con ese estilo y respeta tus límites', () => {
   const {inputs} = P.planTaller([{at: Date.now() - 5e6, style: 'nova', interval: '1h', basket: 0, outcome: 'rechazado', why: 'solo 4 operaciones'}], {styles: ['nova'], riskPct: 1, maxDD: 15}, null, Date.now(), () => 0);
   assert.match(inputs.goal, /solo 4 operaciones/); assert.equal(inputs.riskPct, 1); assert.equal(inputs.maxDD, 15);

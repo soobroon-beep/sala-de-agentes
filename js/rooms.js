@@ -25,7 +25,7 @@ NO pongas símbolo, monedas ni temporalidad: los fija la sala.`;
 
   const BOTS = {
     id: 'taller-bots', builtin: true, kind: 'bots', name: 'Taller de bots', color: '#7c5cff', icon: 'nave',
-    desc: 'Cinco agentes diseñan, prueban con datos reales y evalúan un bot de trading. Si pasa todos los filtros, llega como propuesta a Nova Bot Lab.',
+    desc: 'Cinco agentes diseñan, prueban con datos reales y evalúan un bot de trading. Los buenos compiten en la Liga y a Nova Bot Lab solo llega el campeón.',
     final: 'proposal', maxRounds: 3,
     inputs: [
       {id: 'style', label: '¿Qué tipo de bot quieres?', type: 'style', help: 'Elige un estilo. El equipo lo usa como punto de partida.', def: 'ia', options: [

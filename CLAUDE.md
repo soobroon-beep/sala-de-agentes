@@ -36,6 +36,12 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 - Publicar viene en «Yo la apruebo». «Que salga sola» solo si él lo elige o lo escribe con todas sus letras (`SIN_PEDIR`).
 - Las salas guardadas antes conservan su forma y su reloj (`motorDe`): sin opciones nuevas siguen en `server/taller.js`; con ellas trabajan en `server/salas.js`.
 
+## Taller de bots y la Liga (`#/liga`)
+- Él lo pidió (30 dic 2026): le llegaban demasiados bots. A Nova Bot Lab solo llega el campeón, uno a la vez y máximo uno por semana; nunca mandar bots sin pasar por la Liga, salvo que él toque «Mandarlo ya».
+- `server/liga.js`: laboratorio (`filtro`, con `botlab-lab.js` de VORTEX, años de velas) → Liga en vivo con velas nuevas y dinero de prueba, duelos cada 3 días contra los demás y contra sus bots encendidos → campeón (`REQ`). No bajar la exigencia para que salgan más. Los que ya compiten nunca cambian de reglas: se recalculan desde su entrada.
+- Documento `sala_liga` (solo lo escribe el servidor). La puerta es `sala_props` con estado `liga`; Nova Bot Lab solo enseña los `nueva`. Pantalla: `js/liga.js`, `css/liga.css`. Prueba: `tests/liga.test.js`.
+- Medido con velas reales: en 15 min y 1 h casi todo pierde por los costos; en 4 h sí hay ideas que aguantan (`BASE` y `PISTA` en `server/plan.js`). Todo se marca como simulación.
+
 ## Avisos al celular
 - Cada app recibe solo lo suyo y tiene su propio registro (`worker/webpush.mjs`: `push:subs` es InkBot, `push:nova` es Nova Agents). La etiqueta decide (`appDe`): lo que empieza con `exito` (clientes, revisar, publicaciones, reels en la nube, Vigía) va a InkBot; todo lo demás (`zelda-`, `nahual-`, `radar`) a Nova Agents. Nunca mandar algo de Nova Agents a InkBot ni usar el registro de una app para la otra; un aviso nuevo del Taller debe llevar etiqueta `exito-…`.
 - Los informes de sus salas y de la revisión de apps corren en los Actions de VORTEX, pero son de Nova Agents: se mandan con `L.pushNova` (buzón `nova_avisos`, lo vacía `buzonNova` de `worker/exito.mjs`). Con `L.push` (avisos de VORTEX) solo va el bot nuevo que se agrega o descarta en Nova Bot Lab.

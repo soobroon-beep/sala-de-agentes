@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const B = () => window.CCTBotLab, C = () => window.SalaCloud;
-  const IV = {'15m': 9e5, '1h': 36e5, '4h': 144e5, '1d': 864e5}, WANT = {'15m': 3000, '1h': 3000, '4h': 2000, '1d': 1000};
+  const IV = {'15m': 9e5, '1h': 36e5, '4h': 144e5, '1d': 864e5}, WANT = typeof document === 'undefined' ? {'15m': 17500, '1h': 17500, '4h': 6500, '1d': 1500} : {'15m': 3000, '1h': 3000, '4h': 2000, '1d': 1000}; // en el servidor el equipo diseña viendo de 6 meses a 4 años: con un mes de historia casi todo parece bueno
   const cache = new Map(), num = (x, d = 2) => x == null || !Number.isFinite(+x) ? '—' : (+x).toFixed(d), base = s => String(s).replace(/USDT$/, '');
 
   /* ───────── Velas ───────── */
@@ -128,8 +128,10 @@ ${r.perSymbol ? 'Por moneda: ' + r.perSymbol.map(p => `${base(p.symbol)} ${p.n} 
     const cur = (await C().get('sala_props')) || {}, items = Array.isArray(cur.items) ? cur.items : [];
     await C().set('sala_props', {items: [p].concat(items.filter(x => x.id !== p.id)).slice(0, 20), at: Date.now()}); return p;
   }
+  /* Sin esperar a la Liga: llega a Nova Bot Lab como propuesta normal */
+  async function mandaYa(p) { const {liga, why, ...x} = p; return sendProposal(Object.assign({}, x, {status: 'nueva', ya: true, at: Date.now()})); }
   async function propose(ctx) {
-    const p = buildProposal(ctx); ctx.pending = p;
+    const p = buildProposal(ctx); p.status = 'liga'; ctx.pending = p; // entra a la Liga (server/liga.js); a Nova Bot Lab llega si gana, o si tocas «Mandarlo ya»
     if (!C() || !C().user()) { const e = new Error('Inicia sesión con Google para enviarla a Nova Bot Lab'); e.login = true; throw e; }
     await sendProposal(p); ctx.pending = null; return p;
   }
@@ -248,5 +250,5 @@ ${r.perSymbol ? 'Por moneda: ' + r.perSymbol.map(p => `${base(p.symbol)} ${p.n} 
   /* todas las que puede usar una sala propia */
   const fuentes = {market, bots, web, novahub, agenda, github, radar, noticias, calendario, pendientes, revision, redes, clima, paginas, ias, sala};
 
-  window.SalaTools = {fuentes, web, novahub, agenda, github, queryOf, candles, market, backtest, bots, parseSpec, checks, propose, sendProposal, buildProposal};
+  window.SalaTools = {fuentes, web, novahub, agenda, github, queryOf, candles, market, backtest, bots, parseSpec, checks, propose, sendProposal, mandaYa, buildProposal};
 })();
