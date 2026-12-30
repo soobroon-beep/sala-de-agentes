@@ -113,6 +113,29 @@
     async lee(pid, f) { try { const bs = await this.tx('readonly', o => o.getAll(this.r(this.k(pid, f)))); if (!bs.length || bs.reduce((a, b) => a + b.size, 0) !== f.file.size) return null; await bs[bs.length - 1].slice(-1).arrayBuffer(); return new File(bs, f.file.name, {type: f.file.type}); } catch { return null; } },
     borra(pid, f) { f.fuera = true; const k = this.k(pid, f); this.cola = this.cola.then(() => this.tx('readwrite', o => o.delete(this.r(k)))).catch(() => {}); }
   };
+  const esVid = o => /^video/.test(o.type || '') || /\.(mp4|mov|m4v|webm|3gp)$/i.test(o.name || ''), tipo = o => esVid(o) ? 'video' : 'image';
+  /* Miniaturas (solo dentro de INKBOT): un cuadro chico por archivo, guardado aparte. Antes cada renglón era un video abierto: con varios
+     clips pesados el celular los dejaba en negro o cerraba la app, justo al volver de elegir fotos. */
+  const MIN = {
+    m: {}, en: new Set(), cola: Promise.resolve(), p: null, k: o => o.name + '|' + o.size,
+    db() { return this.p = this.p || new Promise((ok, ko) => { const r = indexedDB.open('exito-minis', 1); r.onupgradeneeded = () => r.result.createObjectStore('m'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }); },
+    async tx(modo, fn) { const d = await this.db(); return new Promise((ok, ko) => { const t = d.transaction('m', modo), q = fn(t.objectStore('m')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => ko(t.error); }); },
+    html(o) { const k = this.k(o), x = this.m[k]; return `<i class="mi" data-mi="${esc(k)}">${x ? `<img src="${x}" alt="">` : esVid(o) ? '🎬' : '📷'}</i>`; },
+    dibuja(src, w, h) { const c = document.createElement('canvas'), e = Math.max(112 / w, 148 / h); c.width = 112; c.height = 148; c.getContext('2d').drawImage(src, (112 - w * e) / 2, (148 - h * e) / 2, w * e, h * e); return c.toDataURL('image/jpeg', .6); },
+    saca(file) { return new Promise(ok => {
+      const url = URL.createObjectURL(file), v = document.createElement(esVid(file) ? 'video' : 'img'); let t = 0;
+      const fin = x => { clearTimeout(t); v.onloadeddata = v.onseeked = v.onload = v.onerror = null; v.removeAttribute('src'); if (v.load) v.load(); URL.revokeObjectURL(url); ok(x); };
+      const toma = () => { let x = ''; try { x = this.dibuja(v, v.videoWidth || v.naturalWidth, v.videoHeight || v.naturalHeight); } catch {} fin(x); };
+      t = setTimeout(() => fin(''), 9e3); v.onerror = () => fin('');
+      if (esVid(file)) { v.muted = v.playsInline = true; v.preload = 'auto'; v.onseeked = toma; v.onloadeddata = () => { v.currentTime = Math.min(.5, (v.duration || 1) / 2); }; } else v.onload = toma;
+      v.src = url;
+    }); },
+    llena() { [...new Set($$('.mi', view).filter(e => !$('img', e)).map(e => e.dataset.mi))].filter(k => !this.en.has(k)).forEach(k => { this.en.add(k); this.cola = this.cola.then(async () => {
+      const f = upl && upl.files.find(x => !x.ghost && this.k(x.file) === k); let x = await this.tx('readonly', o => o.get(k)).catch(() => '');
+      if (!x && f) { x = await this.saca(f.file); if (x) this.tx('readwrite', o => o.put(x, k)).catch(() => {}); }
+      if (!x) { this.en.delete(k); return; } this.m[k] = x; $$(`.mi[data-mi="${CSS_(k)}"]`, view).forEach(e => { e.innerHTML = `<img src="${x}" alt="">`; });
+    }).catch(() => {}); }); }
+  };
   async function recupera(u) { // vuelve a la app: toma las copias de lo que faltó y sigue subiendo
     let hay = 0; for (const f of u.files.filter(x => x.ghost)) { const c = await COP.lee(u.pid, f); if (c && f.ghost && u.files.includes(f)) { Object.assign(f, {file: c, url: URL.createObjectURL(c), ghost: false, chk: true}); hay++; } }
     if (!hay || upl !== u) return; guardaLista(); suave(paint); if (!u.busy && (hasDrive() || (fijo() && await deServidor()))) send(u.pid);
@@ -451,7 +474,7 @@
       const p = projById(sub2); if (!p || p.deleted) return {t: 'Ese proyecto ya no existe'};
       const u = upl && upl.pid === sub2 ? upl : null, tot = PQ.length + 2, pc = ps.filter(x => x.s.projectId === sub2), r = pc.filter(needsYou).length;
       if (pasoN === 1) return {t: PQ[pasoQ][0], s: `Pregunta ${pasoQ + 1} de ${tot} · ${PQ[pasoQ][1]}`, p: (pasoQ + 1) / tot};
-      if (pasoN === 2) return u && u.busy ? {t: 'Subiendo tu material', s: 'Puedes salir, sigue sola', modo: 'piensa', p: 4 / tot} : u && u.files.some(falta) ? {t: 'Ya casi. Súbelos', s: 'Son ' + plu(u.files.filter(falta).length, 'archivo', 'archivos'), p: 4 / tot} : u && u.files.length ? {t: '¿Qué se ve en cada uno?', s: 'Así el equipo cuenta mejor la historia', p: 4 / tot} : {t: 'Sube tus videos y fotos', s: `Pregunta 4 de ${tot} · en el orden en que pasó`, p: 4 / tot};
+      if (pasoN === 2) return u && u.busy ? {t: 'Estoy subiendo tus archivos', s: 'Por ahora no hagas nada. En un momento te digo qué sigue', modo: 'piensa', p: 4 / tot} : u && u.files.some(falta) ? {t: 'Ya casi. Súbelos', s: 'Son ' + plu(u.files.filter(falta).length, 'archivo', 'archivos'), p: 4 / tot} : u && u.files.some(f => f.ghost) ? {t: 'Me falta un poco', s: 'El celular soltó algunos archivos, elígelos otra vez', p: 4 / tot} : u && u.files.some(sinD) ? {t: 'Ya subieron. ¿Qué se ve en cada uno?', s: 'Escríbelo con calma, se guarda solo', p: 4 / tot} : u && u.files.length ? {t: 'Ya tengo todo', s: 'Toca «Ya describí todo» y el equipo empieza', p: 1} : {t: 'Sube tus videos y fotos', s: `Pregunta 4 de ${tot} · en el orden en que pasó`, p: 4 / tot};
       return r ? {t: r === 1 ? 'Tu video está listo' : 'Tienes ' + r + ' listos', s: 'Míralo y dime sí o no', p: 1, modo: 'listo'} : pc.some(x => x.s.status === 'publicado') || pc.some(isProg) ? {t: 'Todo en orden', s: 'Ya dijiste que sí, sale solo', p: 1} : {t: 'El equipo está trabajando', s: 'Te aviso en cuanto quede', p: 1};
     }
     return {
@@ -469,8 +492,8 @@
     const g = GROUPS.find(x => x.tabs.some(t => t[0] === (sub === 'subir' ? 'proyectos' : sub))) || GROUPS[0];
     const badge = k => k === 'revisar' && nRev ? ` <i>${nRev}</i>` : k === 'semana' && nProg ? ` <i>${nProg}</i>` : k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
     const gBadge = x => x.k === 'videos' && nRev ? ` <i>${nRev}</i>` : x.k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
-    const foco = GU && sub === 'proyectos' && sub2;
-    return `<section class="ex${GU && paint.igual ? ' igual' : ''}"><div class="room-bar"><a class="ib" href="${foco ? '#/exito/proyectos' : ENV.home || '#/'}" aria-label="Volver">‹</a><div><h1>${ENV.title || 'Agentes del Éxito'}</h1><small>Tu equipo de Instagram y TikTok · ${D.cfg.on === false ? 'en pausa' : 'activo'}</small></div></div>${GU ? GU.guiaHTML('exito', dice()) : ''}
+    const foco = GU && sub === 'proyectos' && sub2, pj = foco && projById(sub2);
+    return `<section class="ex${GU && paint.igual ? ' igual' : ''}"><div class="room-bar"><a class="ib" href="${foco ? '#/exito/proyectos' : ENV.home || '#/'}" aria-label="Volver">‹</a><div><h1>${foco && pj ? esc(pj.name) : ENV.title || 'Agentes del Éxito'}</h1><small>Tu equipo de Instagram y TikTok · ${D.cfg.on === false ? 'en pausa' : 'activo'}</small></div>${foco && pj ? `<button class="ex-pe" data-a="exPEmoji" data-id="${pj.id}" aria-label="Cambiar color">${firma(pj)}</button>` : ''}</div>${GU ? `<div class="${foco ? 'g-paso' : ''}">${GU.guiaHTML('exito', dice())}</div>` : ''}
       ${foco || (GU && !sub) ? body : `<nav class="ex-seg">${GROUPS.map(x => `<a href="#/exito${x.tabs[0][0] ? '/' + x.tabs[0][0] : ''}" class="${x === g ? 'on' : ''}"><span>${x.i}</span>${x.n}${gBadge(x)}</a>`).join('')}</nav>
       ${g.tabs.length > 1 ? `<nav class="ex-sub">${g.tabs.map(([k, n]) => `<a href="#/exito${k ? '/' + k : ''}" class="${sub === k || (k === 'proyectos' && sub === 'subir') ? 'on' : ''}">${n}${badge(k)}</a>`).join('')}</nav>` : ''}${body}`}</section>`;
   }
@@ -549,12 +572,12 @@
     const fs = u.files.filter(f => !f.ghost), bytes = fs.reduce((a, f) => a + f.file.size, 0) || 1, up = fs.reduce((a, f) => a + f.file.size * (f.done ? 1 : f.p || 0), 0);
     return `⬆️ Subiendo ${Math.min(n, d + 1)} de ${n} · <b>${Math.floor(up / bytes * 100)}%</b><br><small class="x-m">${navigator.onLine === false ? 'Sin internet: sigue sola en cuanto vuelva la señal.' : trabada() ? 'No avanza. Toca «Forzar subida» y sigue desde donde se quedó.' : u.note ? esc(u.note) : 'Puedes salir de la app o bloquear el celular: si Android la pausa, sigue sola desde donde se quedó al volver a abrirla.'}</small>`;
   }
-  function paintUp() { if (!upl) return; const el = $('.ex-upst'); if (el) el.innerHTML = dib(upStatus(upl)); const fz = $('[data-a="exForce"]'); if (fz) fz.classList.toggle('pri', trabada()); upl.files.forEach((f, i) => { const b = $(`.ex-bar i[data-bi="${i}"]`); if (b) b.style.width = Math.round((f.done ? 1 : f.p || 0) * 100) + '%'; const n = f.done && $(`[data-bn="${i}"]`); if (n && !n.dataset.ok) { n.dataset.ok = 1; n.innerHTML = dib('✅'); const m = $(`[data-bs="${i}"]`); if (m) m.textContent = (f.file.size / 1048576).toFixed(1) + ' MB · subido'; } }); }
+  function paintUp() { if (!upl) return; if (GU) pintaBj(); const el = $('.ex-upst'); if (el) el.innerHTML = dib(upStatus(upl)); const fz = $('[data-a="exForce"]'); if (fz) { fz.classList.toggle('pri', trabada()); if (GU) fz.classList.toggle('quiet', !trabada()); } upl.files.forEach((f, i) => { const b = $(`.ex-bar i[data-bi="${i}"]`); if (b) b.style.width = Math.round((f.done ? 1 : f.p || 0) * 100) + '%'; const n = f.done && $(`[data-bn="${i}"]`); if (n && !n.dataset.ok) { n.dataset.ok = 1; n.innerHTML = dib('✅'); const m = $(`[data-bs="${i}"]`); if (m) m.textContent = (f.file.size / 1048576).toFixed(1) + ' MB · subido'; } }); }
   function vProyecto(id) {
     const p = projById(id); if (!p || p.deleted) return '<p class="x-card">Ese proyecto ya no existe. <a href="#/exito/proyectos">Ver proyectos</a></p>';
     rescata(id); const hb = borr(HK(id));
     const u = upl && upl.pid === id ? upl : {files: [], pid: id}, files = (p.files || []).filter(f => !f.deleted), pc = pieces().filter(x => x.s.projectId === id);
-    const left = u.files.filter(falta).length, ghosts = u.files.some(f => f.ghost), vid = f => /^video/.test(f.file.type) || /\.(mp4|mov|m4v|webm|3gp)$/i.test(f.file.name);
+    const left = u.files.filter(falta).length, ghosts = u.files.some(f => f.ghost), vid = f => esVid(f.file);
     if (INK) return proyectoPasos(p, u, files, pc, left, ghosts, vid, hb);
     return `<div class="x-card"><div class="x-ph"><button class="ex-pe" data-a="exPEmoji" data-id="${id}" aria-label="Cambiar ícono">${firma(p)}</button><div><h3 class="x-t">${esc(p.name)}</h3><p class="x-m">${files.length} ${files.length === 1 ? 'archivo' : 'archivos'} · ${pc.length} ${pc.length === 1 ? 'pieza' : 'piezas'}</p></div></div>
       <label class="x-f"><span>¿Cuál es la historia?</span><small>Dónde fue, quién es el cliente y por qué eligió ese tatuaje.</small><textarea class="in" rows="4" data-pa="${id}" placeholder="${EJ_H}">${esc(hb ? hb.t : p.about || '')}</textarea></label>${cNarra(p, borr(HN(id)))}</div>
@@ -578,28 +601,66 @@
 
 /* Dentro de INKBOT el proyecto va por pasos: contar la historia → subir y describir → tu contenido. Lo terminado se sella y se recoge. */
   let pasoP = '', pasoN = 0, pasoDe = 0;
+  /* ── Bandejas: videos y fotos van aparte. Al elegir de un tipo, el otro se minimiza y sigue subiendo; se toca para abrirlo y describir ── */
+  let bjA = '', bjDe = null; // la abierta ahora · la que estaba abierta antes de redibujar (para animar)
+  const notaDe = f => (borr('n:' + f.driveId) || {t: f.note || ''}).t, sinD = f => !f.ghost && !f.ref && !(f.note || '').trim();
+  const yaSub = (u, files) => files.filter(f => !u.files.some(x => x.saved && x.saved.driveId === f.driveId));
+  const abreBj = u => { const g = u.files.find(f => f.ghost), s = u.files.filter(sinD); return g ? tipo(g.file) : !s.length ? '' : s.some(f => tipo(f.file) === bjA) ? bjA : tipo(s[0].file); };
+  const pct = fs => { const b = fs.reduce((a, f) => a + f.file.size, 0); return b ? fs.reduce((a, f) => a + f.file.size * (f.done ? 1 : f.p || 0), 0) / b : 0; };
+  function datoBj(t, u, ya) {
+    const fs = u.files.filter(f => tipo(f.file) === t), g = fs.filter(f => f.ghost).length, vivos = fs.filter(f => !f.ghost), sube = vivos.some(falta), p = sube ? pct(vivos) : 1;
+    const sin = vivos.filter(sinD).length + ya.filter(f => tipo(f) === t && !f.ref && !notaDe(f).trim()).length;
+    return {p, ok: !sube && !g, s: sube ? (u.busy ? `Subiendo, ${Math.floor(p * 100)}%` : 'Por subir') : g ? 'Falta subir ' + g : sin ? 'Falta describir ' + sin : 'Subido y descrito'};
+  }
+  const ARO = 2 * Math.PI * 15;
+  function bandeja(t, u, ya, filas) {
+    const a = ya.filter(f => tipo(f) === t).concat(u.files.map(f => f.file).filter(f => tipo(f) === t)), d = datoBj(t, u, ya), on = bjA === t;
+    return `<section class="bj${on ? ' on' : ''}${d.ok ? ' ok' : ''}" data-bj="${t}"><button type="button" class="bj-h" data-a="exBj" data-t="${t}" aria-expanded="${on}"><span class="bj-m" aria-hidden="true">${a.slice(-3).map(f => MIN.html(f)).join('')}</span><span class="bj-t"><b>${t === 'video' ? plu(a.length, 'video', 'videos') : plu(a.length, 'foto', 'fotos')}</b><small>${d.s}</small></span><span class="bj-a" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="a" cx="18" cy="18" r="15" style="stroke-dasharray:${ARO.toFixed(1)};stroke-dashoffset:${(ARO * (1 - d.p)).toFixed(1)}"/></svg>${INK.ic('ok')}</span>${INK.ic('abajo', 's')}</button>
+      <div class="bj-c"><div class="bj-in"><div class="ex-files">${filas}</div></div></div></section>`;
+  }
+  function abreCierra(t) { bjA = t; $$('.bj', view).forEach(b => { const on = b.dataset.bj === t; b.classList.toggle('on', on); $('.bj-h', b).setAttribute('aria-expanded', on); }); }
+  /* al redibujar: se pinta un instante como estaba y se suelta, para que se vea cómo una se minimiza y la otra se abre */
+  function animaBj() {
+    const de = bjDe, a = bjA; bjDe = null; if (de === null || de === a) return; const bs = $$('.bj', view); if (!bs.length) return;
+    bs.forEach(b => b.classList.add('quieta')); abreCierra(de); void view.offsetHeight; bs.forEach(b => b.classList.remove('quieta')); abreCierra(a);
+    const c = de && $(`.bj[data-bj="${de}"]`, view); if (c) c.classList.add('cierra');
+  }
+  /* La subida en grande: tus archivos vuelan a la nube; al terminar se sella y se recoge */
+  const notaUp = u => navigator.onLine === false ? 'Sin internet. Sigue sola en cuanto vuelva la señal.' : trabada() ? 'No avanza. Toca «Forzar subida» y sigue desde donde se quedó.' : u.note ? esc(u.note) : 'Puedes salir de la app: si Android la pausa, sigue sola al volver.';
+  function datoUp(u) { const fs = u.files.filter(f => !f.ghost), d = fs.filter(f => f.done).length, p = pct(fs); return {t: d === fs.length ? 'Ya subieron todos' : `Subiendo ${Math.min(fs.length, d + 1)} de ${fs.length}`, p: Math.floor(p * 100) + '%', w: p}; }
+  function subeHTML(u) {
+    const fin = !u.busy && Date.now() - (u.finAt || 0) < 1500; if (!GU || (!u.busy && !fin)) return ''; const d = datoUp(u), v = u.files.filter(f => !f.ghost), q = v.filter(falta), c = (q.length ? q : v).slice(0, 3);
+    return `<div class="x-sub${fin ? ' fin' : ''}"><div class="x-sub-in"><div class="x-vuelo n${c.length}" aria-hidden="true">${c.map((f, i) => `<span style="--i:${i}">${MIN.html(f.file)}</span>`).join('')}<svg class="x-nube" viewBox="0 0 120 70"><path d="M28 62a18 18 0 0 1-3-35.700 24 24 0 0 1 45-9.300 19 19 0 0 1 27 17A14.500 14.500 0 0 1 94 62z"/><path class="r" d="M34 50a9 9 0 1 1 9-9 5 5 0 0 1-9 2M62 47a11 11 0 1 1 11-11 6 6 0 0 1-11 2M82 52a7 7 0 1 1 7-7"/><path class="v" d="M44 40l12 12 24-26"/></svg></div>
+      <div class="x-sub-t"><b data-su="t">${d.t}</b><strong data-su="p">${d.p}</strong></div><div class="x-sub-b"><i data-su="b" style="transform:scaleX(${d.w.toFixed(3)})"></i></div><small data-su="n">${dib(notaUp(u))}</small></div></div>`;
+  }
+  function pintaBj() {
+    const p = projById(upl.pid), c = $('.x-sub', view); if (!p || sub2 !== upl.pid) return; const d = datoUp(upl), pon = (k, v) => { const e = c && $(`[data-su="${k}"]`, c); if (e && e.innerHTML !== v) e.innerHTML = v; };
+    if (c) { pon('t', d.t); pon('p', d.p); pon('n', dib(notaUp(upl))); $('[data-su="b"]', c).style.transform = `scaleX(${d.w.toFixed(3)})`; }
+    const ya = yaSub(upl, (p.files || []).filter(f => !f.deleted)); $$('.bj', view).forEach(b => { const x = datoBj(b.dataset.bj, upl, ya); $('.bj-t small', b).textContent = x.s; $('.bj-a .a', b).style.strokeDashoffset = (ARO * (1 - x.p)).toFixed(1); b.classList.toggle('ok', x.ok); });
+  }
   function proyectoPasos(p, u, files, pc, left, ghosts, vid, hb) {
     const id = p.id, about = hb ? hb.t : p.about || '', nb = borr(HN(id)), narra = nb ? nb.t : p.narra || '', rev = pc.filter(needsYou).length, subio = files.length > 0 && !u.busy && !left && !ghosts, mk = u.busy ? '' : makingCard(p);
-    if (pasoP !== id) { pasoP = id; pasoDe = 0; pasoQ = 0; pasoN = u.files.length ? 2 : rev || files.length ? 3 : about.trim() && narra.trim() ? 2 : 1; }
+    if (pasoP !== id) { pasoP = id; pasoDe = 0; pasoQ = 0; pasoN = u.files.length ? 2 : rev || files.length ? 3 : about.trim() && narra.trim() ? 2 : 1; bjDe = null; bjA = abreBj(u); }
     const ok = {1: !!(about.trim() || narra.trim()), 2: subio && !u.files.length, 3: false}, n = pasoN;
     const paso = (k, t, res, body) => `<section class="paso ${k === n ? 'on listo' : ok[k] ? 'ok' : 'wait'}" data-k="${k}"><button type="button" class="paso-h" data-a="exPaso" data-n="${k}" aria-expanded="${k === n}">${INK.sello(k)}<span><b>${t}</b><em>${res}</em></span>${INK.ic('editar', 's')}</button><div class="paso-c"><div class="paso-in"><div class="paso-pad">${k === n ? body : ''}</div></div></div></section>`;
-    const fila = (f, i) => `<div class="ex-file"><div class="x-th">${!f.url ? (vid(f) ? '🎬' : '📷') : vid(f) ? `<video src="${f.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${f.url}" alt="">`}<span data-bn="${i}"${f.done ? ' data-ok="1"' : ''}>${f.done ? '✅' : i + 1}</span></div>
+    const fila = (f, i) => `<div class="ex-file"><div class="x-th">${MIN.html(f.file)}<span data-bn="${i}"${f.done ? ' data-ok="1"' : ''}>${f.done ? '✅' : i + 1}</span></div>
         <div><b>${esc(f.file.name)}</b><small data-bs="${i}">${(f.file.size / 1048576).toFixed(1)} MB${f.done ? ' · subido' : f.ghost ? ' · falta subirlo' : ''}</small></div><button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button>
         <div class="x-wide">${f.ghost ? `<button class="btn pri" data-a="exFalta" data-i="${i}" data-t="${vid(f) ? 'video' : 'image'}" data-pid="${id}">Subir ${vid(f) ? 'este video' : 'esta foto'}</button>` : ''}<div class="ex-bar"><i data-bi="${i}" style="width:${Math.round((f.done ? 1 : f.p || 0) * 100)}%"></i></div><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué se ve? Ej. plantilla, sombras" value="${esc(f.note || '')}">
         ${vid(f) ? `<label class="x-sw"><span>Es un Reel viral de otra cuenta<small>No se publica, solo copiamos su ritmo</small></span><input type="checkbox" data-a="exRefCk" data-i="${i}" ${f.ref ? 'checked' : ''}></label>` : ''}</div></div>`;
-    const desc = u.files.filter(f => (f.note || '').trim()).length;
+    /* lo que ya habías subido antes también sale en su bandeja, para verlo y describirlo aunque agregues más */
+    const ya = yaSub(u, files), hayDe = t => ya.some(f => tipo(f) === t) || u.files.some(f => tipo(f.file) === t), hay = hayDe('video') || hayDe('image');
+    const filaYa = f => `<div class="ex-file"><div class="x-th">${MIN.html(f)}<span data-ok="1">✅</span></div><div><b>${esc(f.name)}</b><small>${f.ref ? 'Viral de referencia' : 'Subido'}</small></div><div class="x-wide"><input class="in" data-mn="${esc(f.driveId)}" aria-label="Qué se ve" placeholder="¿Qué se ve? Ej. plantilla, sombras" value="${esc(notaDe(f))}"></div></div>`;
     const q1 = !GU ? '' : `<div class="q">${pasoQ === 0 ? `<textarea class="in" rows="6" data-pa="${id}" aria-label="La historia" placeholder="${EJ_H}">${esc(about)}</textarea>` : pasoQ === 1 ? `<textarea class="in" rows="6" data-pn="${id}" aria-label="Lo que dice la voz" placeholder="${EJ_N}">${esc(narra)}</textarea>` : `<div class="x-chips x-dura">${DURA.map(([n, t]) => `<button data-a="exSecs" data-id="${id}" data-n="${n}" class="${(+p.secs || 0) === n ? 'on' : ''}" aria-pressed="${(+p.secs || 0) === n}">${t}</button>`).join('')}</div>`}</div>
       <div class="x-pie">${pasoQ ? `<button class="btn" data-a="exQ" data-n="${pasoQ - 1}" aria-label="Atrás">${GU.ic('atras')}</button>` : ''}<button class="btn pri" ${pasoQ < PQ.length - 1 ? `data-a="exQ" data-n="${pasoQ + 1}"` : 'data-a="exPaso" data-n="2"'}>Continuar</button></div>`;
-    return `<div class="x-ph x-solo-ph"><button class="ex-pe" data-a="exPEmoji" data-id="${id}" aria-label="Cambiar color">${firma(p)}</button><div><h3 class="x-t">${esc(p.name)}</h3>${GU && !files.length ? '' : `<p class="x-m">${files.length} ${files.length === 1 ? 'archivo' : 'archivos'}, ${pc.length} ${pc.length === 1 ? 'pieza' : 'piezas'}</p>`}</div></div>
+    return `${GU ? '' : `<div class="x-ph x-solo-ph"><button class="ex-pe" data-a="exPEmoji" data-id="${id}" aria-label="Cambiar color">${firma(p)}</button><div><h3 class="x-t">${esc(p.name)}</h3>${GU && !files.length ? '' : `<p class="x-m">${files.length} ${files.length === 1 ? 'archivo' : 'archivos'}, ${pc.length} ${pc.length === 1 ? 'pieza' : 'piezas'}</p>`}</div></div>`}
       <div class="pasos">${paso(1, 'Historia y narración', esc((narra.trim() || about.trim()).slice(0, 90)) || GU ? '' : 'De qué va el video y qué dice la voz', GU ? q1 : `<label class="x-f"><span>¿Cuál es la historia?</span><small>Dónde fue, quién es el cliente y por qué eligió ese tatuaje.</small><textarea class="in" rows="4" data-pa="${id}" placeholder="${EJ_H}">${esc(about)}</textarea></label>${cNarra(p, nb)}<button class="btn pri" data-a="exPaso" data-n="2">Continuar</button>`)}
       ${paso(2, 'Sube y describe', u.busy ? 'Subiendo…' : files.length ? files.length + (files.length === 1 ? ' archivo subido' : ' archivos subidos') : 'Videos y fotos del tatuaje', `${GU ? '' : '<p class="x-m">Súbelos en el orden en que pasó: juntos cuentan la historia.</p>'}
-        <div class="x-two">${[['video', '🎬', 'Videos'], ['image', '📷', 'Fotos']].map(([t, e, l]) => `<button class="btn x-sube" data-a="exPick" data-t="${t}" data-pid="${id}">${e}<b>${l}</b></button>`).join('')}</div>
-        ${u.files.length ? `<div class="ex-upst ex-alert" role="status">${upStatus(u)}</div>
-          ${u.busy ? `<button class="btn ${trabada() ? 'pri' : ''}" data-a="exForce">Forzar subida</button>` : ''}
+        <div class="x-two${hay ? ' x-otros' : ''}">${[['video', '🎬', 'Videos', 'Más videos'], ['image', '📷', 'Fotos', 'Más fotos']].map(([t, e, l, m]) => `<button class="btn x-sube" data-a="exPick" data-t="${t}" data-pid="${id}">${e}<b>${hayDe(t) ? m : l}</b></button>`).join('')}</div>
+        ${u.files.length ? `${subeHTML(u)}${!u.busy && (u.err || ghosts || left) ? `<div class="ex-upst ex-alert" role="status">${upStatus(u)}</div>` : ''}
+          ${u.busy ? `<button class="btn ${trabada() ? 'pri' : 'quiet'}" data-a="exForce">Forzar subida</button>` : ''}
           ${!u.busy && ghosts ? `<button class="btn ${left ? '' : 'pri'}" data-a="exFalta" data-t="${u.files.some(f => f.ghost && vid(f)) ? 'video' : 'image'}" data-pid="${id}">Forzar subida: elegir ${u.files.filter(f => f.ghost).length === 1 ? 'el que falta' : 'los que faltan'}</button>` : ''}
-          ${!u.busy && left ? `<button class="btn pri" data-a="exSend" data-pid="${id}">${hasDrive() ? (u.err ? 'Forzar subida: ' : '🚀 Subir ') : '🔑 Dar permiso de Drive y subir '}${left} ${left === 1 ? 'archivo' : 'archivos'}</button>` : ''}
-          <h4 class="x-sec">Describe cada uno${desc ? ` <small>${desc} de ${u.files.length}</small>` : ''}</h4>` : ''}
-        <div class="ex-files">${u.files.map(fila).join('')}</div>
+          ${!u.busy && left ? `<button class="btn pri" data-a="exSend" data-pid="${id}">${hasDrive() || fijo() ? (u.err ? 'Forzar subida: ' : '🚀 Subir ') : '🔑 Dar permiso de Drive y subir '}${left} ${left === 1 ? 'archivo' : 'archivos'}</button>` : ''}` : ''}
+        ${hay ? `<div class="bjs">${['video', 'image'].map(t => hayDe(t) ? bandeja(t, u, ya, u.files.map((f, i) => tipo(f.file) === t ? fila(f, i) : '').join('') + ya.filter(f => tipo(f) === t).map(filaYa).join('')) : '').join('')}</div>` : ''}
         ${u.files.length && !u.busy && !left && !ghosts ? `<button class="btn pri" data-a="exClr">✓ Ya describí todo</button>` : !u.files.length && files.length ? '<button class="btn" data-a="exPaso" data-n="3">Ver mi contenido</button>' : ''}`)}
       ${paso(3, 'Tu contenido', rev ? rev + ' por revisar' : pc.length ? pc.length + (pc.length === 1 ? ' pieza' : ' piezas') : 'El equipo lo arma y tú dices sí', `${mk}${pc.length ? sortP(pc).map(x => piece(x.id)).join('') : mk ? '' : `<p class="x-m">${files.length ? 'Todavía no hay nada listo.' : 'Aquí salen tus Reels y publicaciones cuando subas material.'}</p>`}
         ${files.length ? `<button class="btn" data-a="exMore" data-id="${id}">✨ Crear más con este material</button>` : ''}`)}</div>
@@ -813,7 +874,7 @@
     if (!C || !C.user()) { view.innerHTML = dib(shell(needLogin())); return; }
     const body = sub === 'proyectos' && sub2 ? () => vProyecto(sub2) : {'': vEquipo, subir: vProyectos, proyectos: vProyectos, revisar: vRevisar, semana: vSemana, clientes: vClientes, analista: vAnalista, ajustes: vAjustes}[sub] || vEquipo;
     const here = sub + '/' + sub2, back = here === paint.at ? keepState() : null; paint.igual = !!back; paint.at = here;
-    view.innerHTML = dib(shell(body())); if (back) back(); const cs = $$('.x-cta', view); if (paint.lleno !== here) cs.forEach(el => el.classList.add('entra')); paint.lleno = cs.length ? here : ''; late(); if (GU && sub === 'ajustes') pliega(); if (INK) animaPasos();
+    view.innerHTML = dib(shell(body())); if (back) back(); const cs = $$('.x-cta', view); if (paint.lleno !== here) cs.forEach(el => el.classList.add('entra')); paint.lleno = cs.length ? here : ''; late(); if (GU && sub === 'ajustes') pliega(); if (INK) { animaPasos(); animaBj(); MIN.llena(); }
   }
   async function render(el, parts) {
     view = el; sub = ((parts || [])[0] || '').split('?')[0]; sub2 = ((parts || [])[1] || '').split('?')[0]; paint();
@@ -852,6 +913,7 @@
       }
       else if (a === 'exClr') { if (upl && !upl.busy) { await guardaNotas(); borrSet(upl.pid, null); upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; if (INK) return vePaso(3); } paint(); }
       else if (a === 'exPick') pick(b.dataset.pid, b.dataset.t);
+      else if (a === 'exBj') { if (INK) INK.toque(); abreCierra(bjA === b.dataset.t ? '' : b.dataset.t); }
       else if (a === 'exFalta') { const f = b.dataset.i != null && upl && upl.files[+b.dataset.i]; pick(b.dataset.pid, b.dataset.t, f || 'falta'); }
       else if (a === 'exMove') { // cambiar el orden del material: así se cuenta la historia
         const p = projById(b.dataset.pid), vis = p.files.filter(f => !f.deleted), i = vis.findIndex(f => f.driveId === id), o = vis[i + +b.dataset.d]; if (!o) return;
@@ -934,7 +996,7 @@
   });
   document.addEventListener('input', e => {
     const t = e.target; if (!t.closest || !t.closest('.ex')) return;
-    if (t.dataset.a === 'exNote') { const f = upl && upl.files[+t.dataset.i]; if (f) { f.note = t.value; anota(f); } }
+    if (t.dataset.a === 'exNote') { const f = upl && upl.files[+t.dataset.i]; if (f) { f.note = t.value; anota(f); if (GU) pintaBj(); } }
     else if (t.dataset.mn) {
       borrSet('n:' + t.dataset.mn, {t: t.value, at: Date.now()}); clearTimeout(matT); matT = setTimeout(() => guardaMat().catch(() => {}), 1500);
       const f = upl && upl.files.find(x => x.saved && x.saved.driveId === t.dataset.mn); if (f) { f.note = t.value; guardaLista(); }
@@ -961,7 +1023,7 @@
     if (!upl || upl.pid !== pid) upl = {files: [], pid};
     let ya = 0, no = 0; const base = x => x.replace(/\.[^.]*$/, '');
     list.forEach(f => { // si la app se cerró a medias y los vuelves a elegir: conserva su descripción y no sube dos veces lo mismo
-      const g = para && para !== 'falta' && para.ghost && upl.files.includes(para) ? para : upl.files.find(x => x.ghost && x.file.size === f.size) || upl.files.find(x => x.ghost && base(x.file.name) === base(f.name));
+      const g = para && para !== 'falta' && para.ghost && upl.files.includes(para) ? para : upl.files.find(x => x.ghost && tipo(x.file) === tipo(f) && x.file.size === f.size) || upl.files.find(x => x.ghost && tipo(x.file) === tipo(f) && base(x.file.name) === base(f.name));
       if (!g && upl.files.some(x => !x.ghost && x.file.size === f.size && x.file.name === f.name)) { ya++; return; }
       if (!g && para === 'falta') { no++; return; }
       const n = g || {note: ''}; if (g) COP.borra(pid, g);
@@ -970,9 +1032,10 @@
     });
     if (no) toast(no === 1 ? 'Un video no coincide con los que faltan: usa el botón de cada video' : `${no} no coinciden con los que faltan: usa el botón de cada video`);
     if (ya) toast(ya === 1 ? 'Ese archivo ya está en la lista' : `${ya} archivos ya están en la lista`); upl.err = ''; guardaLista();
+    if (GU) { bjDe = bjA; bjA = tipo(list[list.length - 1]); } // lo que acabas de elegir se abre y lo otro se minimiza, sin dejar de subir
     paint();
     // arranca sola: si ya hay permiso de Drive sube de una vez; si no, el botón de permiso queda a la vista
-    if (upl.busy) return; if (hasDrive()) send(pid); else { const b = $('[data-a="exSend"]'); if (b) b.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+    if (upl.busy) return; if (hasDrive() || fijo()) send(pid); else { const b = $('[data-a="exSend"]'); if (b) b.scrollIntoView({behavior: 'smooth', block: 'center'}); }
   }
 
   /* carpeta del proyecto dentro de «Agentes del Éxito (Sala)» (hereda el permiso del servidor) */
@@ -996,7 +1059,8 @@
         const f = pend.reduce((a, b) => ((b.saltos || 0) < (a.saltos || 0) ? b : a)); u.cur = f; f.p = f.p || 0; u.note = ''; paintUp();
         let driveId; try { driveId = await putFile(f, fid, x => { if (x !== f.p) { movio = Date.now(); u.note = ''; } f.p = x; paintUp(); }, pend.length > 1 ? 4 : 12); }
         catch (e) {
-          if (e.perdido) { const c = !f.copia && await COP.lee(pid, f); if (c) { f.file = c; f.copia = true; continue; }
+          if (e.perdido) { await Promise.race([COP.cola, sleep(6e4)]); const c = !f.copia && await COP.lee(pid, f); // si la copia venía en camino, la espera
+            if (c) { f.file = c; f.copia = true; continue; }
             URL.revokeObjectURL(f.url); Object.assign(f, {ghost: true, copia: false, url: '', p: 0, file: {name: f.file.name, size: f.file.size, type: f.file.type}}); guardaLista(); suave(paint); continue; }
           if (e.alto) throw e; f.saltos = (f.saltos || 0) + 1; if (f.saltos >= 5) throw new Error('La señal no alcanzó para terminar. Lo que ya subió está guardado; toca «Forzar subida» para seguir con lo que falta.'); continue;
         }
@@ -1010,9 +1074,9 @@
         movio = Date.now(); paintUp();
       }
       u.busy = false; paintUp();
-      const p = projById(pid), faltan = u.files.filter(f => f.ghost).length, msg = 'Subido a «' + (p ? p.name : '') + '». Vamos a crear tu contenido: regresa en unos 30–60 minutos.';
-      if (faltan) { suave(paint); toast(`⚠ ${faltan === 1 ? 'Falta 1 archivo' : `Faltan ${faltan} archivos`}: vuelve a elegirlo${faltan === 1 ? '' : 's'}`); return; }
-      if (escribe()) toast('✅ Ya se subió todo. Sigue escribiendo con calma'); suave(() => { paint(); doneSheet(p, n); });
+      const p = projById(pid), faltan = u.files.filter(f => f.ghost).length, msg = 'Subido a «' + (p ? p.name : '') + '». ' + (GU && u.files.some(sinD) ? 'Lo que sigue: entra y dime qué se ve en cada uno.' : 'Vamos a crear tu contenido: regresa en unos 30–60 minutos.');
+      if (faltan) { suave(() => { if (GU) { bjDe = bjA; bjA = abreBj(u); } paint(); }); toast(`⚠ ${faltan === 1 ? 'Falta 1 archivo' : `Faltan ${faltan} archivos`}: vuelve a elegirlo${faltan === 1 ? '' : 's'}`); return; }
+      if (escribe()) toast('✅ Ya se subió todo. Sigue escribiendo con calma'); suave(() => { if (GU) { u.finAt = Date.now(); bjDe = bjA; bjA = abreBj(u); } paint(); if (GU && view && view.parentNode.scrollTo) view.parentNode.scrollTo({top: 0, behavior: 'smooth'}); /* que se vea lo que sigue */ if (!GU || !u.files.some(sinD)) doneSheet(p, n); else if (!$('.x-sub', view) || !location.hash.startsWith('#/exito')) toast('✅ Ya subieron tus archivos. Falta decir qué se ve en cada uno'); });
       if (document.hidden && n && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification('✅ Material subido', {body: msg, tag: 'exito-up'})).catch(() => {});
     } catch (err) { u.busy = false; u.err = (err && err.message) || String(err); paintUp(); suave(paint); toast('⚠ ' + u.err); }
     finally { clearInterval(reloj); u.cur = null; }
