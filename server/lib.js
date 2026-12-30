@@ -67,9 +67,9 @@ async function salaState() { const d = await getDoc('sala'); try { return d && d
    Si el servidor de Nova Hub contesta 503 es que TODAS sus IAs están en su límite (casi siempre por minuto): se espera, se vuelve a pedir y,
    si sigue igual, contesta la misma IA abierta sin cuenta que ya usa la app (js/ai.js), que no comparte cupo con nadie. ───────── */
 /* Último recurso: servicio público sin clave. Más lento y más simple, pero la sesión termina. */
-async function abierta(messages, {json, max, temperature, signal}) {
+async function abierta(messages, {max, temperature, signal}) {
   const t = AbortSignal.timeout(60e3), r = await fetch('https://text.pollinations.ai/openai', {method: 'POST', headers: {'content-type': 'application/json'}, signal: signal ? AbortSignal.any([signal, t]) : t,
-    body: JSON.stringify(Object.assign({model: 'openai-fast', messages, temperature, max_tokens: max}, json ? {response_format: {type: 'json_object'}} : {}))});
+    body: JSON.stringify({model: 'openai-fast', messages, temperature, max_tokens: max})}); // sin modo JSON: ese servicio lo cobra (402); quien pide JSON ya lo saca del texto
   if (!r.ok) throw new Error('error ' + r.status);
   const j = await r.json(), text = String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
   if (!text) throw new Error('respuesta vacía'); return {text, model: 'pollinations'};
@@ -88,7 +88,7 @@ async function ai(messages, o = {}) {
   const espera = async () => { await new Promise(ok => setTimeout(ok, ai.wait)); if (o.signal && o.signal.aborted) throw new Error('cancelado'); };
   await espera(); // límite por minuto: se espera y se intenta otra vez
   try { return await nova(); } catch (e) { stop('Nova Hub (2.º intento): ' + clip(e.message, 60)); }
-  try { return await abierta(messages, {json, max, temperature: tibio, signal: o.signal}); } catch (e) { stop('IA abierta: ' + clip(e.message, 60)); }
+  try { return await abierta(messages, {max, temperature: tibio, signal: o.signal}); } catch (e) { stop('IA abierta: ' + clip(e.message, 60)); }
   await espera(); // ya pasó más de un minuto completo desde el primer intento
   try { return await nova(); } catch (e) { stop('Nova Hub (3.er intento): ' + clip(e.message, 60)); }
   throw new Error('Ninguna IA respondió (' + errs.join(' · ') + ')');

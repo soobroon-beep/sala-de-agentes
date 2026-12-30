@@ -17,6 +17,6 @@ jobs:
             const go = async (n, w, o) => { L.ai.wait = w; const t = Date.now(); try { const r = await L.ai(m, o); console.log(n, 'OK', r.model, Date.now() - t, 'ms ·', r.text.slice(0, 260).replace(/\s+/g, ' ')); } catch (e) { console.log(n, 'FALLA', e.message); } };
             await go('normal', 45000, {purpose: 'spec'});
             globalThis.fetch = (u, o) => /nova-hub-push/.test(u) ? Promise.resolve(new Response('{}', {status: 503})) : real(u, o);
-            await go('con Nova Hub en 503', 2000, {purpose: 'spec'}); await go('con Nova Hub en 503 (json)', 2000, {purpose: 'json'}); })();
+            for (const p of ['json', 'spec', 'text', 'json']) { await go('503 ' + p, 2000, {purpose: p}); await new Promise(k => setTimeout(k, 8000)); } })();
           X
           node t.js
