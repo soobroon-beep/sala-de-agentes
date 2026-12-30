@@ -37,7 +37,7 @@ async function main() {
   if (cfg.on === false) { status.taller = 'apagado'; L.log('Taller automático apagado en la app.'); }
   else {
     /* La Liga va primero: los que ya compiten avanzan, entran los que esperan y, si alguien cumplió todo, se corona */
-    let liga = null; try { liga = await LG.deVerdad(L); await liga.puerta(); await liga.vuelta(cfg.maxDD); await liga.guarda(); } catch (e) { L.log('  Liga: ' + L.clip(e.message, 200)); }
+    let liga = null; try { liga = await LG.deVerdad(L); L.log(await liga.estadoTxt()); await liga.puerta(); await liga.vuelta(cfg.maxDD); await liga.guarda(); } catch (e) { L.log('  Liga: ' + L.clip(e.message, 200)); }
     if (!liga) { status.taller = 'la Liga no pudo leer sus datos; se intenta en el siguiente turno'; L.log(status.taller); }
     else if (!liga.lugar()) { status.taller = `la Liga está llena: ${liga.cupo} bots compitiendo`; L.log(status.taller); }
     else {

@@ -138,6 +138,12 @@ function crea(deps) {
     return q.length;
   }
 
+  /* Cómo está todo, para el registro (solo cuentas, sin nombres) */
+  async function estadoTxt() {
+    const n = {}; for (const p of Object.values(P)) { const s = p.status + (p.auto ? '' : ' (tuya)'); n[s] = (n[s] || 0) + 1; }
+    const casa = tuyos(await L.getDoc('botlab').catch(() => null), now() - 7 * DAY, now()); return `Liga: ${G.bots.length} compitiendo · ${casa.length} bots tuyos encendidos como rivales (${casa.filter(c => c.live.n).length} operaron esta semana) · propuestas: ${Object.entries(n).map(([k, v]) => v + ' ' + k).join(', ') || 'ninguna'}`;
+  }
+
   /* Una vuelta: todos operan hasta la última vela cerrada, se juegan los duelos, salen los malos y se corona al que cumple todo */
   async function vuelta(maxDD) {
     const act = []; for (const b of G.bots) { try { act.push(await enVivo(b)); } catch (e) { L.log(`  Liga · «${b.name}» no se pudo actualizar: ${L.clip(e.message, 120)}`); } }
@@ -163,7 +169,7 @@ function crea(deps) {
       await L.setDoc('sala_props', {items: items.filter(i => i.status === 'nueva' || i.status === 'liga').concat(items.filter(i => i.status !== 'nueva' && i.status !== 'liga')).slice(0, 24), at: now()}); cambios.clear(); }
     if (avisos.length) { await L.push(avisos); avisos = []; }
   }
-  const api = {abre, entra, puerta, vuelta, guarda, lugar, laboratorio, estado: () => G, cupo: CUPO};
+  const api = {abre, entra, puerta, vuelta, guarda, lugar, laboratorio, estadoTxt, estado: () => G, cupo: CUPO};
   return api;
 }
 
