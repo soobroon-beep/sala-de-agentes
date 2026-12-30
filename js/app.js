@@ -50,10 +50,10 @@
   const roomById = id => id === R.REVISION.id ? R.REVISION : rooms().find(r => r.id === id);
 
   /* ───────── Lo que hacen tus agentes solos en el servidor (24/7): users/<tú>/data/sala_auto y sala_revision ───────── */
-  const SRV = {auto: null, turnos: null, rev: null, at: 0, busy: false};
+  const SRV = {auto: null, turnos: null, rev: null, liga: null, at: 0, busy: false};
   async function pullServer(force) {
     if (!C.user() || SRV.busy || (!force && Date.now() - SRV.at < 45000)) return; SRV.busy = true;
-    try { const [a, r, t] = await Promise.all([C.get('sala_auto'), C.get('sala_revision'), C.get('sala_turnos')]); let tt = null; try { tt = t && t.s ? JSON.parse(t.s) : null; } catch {} const changed = (tt && tt.at) !== (SRV.turnos && SRV.turnos.at) || (a && a.at) !== (SRV.auto && SRV.auto.at) || (r && r.at) !== (SRV.rev && SRV.rev.at); SRV.auto = a; SRV.rev = r; SRV.turnos = tt; SRV.at = Date.now(); if (changed && !$('.room') && !$('.edit')) route(); }
+    try { const [a, r, t, lg] = await Promise.all([C.get('sala_auto'), C.get('sala_revision'), C.get('sala_turnos'), C.get('sala_liga').catch(() => null)]); let tt = null; try { tt = t && t.s ? JSON.parse(t.s) : null; } catch {} const changed = (tt && tt.at) !== (SRV.turnos && SRV.turnos.at) || (a && a.at) !== (SRV.auto && SRV.auto.at) || (r && r.at) !== (SRV.rev && SRV.rev.at) || (lg && lg.at) !== (SRV.liga && SRV.liga.at) || (!SRV.at && /^#\/liga/.test(location.hash)); SRV.liga = lg; SRV.auto = a; SRV.rev = r; SRV.turnos = tt; SRV.at = Date.now(); if (changed && !$('.room') && !$('.edit') && !$('.lg-b[open]')) route(); }
     catch (e) { console.warn('No se leyó el modo automático', e); } finally { SRV.busy = false; }
   }
   const autoRuns = () => ((SRV.auto && SRV.auto.runs) || []).concat((SRV.turnos && SRV.turnos.runs) || [], (SRV.rev && SRV.rev.runs) || []);
@@ -100,7 +100,7 @@
   /* Todas las salas en un solo lugar: las tuyas, la Revisión, Agentes del Éxito y Ojos de Dios */
   function spaces() {
     const isSolo = r => (r.id === 'taller-bots' && autoCfg().on !== false) || (r.auto && r.auto.on);
-    const out = rooms().map(r => ({r, href: '#/sala/' + encodeURIComponent(r.id), badge: isSolo(r) ? ['24/7', true] : ['manual', false], lr: lastRunOf(r.id)}));
+    const out = rooms().map(r => ({r, href: '#/sala/' + encodeURIComponent(r.id), badge: isSolo(r) ? ['24/7', true] : ['manual', false], lr: lastRunOf(r.id), sub: r.id === 'taller-bots' ? window.SalaLiga.resumen(SRV.liga) : ''}));
     const rv = R.REVISION; out.push({r: rv, href: '#/revision', badge: ['cada 2 h', true], lr: lastRunOf(rv.id), sub: 'Abren todas tus apps y te dicen qué hay que arreglar'});
     const EX = window.SalaExito && window.SalaExito.team; if (EX) { const t = EX.filter(a => a.g === 'v'); out.push({r: {id: 'exito', name: 'Agentes del Éxito', icon: 'cohete', color: '#E8B64A', agents: t, flow: t.map(a => a.id)}, href: '#/exito', badge: ['24/7', true], sub: 'Editan tus videos, los publican y contestan a tus clientes'}); }
     const RA = window.SalaRadar && window.SalaRadar.agents; if (RA) out.push({r: {id: 'radar', name: 'Ojos de Dios', icon: RA[0].icon, color: '#e879f9', agents: RA, flow: RA.map(a => a.id)}, href: '#/radar', badge: ['cada 30 min', true], sub: 'Vigilan cripto y bolsa, y te avisan si se junta algo fuerte'});
@@ -129,7 +129,7 @@
     if (!C.user()) return `<div class="auto glass"><span class="pulse"></span><div><b>Tus agentes trabajan solos, 24/7</b><small>El Taller de bots y la Revisión de apps corren en el servidor aunque no abras la app. <a href="#" data-a="login">Inicia sesión</a> para ver lo que hicieron y cambiar los ajustes.</small></div></div>`;
     const off = c.on === false;
     return `<div class="auto glass ${off ? 'off' : ''}"><span class="pulse"></span><div class="auto-t"><b>Taller automático: ${off ? 'en pausa' : 'encendido'}</b>
-      <small>${off ? 'El Taller no está creando bots solo (la Revisión de apps sigue cada 2 h).' : `Cada 3 horas el Taller de bots diseña y prueba <strong>${c.perRun} bot${c.perRun > 1 ? 's' : ''}</strong> nuevo${c.perRun > 1 ? 's' : ''} con datos reales; si alguno pasa tus filtros, te llega a Nova Bot Lab. Última vez: ${a ? ago(a.at) : 'aún no corre'}${st.taller ? ' · ' + esc(st.taller) : ''}.`}</small></div>
+      <small>${off ? 'El Taller no está creando bots solo (la Revisión de apps sigue cada 2 h).' : `Cada 3 horas el Taller de bots diseña y prueba <strong>${c.perRun} bot${c.perRun > 1 ? 's' : ''}</strong> nuevo${c.perRun > 1 ? 's' : ''} con datos reales; los que pasan el laboratorio compiten en la Liga y solo el campeón te llega a Nova Bot Lab. Última vez: ${a ? ago(a.at) : 'aún no corre'}${st.taller ? ' · ' + esc(st.taller) : ''}.`}</small></div>
       <div class="auto-x">${off ? '' : `<span class="auto-l">Bots por turno</span><div class="pills" role="group" aria-label="Bots que prueba cada 3 horas">${[1, 2, 3].map(n => `<button type="button" class="pl ${n === +c.perRun ? 'on' : ''}" data-a="autoPer" data-n="${n}" title="Probar ${n} bot${n > 1 ? 's' : ''} cada 3 horas (más bots = más uso de IA)">${n}</button>`).join('')}</div>`}<button class="btn sm ${off ? 'pri' : 'ghost'}" data-a="autoToggle">${off ? ic('play', 14) + 'Encender' : ic('stop', 14) + 'Pausar'}</button></div></div>`;
   }
 
@@ -192,9 +192,7 @@
     const inv = last.filter(x => x.outcome === 'spec-invalida');
     if (inv.length >= 2) add('media', `El estratega no logró una estrategia válida en ${inv.length} sesiones`, {icon: 'code', label: 'Estrategias inválidas', what: 'El agente que escribe la estrategia la entregó con un formato que el motor de backtest no entiende.', hint: 'Revisa SPEC_GUIDE en js/rooms.js y parseSpec en js/tools.js: que la guía y el validador pidan exactamente lo mismo.'}, inv.map(x => when(x.at)).join(', '), inv);
     if (room.id === 'taller-bots' && C.user()) { const c = autoCfg(), a = SRV.auto;
-      if (c.on !== false && a && Date.now() - (a.at || 0) > 8 * 36e5) add('alta', 'El Taller automático no ha corrido en más de 8 horas', kindOf('Taller'), 'Última vez hace ' + ago(a.at), [{at: a.at}]);
-      const st = a && a.status && a.status.taller || ''; if (/en espera/.test(st)) add('baja', 'El Taller automático está en espera', {tuyo: true, icon: 'bots', label: 'Propuestas sin revisar', what: 'Tienes bots propuestos sin revisar en Nova Bot Lab (en la computadora); el Taller espera a que los revises para no llenarte de bots.', hint: 'Abre Nova Bot Lab y Agrega o Descarta las propuestas automáticas.'}, st, [{at: a.at}]);
-      const auto = runs.filter(x => x.auto).slice(0, 8); if (auto.length >= 6 && !auto.some(x => x.outcome === 'propuesta')) add('baja', `Ningún bot pasó los filtros en las últimas ${auto.length} sesiones automáticas`, {icon: 'bots', label: 'Sin bots aprobados', what: 'El Taller sigue probando, pero ninguna estrategia pasó tus límites de riesgo.', hint: 'Revisa en la memoria del Taller por qué fallan y ajusta tus límites o los estilos que rota (server/plan.js).'}, auto.map(x => OUT[x.outcome] ? OUT[x.outcome][0] : x.outcome).join(' · '), auto); }
+      if (c.on !== false && a && Date.now() - (a.at || 0) > 8 * 36e5) add('alta', 'El Taller automático no ha corrido en más de 8 horas', kindOf('Taller'), 'Última vez hace ' + ago(a.at), [{at: a.at}]); }
     if (room.auto && room.auto.on) { const lastAuto = runs.find(x => x.auto); const ref = (lastAuto && lastAuto.at) || room.updatedAt, tarde = room.auto.modo ? O.proxima(room.auto, ref, ref) + (room.auto.modo === 'horas' ? 5 : room.auto.everyHours + 3) * 36e5 < Date.now() : !lastAuto || Date.now() - lastAuto.at > (2 * room.auto.everyHours + 3) * 36e5; if (C.user() && tarde) add('media', `«${room.name}» no ha corrido sola`, kindOf('Taller'), lastAuto ? 'Última sesión automática ' + ago(lastAuto.at) : 'Todavía no hay sesiones automáticas', lastAuto ? [lastAuto] : []); }
     const rank = {alta: 0, media: 1, baja: 2}; return out.sort((x, y) => rank[x.sev] - rank[y.sev]);
   }
@@ -272,8 +270,8 @@
     if (!r) pullServer();
   }
   function roomRevision(room) {
-    const list = roomIssues(room), runs = allRuns().filter(x => x.room === room.id), m30 = runs.filter(x => Date.now() - x.at < 30 * 864e5), good = m30.filter(x => ['informe', 'propuesta', 'rechazado', 'aprobado-sin-enviar'].includes(x.outcome));
-    const okList = []; if (runs[0] && ['informe', 'propuesta'].includes(runs[0].outcome)) okList.push('La última sesión terminó con resultado'); if (room.id === 'taller-bots' && autoCfg().on !== false) okList.push('Crea bots solo cada 3 h'); if (room.auto && room.auto.on) okList.push('Trabaja sola: ' + O.horarioTxt(room.auto).replace(/^C/, 'c')); if (!list.length && runs.length) okList.push('Sin errores en sus últimas sesiones');
+    const list = roomIssues(room), runs = allRuns().filter(x => x.room === room.id), m30 = runs.filter(x => Date.now() - x.at < 30 * 864e5), good = m30.filter(x => ['informe', 'propuesta', 'liga', 'laboratorio', 'rechazado', 'aprobado-sin-enviar'].includes(x.outcome));
+    const okList = []; if (runs[0] && ['informe', 'propuesta', 'liga'].includes(runs[0].outcome)) okList.push('La última sesión terminó con resultado'); if (room.id === 'taller-bots' && autoCfg().on !== false) okList.push('Crea bots solo cada 3 h'); if (room.auto && room.auto.on) okList.push('Trabaja sola: ' + O.horarioTxt(room.auto).replace(/^C/, 'c')); if (!list.length && runs.length) okList.push('Sin errores en sus últimas sesiones');
     view.innerHTML = `<section class="hist rev"><div class="room-bar"><a class="ib" href="#/sala/${encodeURIComponent(room.id)}" aria-label="Volver">${ic('back')}</a><div><h1>Revisión · ${esc(room.name)}</h1><small>Cómo le está yendo a esta sala en sus sesiones</small></div></div>${scopeBar(room, 'Revisión')}
       ${heroHTML(list, list.length ? 0 : 1, 1, runs.length ? `${runs.length} sesiones guardadas · última ${ago(runs[0].at)}` : 'Todavía no hay sesiones de esta sala', kpi('play', m30.length, 'Sesiones (30 d)', '') + kpi('check', m30.length ? Math.round(good.length / m30.length * 100) + '%' : '—', 'Terminaron bien', m30.length && good.length === m30.length ? 'ok' : '') + kpi('tri', list.length, 'Por arreglar', list.length ? 'warn' : 'ok') + kpi(room.final === 'proposal' ? 'bots' : 'clock', room.final === 'proposal' ? runs.filter(x => x.outcome === 'propuesta').length : (runs[0] ? ago(runs[0].at).replace('hace ', '') : '—'), room.final === 'proposal' ? 'Bots propuestos' : 'Última sesión', ''))}
       ${fixSection(list)}
@@ -374,7 +372,7 @@
   /* ───────── Versiones de una sala propia ───────── */
   function versionsSheet(id) {
     const r = S.rooms.find(x => x.id === id); if (!r) return '';
-    const list = ((S.roomVer || {})[id] || []), runs = allRuns().filter(x => x.room === id), stat = v => { const l = runs.filter(x => (x.ver || 1) === v), ok = l.filter(x => ['informe', 'propuesta'].includes(x.outcome)).length; return l.length ? `${l.length} sesiones · ${Math.round(ok / l.length * 100)}% con resultado` : 'sin sesiones'; };
+    const list = ((S.roomVer || {})[id] || []), runs = allRuns().filter(x => x.room === id), stat = v => { const l = runs.filter(x => (x.ver || 1) === v), ok = l.filter(x => ['informe', 'propuesta', 'liga'].includes(x.outcome)).length; return l.length ? `${l.length} sesiones · ${Math.round(ok / l.length * 100)}% con resultado` : 'sin sesiones'; };
     const diff = (a, b) => { const A = (a.agents || []).map(x => x.name), B = (b.agents || []).map(x => x.name), out = [];
       B.filter(n => !A.includes(n)).forEach(n => out.push('agregó a ' + n)); A.filter(n => !B.includes(n)).forEach(n => out.push('quitó a ' + n));
       (b.agents || []).forEach(x => { const o = (a.agents || []).find(y => y.name === x.name); if (o && (o.prompt !== x.prompt || o.role !== x.role || o.tool !== x.tool)) out.push('cambió a ' + x.name); });
@@ -396,7 +394,7 @@
       view.innerHTML = `<section class="hist"><div class="room-bar"><a class="ib" href="#/" aria-label="Volver">${ic('back')}</a><div><h1>${esc(room.name)}</h1><small>Corre sola en el servidor cada 2 horas</small></div></div><p class="empty glass">${C.user() ? (SRV.at ? 'Todavía no hay una sesión de revisión para ver. Vuelve en un rato.' : 'Cargando la última sesión…') : 'Inicia sesión para ver a los agentes de la revisión. <a href="#" data-a="login">Iniciar sesión</a>'}</p></section>`; if (C.user()) pullServer(true); return; }
     if (live && live.running && live.room.id !== id) { toast('Hay una sesión trabajando en «' + live.room.name + '»'); location.hash = '#/sala/' + live.room.id; return; }
     view.innerHTML = `<section class="room" data-tab="${replay && !replay.auto ? 'chat' : 'team'}" style="--c:${room.color}">
-      <div class="room-bar"><a class="ib" href="#/" aria-label="Volver">${ic('back')}</a><div><h1>${esc(room.name)}</h1><small>${room.agents.length} agentes · ${replay && replay.auto ? 'sesión automática del servidor · ' + when(replay.at) : esc(AI.label())}</small></div><div class="sp"></div><span class="live-dot" hidden>En vivo</span><button class="btn ghost sm" data-a="stop" hidden>${ic('stop', 14)}Detener</button>${room.server ? '' : `<button class="btn sm" data-a="roomSet">${ic('wrench', 14)}Ajustes de la sala</button><button class="btn pri sm" data-a="newSess">${ic('play', 14)}Nueva sesión</button>`}</div>
+      <div class="room-bar"><a class="ib" href="#/" aria-label="Volver">${ic('back')}</a><div><h1>${esc(room.name)}</h1><small>${room.agents.length} agentes · ${replay && replay.auto ? 'sesión automática del servidor · ' + when(replay.at) : esc(AI.label())}</small></div><div class="sp"></div><span class="live-dot" hidden>En vivo</span><button class="btn ghost sm" data-a="stop" hidden>${ic('stop', 14)}Detener</button>${room.server ? '' : `${room.id === 'taller-bots' ? `<a class="btn sm" href="#/liga">${ic('chart', 14)}La Liga</a>` : ''}<button class="btn sm" data-a="roomSet">${ic('wrench', 14)}Ajustes de la sala</button><button class="btn pri sm" data-a="newSess">${ic('play', 14)}Nueva sesión</button>`}</div>
       <div class="rtabs" role="tablist"><button type="button" role="tab" data-a="rtab" data-t="team" aria-selected="true">Equipo</button><button type="button" role="tab" data-a="rtab" data-t="chat" aria-selected="false">Conversación<em id="chatN" hidden></em></button></div>
       <div class="room-body"><div class="stage" id="stage"></div><aside class="panel" id="panel"></aside></div></section>`;
     roomTab($('.room').dataset.tab); const scene = SC.Scene($('#stage'), room, {what: whatOf, tap: true});
@@ -441,13 +439,13 @@
     if (!ev.length && !live.running) {
       const lr = lastRunOf(room.id), solo = (room.id === 'taller-bots' && autoCfg().on !== false) || (room.auto && room.auto.on);
       P.innerHTML = `<div class="pn-h"><b>Conversación del equipo</b></div><div class="er">${av(room, 132)}<h3>${room.kind === 'bots' ? 'Listos para diseñar un bot' : 'El equipo está listo'}</h3><p>${esc(room.desc || 'Dales un pedido y verás aquí cómo se pasan el trabajo.')}</p>
-        <button class="btn pri" data-a="newSess">${ic('play', 16)}Nueva sesión</button>${lr ? `<a class="btn ghost" href="#/sala/${encodeURIComponent(room.id)}/${lr.id}">${ic('clock', 15)}Ver la última sesión · ${ago(lr.at)}</a>` : ''}
+        ${room.id === 'taller-bots' ? `<a class="btn er-liga" href="#/liga">${ic('chart', 16)}${esc(window.SalaLiga.resumen(SRV.liga) || 'Ver la Liga')}</a>` : ''}<button class="btn pri" data-a="newSess">${ic('play', 16)}Nueva sesión</button>${lr ? `<a class="btn ghost" href="#/sala/${encodeURIComponent(room.id)}/${lr.id}">${ic('clock', 15)}Ver la última sesión · ${ago(lr.at)}</a>` : ''}
         ${solo ? `<small class="er-auto"><i class="ld"></i>${room.id === 'taller-bots' ? 'También trabaja sola cada 3 h' : 'También trabaja sola: ' + O.horarioTxt(room.auto).replace(/^C/, 'c')}</small>` : ''}</div>`;
       return;
     }
     const seen = live._shown || 0; live._shown = ev.length;
     const dn = ev.filter(e => e.type === 'done').pop(), oc = dn && (OUT[dn.outcome] || [dn.outcome, '']);
-    P.innerHTML = `<div class="pn-h"><b>Conversación del equipo</b><small>${ev.filter(e => e.type === 'msg').length} mensajes</small></div>${dn ? `<button class="res-bar ${oc[1]}" data-a="goRes"><span><b>${esc(oc[0])}</b><small>${dn.outcome === 'propuesta' ? 'El bot llegó a Nova Bot Lab' : dn.outcome === 'informe' ? 'El informe final está listo' : 'Toca para ver en qué terminó'}</small></span><em>Ver resultado ${ic('open', 12)}</em></button>` : ''}<div class="feed" id="feed">${ev.map((e, k) => k >= seen && live.running ? evHTML(e).replace(/^<(article|div) class="/, '<$1 class="fresh ') : evHTML(e)).join('')}${live.running ? '<div class="typing" id="typing"></div>' : ''}</div>${resultHTML()}`;
+    P.innerHTML = `<div class="pn-h"><b>Conversación del equipo</b><small>${ev.filter(e => e.type === 'msg').length} mensajes</small></div>${dn ? `<button class="res-bar ${oc[1]}" data-a="goRes"><span><b>${esc(oc[0])}</b><small>${dn.outcome === 'liga' || (dn.outcome === 'propuesta' && (live.proposal || {}).status === 'liga') ? 'El bot va a competir' : dn.outcome === 'laboratorio' ? 'Toca para ver por qué' : dn.outcome === 'propuesta' ? 'El bot llegó a Nova Bot Lab' : dn.outcome === 'informe' ? 'El informe final está listo' : 'Toca para ver en qué terminó'}</small></span><em>Ver resultado ${ic('open', 12)}</em></button>` : ''}<div class="feed" id="feed">${ev.map((e, k) => k >= seen && live.running ? evHTML(e).replace(/^<(article|div) class="/, '<$1 class="fresh ') : evHTML(e)).join('')}${live.running ? '<div class="typing" id="typing"></div>' : ''}</div>${resultHTML()}`;
     paintTyping(); const cn = $('#chatN'), nm = ev.filter(e => e.type === 'msg').length; if (cn) { cn.hidden = !nm; cn.textContent = nm; } const f = $('#feed'); f.scrollTop = f.scrollHeight;
     if (live.running && innerWidth <= 900 && $('.room').dataset.tab === 'chat' && innerHeight + scrollY > document.documentElement.scrollHeight - 700) scrollTo({top: document.documentElement.scrollHeight, behavior: 'smooth'}); // en el celular la sala queda fija arriba y el chat avanza abajo
   }
@@ -483,7 +481,7 @@
     const R0 = $('.room'); if (!R0 || !live) return; const old = $('#setSheet'); if (old) old.remove(); const room = live.room, list = room.flow.map(id => room.agents.find(a => a.id === id)).filter(Boolean), id = encodeURIComponent(room.id);
     let auto = '';
     if (room.id === 'taller-bots') { const c = autoCfg(), off = c.on === false;
-      auto = `<h4>Trabajo automático</h4><div class="st-auto"><div><b>${off ? 'En pausa' : 'Encendido'}</b><small>${off ? 'No crea bots por su cuenta.' : `Cada 3 h diseña y prueba ${c.perRun} bot${c.perRun > 1 ? 's' : ''} con datos reales. Si alguno pasa tus filtros, llega a Nova Bot Lab.`}</small></div>
+      auto = `<h4>Trabajo automático</h4><div class="st-auto"><div><b>${off ? 'En pausa' : 'Encendido'}</b><small>${off ? 'No crea bots por su cuenta.' : `Cada 3 h diseña y prueba ${c.perRun} bot${c.perRun > 1 ? 's' : ''} con años de datos reales. Los buenos compiten en la Liga y solo el campeón llega a Nova Bot Lab.`}</small></div>
         ${off ? '' : `<div class="pills">${[1, 2, 3].map(n => `<button type="button" class="pl ${n === +c.perRun ? 'on' : ''}" data-a="autoPer" data-n="${n}">${n}</button>`).join('')}</div>`}<button class="btn sm ${off ? 'pri' : ''}" data-a="autoToggle">${off ? 'Encender' : 'Pausar'}</button></div>`; }
     else if (room.auto && room.auto.on) auto = `<h4>Trabajo automático</h4><div class="st-auto"><div><b>${esc(O.horarioTxt(room.auto))}</b><small>${esc(room.auto.goal || '')}</small></div></div>`;
     const el = document.createElement('div'); el.id = 'setSheet';
@@ -515,8 +513,11 @@
     if (live.running) return ''; const d = live.events.filter(e => e.type === 'done').pop(); if (!d) return '';
     const o = d.outcome, P = live.proposal || (live.replay && live.replay.proposal), pend = live.ctx && live.ctx.pending;
     let body = '';
-    if (o === 'propuesta' && P) body = `<div class="res win">${ic('check', 20)}<div><b>«${esc(P.name)}» está en Nova Bot Lab como propuesta</b><small>${P.metrics.n} operaciones · ${sgn(P.metrics.retPct)} · caída ${num(P.metrics.maxDDPct)}%. Ábrelo y toca <b>Agregar</b> para dejarlo funcionando en simulado.</small></div><a class="btn pri sm" href="${VORTEX_LAB}" target="_blank" rel="noopener">${ic('open', 14)}Nova Bot Lab</a></div>`;
-    else if (pend) body = `<div class="res">${ic('send', 20)}<div><b>Bot aprobado, falta enviarlo</b><small>Inicia sesión con tu cuenta de Google (la misma de VORTEX) para mandarlo a Nova Bot Lab.</small></div><button class="btn pri sm" data-a="sendPend">${ic('send', 14)}Iniciar sesión y enviar</button></div>`;
+    const enLiga = P && (o === 'liga' || (o === 'propuesta' && P.status === 'liga')); // P.liga: lo que dijo el laboratorio (solo en las automáticas)
+    if (enLiga) body = `<div class="res win">${ic('check', 20)}<div><b>«${esc(P.name)}» ${P.liga === 'entro' ? 'ya compite en la Liga' : 'entra al laboratorio en la siguiente vuelta'}</b><small>${P.liga === 'entro' ? 'Pasó años de velas reales. Si gana la Liga, llega a Nova Bot Lab.' : 'Si aguanta años de velas reales, compite en la Liga. Te llega si gana.'}</small></div><a class="btn sm" href="#/liga">${ic('chart', 14)}Ver la Liga</a>${live.replay && live.replay.auto ? '' : `<button class="btn sm" data-a="ligaYa" data-id="${esc(P.id)}">${ic('send', 14)}Mandarlo ya</button>`}</div>`;
+    else if (o === 'laboratorio' && P) body = `<div class="res lose">${ic('x', 20)}<div><b>«${esc(P.name)}» no pasó el laboratorio</b><small>${esc(P.why || '')}</small></div></div>`;
+    else if (o === 'propuesta' && P) body = `<div class="res win">${ic('check', 20)}<div><b>«${esc(P.name)}» está en Nova Bot Lab como propuesta</b><small>${P.metrics.n} operaciones · ${sgn(P.metrics.retPct)} · caída ${num(P.metrics.maxDDPct)}%. Ábrelo y toca <b>Agregar</b> para dejarlo funcionando en simulado.</small></div><a class="btn pri sm" href="${VORTEX_LAB}" target="_blank" rel="noopener">${ic('open', 14)}Nova Bot Lab</a></div>`;
+    else if (pend) body = `<div class="res">${ic('send', 20)}<div><b>Bot aprobado, falta enviarlo</b><small>Inicia sesión con tu cuenta de Google (la misma de VORTEX) para que entre a la Liga.</small></div><button class="btn pri sm" data-a="sendPend">${ic('send', 14)}Iniciar sesión y enviar</button></div>`;
     else if (o === 'informe') body = `<div class="res win">${ic('check', 20)}<div><b>Informe entregado</b><small>Lo último que escribió el jefe de la sala es tu informe.</small></div><button class="btn sm" data-a="copy">${ic('copy', 14)}Copiar informe</button></div>`;
     else body = `<div class="res lose">${ic('x', 20)}<div><b>${o === 'cancelado' ? 'Sesión detenida' : o === 'error' ? 'La IA dejó de responder' : 'El equipo no aprobó nada'}</b><small>${o === 'rechazado' ? 'Ningún bot pasó todos los filtros. Prueba otro enfoque, temporalidad o monedas.' : o === 'error' ? 'Puede ser el límite de la IA gratis; espera un minuto e inténtalo de nuevo.' : ''}</small></div></div>`;
     if (live.room.server) return `<div class="result">${body}<a class="btn ghost wide" href="#/revision/revision-apps">${ic('back', 15)}Ver el informe</a></div>`;
@@ -540,7 +541,7 @@
       propose: async ctx => { try { return await T.propose(ctx); } catch (e) { if (e.login) { live.ctx = ctx; return null; } throw e; } }};
     const ctx = await E.runRoom(withMem(room), inputs, deps, {emit});
     live.ctx = ctx; live.running = false; syncBar();
-    if (ctx.outcome === 'propuesta' && !ctx.proposal && ctx.pending) emit({type: 'note', text: 'Bot aprobado. Inicia sesión para enviarlo a Nova Bot Lab.'});
+    if (ctx.outcome === 'propuesta' && !ctx.proposal && ctx.pending) emit({type: 'note', text: 'Bot aprobado. Inicia sesión para que entre a la Liga.'});
     if (ctx.outcome === 'informe' && (room.salidas || []).length) { // lo que elegiste en «Entrega»
       emit({type: 'note', text: 'El equipo terminó. Ahora se hace lo que elegiste en Entrega.'}); if (live.room.id === room.id) paintPanel();
       await EN.entrega({room, run, texto: ctx.report, pedido: inputs.goal, ai: E.meter(AI.chat, run), manda: x => window.SalaServidor.pide('haz', Object.assign({quieto: true}, x)), emit: e => { run.events.push(Object.assign({at: Date.now()}, e)); if (live.room.id === room.id && $('#panel')) paintPanel(); }});
@@ -552,11 +553,11 @@
       const rep = ctx.report || (run.events.filter(x => x.type === 'msg').slice(-1)[0] || {}).text || '';
       emit({type: 'note', text: `Cadena: paso el resultado a «${target.name}» en 3 segundos…`}); paintPanel();
       setTimeout(() => { if (live.running) return; location.hash = '#/sala/' + encodeURIComponent(target.id); setTimeout(() => start(target, chainInputs(target, room, rep, ch.goal), {room: room.id, run: run.id}, (depth || 0) + 1), 600); }, 3000); }
-    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification('Nova Agents', {body: ctx.outcome === 'propuesta' ? 'Nuevo bot aprobado para Nova Bot Lab' : 'La sesión de «' + room.name + '» terminó', icon: 'icons/app' + ((window.SalaAjustes && window.SalaAjustes.icon()) || '5') + '-192.png?v=4', badge: 'icons/insignia-96.png?v=4'}); } catch {}
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification('Nova Agents', {body: ctx.outcome === 'propuesta' ? 'Nuevo bot aprobado: va a la Liga' : 'La sesión de «' + room.name + '» terminó', icon: 'icons/app' + ((window.SalaAjustes && window.SalaAjustes.icon()) || '5') + '-192.png?v=4', badge: 'icons/insignia-96.png?v=4'}); } catch {}
   }
 
   /* ───────── Historial ───────── */
-  const OUT = {propuesta: ['Propuesta enviada', 'win'], informe: ['Informe', 'win'], rechazado: ['Sin aprobar', 'lose'], cancelado: ['Detenida', ''], error: ['Error de IA', 'lose'], limite: ['Límite de mensajes', ''], 'spec-invalida': ['Estrategia inválida', 'lose'], 'aprobado-sin-enviar': ['Aprobado, sin enviar', '']};
+  const OUT = {propuesta: ['Propuesta enviada', 'win'], liga: ['Entró a la Liga', 'win'], laboratorio: ['No pasó el laboratorio', 'lose'], informe: ['Informe', 'win'], rechazado: ['Sin aprobar', 'lose'], cancelado: ['Detenida', ''], error: ['Error de IA', 'lose'], limite: ['Límite de mensajes', ''], 'spec-invalida': ['Estrategia inválida', 'lose'], 'aprobado-sin-enviar': ['Aprobado, sin enviar', '']};
   function history() {
     pullServer(); const list = allRuns();
     view.innerHTML = `<section class="hist"><div class="hero"><h1>Historial</h1><p>Cada sesión guarda la conversación completa del equipo. Las marcadas «Automático» las hicieron tus agentes solos en el servidor. Ábrela para volver a ver cómo se pasaron el trabajo.</p></div>
@@ -605,6 +606,9 @@
     else if (a === 'rmCoin') b.remove();
     else if (a === 'newSess') { if (live && live.running) return toast('El equipo ya está trabajando'); sessSheet(); }
     else if (a === 'roomSet') setSheet();
+    else if (a === 'ligaYa') { // sin esperar a la Liga
+      const id = b.dataset.id, en = ((SRV.liga || {}).bots || []).find(x => x.id === id), P = en ? window.SalaLiga.propuesta(en) : live && (live.proposal || (live.replay && live.replay.proposal)); if (!P) return; b.disabled = true;
+      try { if (!C.user()) await C.signIn(); await T.mandaYa(P); b.textContent = 'Ya está en Nova Bot Lab'; toast(`«${P.name}» ya está en Nova Bot Lab. Ábrelo en la computadora.`); } catch (er) { b.disabled = false; toast('No se pudo mandar: ' + (er.code || er.message)); } }
     else if (a === 'sheetX') { const o = b.closest('#sessSheet, #setSheet'); if (o) o.remove(); }
     else if (a === 'agInfo') { const o = $('#agSheet'); if (o) o.remove(); agentCard(b.dataset.id); }
     else if (a === 'agInfoClose') { const o = $('#agSheet'); if (o) o.remove(); }
@@ -644,6 +648,7 @@
     else if (h[0] === 'revision') { if (h[1]) curRoom = h[1]; paintNav(); revision(h[1] || null); pullServer(); }
     else if (h[0] === 'memoria') { if (h[1]) curRoom = h[1]; paintNav(); if (h[1]) roomMemory(h[1]); else memHome(); }
     else if (h[0] === 'radar' && window.SalaRadar) { curRoom = null; paintNav(); window.SalaRadar.render(view); }
+    else if (h[0] === 'liga') { curRoom = null; paintNav(); window.SalaLiga.render(view, SRV.liga, {ic, ago, user: C.user(), leido: !!SRV.at}); pullServer(); }
     else if (h[0] === 'zelda' && window.SalaDia) { curRoom = null; paintNav(); window.SalaDia.render(view, h.slice(1)); }
     else if (h[0] === 'nahual' && window.SalaNahual) { curRoom = null; paintNav(); window.SalaNahual.render(view, h.slice(1)); }
     else if (h[0] === 'vortex' && window.SalaVortex) { curRoom = null; paintNav(); window.SalaVortex.render(h.slice(1)); }

@@ -11,4 +11,4 @@ jobs:
         with: {repository: soobroon-beep/Vortex-By-Nova-Nexus, path: vx}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - run: VORTEX_DIR=$PWD/vx node calib.js
+      - run: VORTEX_DIR=$PWD/vx node calib.js | grep -v "^LAB no" ; VORTEX_DIR=$PWD/vx node e2e.js

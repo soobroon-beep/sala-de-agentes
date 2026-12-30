@@ -1,16 +1,15 @@
 #!/usr/bin/env node
 /* SALA DE AGENTES · MODO AUTOMÁTICO (24/7, en GitHub Actions; no necesitas tener la app abierta).
    Cada turno:
-   1) Taller de bots: el equipo (Nova → Orion → Vega → Atlas → Sirius) diseña un bot nuevo, lo prueba con velas reales en el motor
-      de Nova Bot Lab y, si pasa TODOS los filtros, te llega como propuesta a Nova Bot Lab y un aviso a tu celular.
-      Rota estilos, temporalidades y monedas, y aprende de lo que falló antes. Si ya tienes 3 propuestas automáticas sin revisar,
-      espera a que las revises (para no llenarte de bots).
+   1) Taller de bots: el equipo (Nova → Orion → Vega → Atlas → Sirius) diseña un bot nuevo y lo prueba con velas reales. El que aprueban
+      entra a LA LIGA (server/liga.js): laboratorio de años, y luego compite en vivo contra los demás. A Nova Bot Lab solo llega el campeón.
+      Rota estilos, temporalidades y monedas, y aprende de lo que falló antes, también en el laboratorio.
    2) Tus salas propias de antes con «Funcionar solo» encendido: corren su tarea fija cada N horas y dejan el informe en tu historial.
       Las que usan horario, entregas u otras opciones nuevas las trabaja server/salas.js.
    Todo se guarda en users/<tú>/data/sala_auto; la app lo muestra en el historial con la etiqueta «Automático». Nada envía órdenes reales. */
 'use strict';
-const L = require('./lib.js'), P = require('./plan.js'), {runSession, chainNext} = require('./sesion.js');
-const MAX_PENDING = 3, KEEP_RUNS = 30, KEEP_TRIED = 80;
+const L = require('./lib.js'), P = require('./plan.js'), LG = require('./liga.js'), {runSession, chainNext} = require('./sesion.js');
+const KEEP_RUNS = 30, KEEP_TRIED = 80;
 
 /* Por qué no pasó (para que la siguiente sesión no tropiece igual) */
 function whyFailed(ctx) {
@@ -37,24 +36,32 @@ async function main() {
   /* 1) Taller de bots */
   if (cfg.on === false) { status.taller = 'apagado'; L.log('Taller automático apagado en la app.'); }
   else {
-    const props = (await L.getDoc('sala_props')) || {}, pending = (Array.isArray(props.items) ? props.items : []).filter(p => p.auto && p.status === 'nueva').length;
-    if (pending >= MAX_PENDING) { status.taller = `en espera: tienes ${pending} propuestas automáticas sin revisar en Nova Bot Lab`; L.log(status.taller); }
+    /* La Liga va primero: los que ya compiten avanzan, entran los que esperan y, si alguien cumplió todo, se corona */
+    let liga = null; try { liga = await LG.deVerdad(L); await liga.puerta(); await liga.vuelta(cfg.maxDD); await liga.guarda(); } catch (e) { L.log('  Liga: ' + L.clip(e.message, 200)); }
+    if (!liga) { status.taller = 'la Liga no pudo leer sus datos; se intenta en el siguiente turno'; L.log(status.taller); }
+    else if (!liga.lugar()) { status.taller = `la Liga está llena: ${liga.cupo} bots compitiendo`; L.log(status.taller); }
     else {
-      const n = Math.max(1, Math.min(3, +cfg.perRun || 2)); let made = 0;
+      const n = Math.max(1, Math.min(3, +cfg.perRun || 2)); let made = 0, hechos = 0;
       for (let i = 0; i < n; i++) {
         const lastMarket = runs.find(r => r.room === 'taller-bots'); const rows = lastMarket && (lastMarket.events.find(e => e.type === 'tool' && e.tool === 'market' && e.data) || {}).data;
         const {plan, inputs} = P.planTaller(tried, cfg, P.regimeHint(rows && rows.rows), Date.now());
         L.log(`Sesión ${i + 1}/${n} del Taller: estilo ${plan.style} · ${plan.interval} · ${inputs.coins.length} monedas`);
         try {
-          const {run, ctx} = await runSession(taller, inputs, {title: `Automático · ${plan.style} · ${plan.interval}`});
-          runs.unshift(run); tried.unshift({at: run.at, style: plan.style, interval: plan.interval, basket: plan.basket, outcome: run.outcome, why: run.outcome === 'propuesta' ? '' : whyFailed(ctx)});
-          L.log(`  resultado: ${run.outcome}${run.proposal ? ' · «' + run.proposal.name + '»' : ''}`);
-          if (run.proposal) { made++; const m = run.proposal.metrics; await L.push([{title: `Sala de agentes · bot nuevo: ${run.proposal.name}`, body: `Pasó todos los filtros: ${m.n} ops · ${m.retPct >= 0 ? '+' : ''}${m.retPct}% · caída ${m.maxDDPct}%. Está en Nova Bot Lab para Agregar o Descartar.`, tag: 'sala-prop-' + run.proposal.id}]); }
+          const {run, ctx} = await runSession(Object.assign({liga: true}, taller), inputs, {title: `Automático · ${plan.style} · ${plan.interval}`});
+          let why = ''; hechos++;
+          if (run.proposal) { // lo aprobó el equipo: ahora el laboratorio decide si entra a competir
+            const r = await liga.entra(run.proposal).catch(e => ({ok: false, espera: true, why: L.clip(e.message, 160)})); run.proposal.liga = r.ok ? 'entro' : r.espera ? 'espera' : 'no'; if (r.espera) await globalThis.SalaTools.sendProposal(run.proposal); // no hubo lugar o no contestaron las velas: espera en la puerta
+            run.proposal.why = r.ok ? '' : L.clip(r.why, 300);
+            why = r.ok ? '' : r.why; run.outcome = r.ok ? 'liga' : r.espera ? 'liga' : 'laboratorio'; const fin = run.events.filter(e => e.type === 'done').pop(); if (fin) fin.outcome = run.outcome; if (r.ok) made++; await liga.guarda();
+          }
+          runs.unshift(run); tried.unshift({at: run.at, style: plan.style, interval: plan.interval, basket: plan.basket, outcome: run.outcome === 'liga' ? 'propuesta' : run.outcome, why: run.outcome === 'liga' ? '' : why ? L.clip('laboratorio: ' + why, 220) : whyFailed(ctx)});
+          L.log(`  resultado: ${run.outcome}${run.proposal ? ' · «' + run.proposal.name + '»' : ''}${why ? ' · ' + L.clip(why, 200) : ''}`);
           if (run.outcome === 'error') { L.log('  la IA no respondió; se intenta en el siguiente turno'); await save(); break; }
         } catch (e) { L.log('  error de la sesión: ' + L.clip(e.message, 200)); runs.unshift({id: 'a' + Date.now().toString(36), room: 'taller-bots', roomName: taller.name, at: Date.now(), inputs, events: [{type: 'error', text: L.clip(e.message, 300), at: Date.now()}, {type: 'done', outcome: 'error', at: Date.now()}], outcome: 'error', auto: true, title: 'Automático · error'}); }
         await save();
       }
-      status.taller = made ? `${made} bot(s) nuevos enviados a Nova Bot Lab` : `${n} sesión(es) sin bot aprobado (siguen probando)`;
+      await liga.vuelta(cfg.maxDD); await liga.guarda();
+      status.taller = made ? `${made} bot(s) nuevos entraron a la Liga` : `${hechos} sesión(es) sin bot para la Liga (siguen probando)`;
     }
   }
 

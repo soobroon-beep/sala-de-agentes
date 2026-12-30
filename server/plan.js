@@ -21,15 +21,18 @@
     const tfs = Array.isArray(cfg.intervals) && cfg.intervals.length ? cfg.intervals : TFS;
     const recent = tried.filter(t => now - t.at < 2 * DAY), seen = new Set(recent.map(comboKey));
     const count = s => recent.filter(t => t.style === s).length;
+    /* Temporalidades: pesa más la que sí ha pasado el laboratorio de la Liga (y ninguna se abandona del todo) */
+    const tfW = tf => { const l = tried.filter(t => t.interval === tf), ok = l.filter(t => t.outcome === 'propuesta').length; return Math.max(.12, (ok + 1) / (l.length + 3) * 3); };
     const weight = s => { let w = 1 / (1 + count(s)); if (hint === 'rango' && (s === 'rango' || s === 'ruptura')) w *= 2; if (hint === 'tendencia' && (s === 'tendencia' || s === 'nova')) w *= 2; return w; };
     const cands = [];
     for (const s of styles) for (const tf of [...new Set(tfs)]) for (let b = 0; b < BASKETS.length; b++) { const p = {style: s, interval: tf, basket: b}; if (!seen.has(comboKey(p))) cands.push(p); }
     const pool = cands.length ? cands : styles.map(s => ({style: s, interval: tfs[0], basket: 0}));
-    const total = pool.reduce((a, p) => a + weight(p.style), 0); let r = rnd() * total, pick = pool[0];
-    for (const p of pool) { r -= weight(p.style); if (r <= 0) { pick = p; break; } }
+    const W = p => weight(p.style) * tfW(p.interval), total = pool.reduce((a, p) => a + W(p), 0); let r = rnd() * total, pick = pool[0];
+    for (const p of pool) { r -= W(p); if (r <= 0) { pick = p; break; } }
     const fails = tried.filter(t => t.style === pick.style && t.outcome !== 'propuesta' && t.why).slice(0, 3).map(t => `${t.interval}: ${t.why}`);
     const goal = ['Sesión automática de la Sala (sin el usuario presente): busca un bot nuevo que de verdad gane dinero fuera de muestra.',
-      'Prioriza pocas reglas claras, al menos 30 operaciones en el histórico y que gane en validación y en prueba.',
+      'Prioriza pocas reglas claras, al menos 60 operaciones en el histórico y que gane en validación y en prueba.',
+      'Después lo prueban con años de velas y costos al doble: los costos se comen a los bots que operan mucho o buscan ganancias chicas. Prefiere pocas entradas, con filtro de tendencia y objetivos amplios.',
       fails.length ? 'Intentos anteriores con este estilo fallaron así; no repitas lo mismo: ' + fails.join(' | ') : ''].filter(Boolean).join(' ');
     return {
       plan: pick,

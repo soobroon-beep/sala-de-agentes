@@ -17,17 +17,18 @@ const r1 = x => Math.round(x * 10) / 10, r2 = x => Math.round(x * 100) / 100, su
 const symsOf = sp => Array.isArray(sp.basket) && sp.basket.length ? sp.basket : [sp.symbol];
 
 /* ───────── Laboratorio: qué se le exige a un bot para entrar a la Liga ───────── */
-/* L: resultado de botlab-lab.js › full. Devuelve por qué NO pasa (vacío = pasa). */
+/* L: resultado de botlab-lab.js › full. Devuelve por qué NO pasa (vacío = pasa).
+   Medido el 30 dic 2026 con 24 estrategias comunes y velas reales: pasan muy pocas y casi todas de 4 h; las de 15 min y 1 h pierden casi siempre por los costos. */
 function filtro(L) {
   const no = [], J = L.jit, M = L.mc;
   if (L.liq) no.push('perdió todo su margen en la prueba larga');
   if (L.m.n < 60) no.push(`solo ${L.m.n} operaciones en ${Math.round(L.days / 30)} meses (mínimo 60)`);
-  if (!(L.m.retPct > 0)) no.push(`pierde ${pct(L.m.retPct)} en ${Math.round(L.days / 30)} meses de velas reales`);
+  if (!(L.m.retPct > 0)) no.push(`pierde ${r1(-L.m.retPct)} % en ${Math.round(L.days / 30)} meses de velas reales`);
   else {
-    if (!(L.test.net > 0)) no.push(`pierde ${pct(L.test.retPct)} en el último 20 % del tiempo`);
+    if (L.test.retPct < -1) no.push(`pierde ${r1(-L.test.retPct)} % en el último 20 % del tiempo`);
     if (!(L.cost2 > 0)) no.push('con el doble de costos ya pierde');
     if (J && J.pos / J.n < .6) no.push(`depende de números exactos (solo ${J.pos} de ${J.n} versiones parecidas ganan)`);
-    if (M && M.win < 80) no.push(`gana en ${Math.round(M.win)} de cada 100 historias al azar (mínimo 80)`);
+    if (M && M.win < 75) no.push(`gana en ${Math.round(M.win)} de cada 100 historias al azar (mínimo 75)`);
     if (M && M.dd95 > 45) no.push(`con mala suerte puede caer ${Math.round(M.dd95)} % (máximo 45)`);
   }
   return no;
@@ -72,7 +73,7 @@ function requisitos(b, rivales, maxDD) {
 /* ¿Se va de la Liga? Devuelve el motivo o '' */
 function fuera(b, maxDD) {
   const v = b.live, cap = Math.min(20, +maxDD || 25); if (v.dd > cap) return `cayó ${r1(v.dd)} % en vivo (límite ${cap} %)`;
-  if (v.dias >= 14 && v.ret <= -5) return `perdió ${pct(v.ret)} en ${Math.floor(v.dias)} días`;
+  if (v.dias >= 14 && v.ret <= -5) return `perdió ${r1(-v.ret)} % en ${Math.floor(v.dias)} días`;
   if (v.dias >= 30 && v.ret <= 0) return `después de ${Math.floor(v.dias)} días no gana (${pct(v.ret)})`;
   if (v.dias >= 30 && v.n < 5) return `casi no opera: ${v.n} operaciones en ${Math.floor(v.dias)} días`;
   if (v.dias >= 60) return 'en 60 días no cumplió todos los requisitos'; return '';
@@ -124,13 +125,14 @@ function crea(deps) {
     P[p.id] = p; const igual = G.bots.find(b => firma(b.spec) === firma(p.spec)); let lab = null, no = igual ? [`es igual a «${igual.name}», que ya compite`] : [];
     if (!no.length) { const r = await laboratorio(p.spec); lab = r.lab; no = r.no; G.tot.lab++; }
     const b = {id: p.id, name: p.name, look: p.look || null, spec: p.spec, desc: p.desc || '', metrics: p.metrics || null, room: p.room || '', auto: !!p.auto, rounds: p.rounds || 1, lab, at: p.at && now() - p.at < 21 * DAY ? p.at : now(), duel: {w: 0, l: 0, d: 0}, live: {dias: 0, n: 0, ret: 0, dd: 0, pf: 0, win: null, p: null, curva: []}}; // las velas de después de diseñarlo ya son nuevas para él
-    if (no.length) { cierra(Object.assign(b, {live: null, duel: null}), 'lab', no.join('; ')); cambios.set(p.id, {status: 'liga-fuera', why: L.clip(no.join('; '), 240)}); return {ok: false, why: no.join('; ')}; }
+    if (no.length) { P[p.id] = Object.assign({}, p, {status: 'liga-fuera'}); cierra(Object.assign(b, {live: null, duel: null}), 'lab', no.join('; ')); cambios.set(p.id, {status: 'liga-fuera', why: L.clip(no.join('; '), 240)}); return {ok: false, why: no.join('; ')}; }
     if (G.bots.length >= CUPO) { const peor = G.bots.filter(x => x.live.dias >= 7 && x.live.ret <= 0).sort((x, y) => x.live.ret - y.live.ret)[0]; if (!peor) return {ok: false, espera: true, why: 'la Liga está llena'}; G.bots = G.bots.filter(x => x !== peor); cierra(peor, 'fuera', `iba perdiendo (${pct(peor.live.ret)}) y dejó su lugar a «${p.name}»`); cambios.set(peor.id, {status: 'liga-fuera'}); }
     G.tot.pasaron++; G.bots.push(b); if (p.status !== 'liga') cambios.set(p.id, {status: 'liga'}); return {ok: true};
   }
 
   /* Los que esperan en la puerta: los que mandaste tú desde la app y las propuestas automáticas de antes que nunca se revisaron */
   async function puerta(max = 4) {
+    if (!lugar()) return 0;
     const dentro = new Set(G.bots.map(b => b.id).concat(G.fin.map(f => f.id))), q = Object.values(P).filter(p => p.spec && !dentro.has(p.id) && !p.campeon && !p.ya && (p.status === 'liga' || (p.status === 'nueva' && p.auto))).sort((a, b) => a.at - b.at).slice(0, max);
     for (const p of q) { try { const r = await entra(p); L.log(`  Liga · «${p.name}»: ${r.ok ? 'pasó el laboratorio y ya compite' : r.why}`); } catch (e) { L.log(`  Liga · «${p.name}» no se pudo probar: ${L.clip(e.message, 140)}`); } }
     return q.length;
@@ -150,14 +152,15 @@ function crea(deps) {
   function corona(b) {
     const v = b.live, t = b.duel.w + b.duel.l, txt = `Campeón de la Liga: ${Math.floor(v.dias)} días en vivo, ${v.n} operaciones, ${pct(v.ret)}, ganó ${b.duel.w} de ${t} duelos y su peor caída fue de ${r1(v.dd)} %. En el laboratorio ganó ${pct(b.lab.ret)} en ${Math.round(b.lab.dias / 30)} meses. `;
     G.bots = G.bots.filter(x => x !== b); cierra(b, 'campeon', txt.trim()); G.ultimo = now(); G.tot.campeones++;
-    cambios.set(b.id, {status: 'nueva', campeon: true, at: now(), base: {id: b.id, name: b.name, look: b.look, spec: b.spec, metrics: b.metrics, room: 'Liga de Nova Agents', auto: b.auto, rounds: b.rounds}, desc: L.clip(txt + (b.desc || ''), 600)});
+    if ((P[b.id] || {}).ya) return; // ya lo tienes en Nova Bot Lab porque lo pediste antes
+    P[b.id] = {id: b.id, campeon: true, status: 'nueva'}; cambios.set(b.id, {status: 'nueva', campeon: true, at: now(), base: {id: b.id, name: b.name, look: b.look, spec: b.spec, metrics: b.metrics, room: 'Liga de Nova Agents', auto: b.auto, rounds: b.rounds}, desc: L.clip(txt + (b.desc || ''), 600)});
     avisos.push({title: `Campeón de la Liga: ${b.name}`, body: `${Math.floor(v.dias)} días en vivo · ${v.n} operaciones · ${pct(v.ret)} · ganó ${b.duel.w} de ${t} duelos. Está en Nova Bot Lab.`, tag: 'sala-prop-' + b.id}); L.log(`  Liga · CAMPEÓN «${b.name}»`);
   }
   async function guarda() {
     G.at = now(); await L.setDoc('sala_liga', JSON.parse(JSON.stringify(G)));
     if (cambios.size) { const d = (await L.getDoc('sala_props')) || {}, items = Array.isArray(d.items) ? d.items : [];
-      for (const [id, c] of cambios) { const {base, ...x} = c; let p = items.find(i => i.id === id); if (!p && base) items.unshift(p = base); if (!p || p.ya || p.status === 'agregada' || p.status === 'descartada') continue; Object.assign(p, x); } // «ya»: pediste que te lo mandaran sin esperar
-      await L.setDoc('sala_props', {items: items.slice(0, 20), at: now()}); cambios.clear(); }
+      for (const [id, c] of cambios) { const {base, ...x} = c; let p = items.find(i => i.id === id); if (!p && base) items.unshift(p = base); if (!p || p.ya || /^(agregad|descartad)/.test(p.status)) continue; Object.assign(p, x); } // «ya»: pediste que te lo mandaran sin esperar
+      await L.setDoc('sala_props', {items: items.filter(i => i.status === 'nueva' || i.status === 'liga').concat(items.filter(i => i.status !== 'nueva' && i.status !== 'liga')).slice(0, 24), at: now()}); cambios.clear(); }
     if (avisos.length) { await L.push(avisos); avisos = []; }
   }
   const api = {abre, entra, puerta, vuelta, guarda, lugar, laboratorio, estado: () => G, cupo: CUPO};
