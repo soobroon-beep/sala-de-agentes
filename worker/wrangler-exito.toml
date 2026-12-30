@@ -19,6 +19,11 @@ id = "__KV_ID__"
 binding = "NOVA"
 service = "nova-hub-push"
 
+# él mismo: la vuelta de la sala Vortex corre en su propia llamada y no le quita cupo a Cripto Nahual
+[[services]]
+binding = "YO"
+service = "sala-exito"
+
 [vars]
 IG_APP_ID = "2066106417267846"
 VERIFY_TOKEN = "agentes-del-exito"

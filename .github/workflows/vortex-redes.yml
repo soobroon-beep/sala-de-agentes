@@ -1,0 +1,49 @@
+name: Vortex · taller de sus redes
+# Prepara las publicaciones de la sala «Vortex» con la app de verdad: fotos y videos con precios de ejemplo. No publica nada: llegan a la sala y las publica el
+# servidor «sala-exito» (worker/vortex-redes.mjs) a su hora. Del repo de VORTEX solo se LEE una copia: main (lo que ya salió) y dev (lo que se anuncia como «muy pronto»).
+on:
+  schedule: [{cron: '23 */3 * * *'}]
+  workflow_dispatch:
+    inputs:
+      ensayo: {description: 'Ensayo: prepara de prueba y lo deja aquí, sin tocar la sala', type: boolean, default: false}
+      ficha: {description: 'Ensayo de una sola ficha (gravedad, dia, ecos, radar…)', type: string, default: ''}
+permissions:
+  contents: read
+  id-token: write
+concurrency: {group: vortex-redes, cancel-in-progress: false}
+jobs:
+  taller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      VORTEX_DIR: ${{ github.workspace }}/vx
+      VORTEX_DEV: ${{ github.workspace }}/vxdev
+      ICONOS_CRIPTO: ${{ github.workspace }}/iconos/node_modules/cryptocurrency-icons/128/color
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - id: hay
+        name: ¿Hay algo que hacer?
+        run: node server/vortex-redes/taller.js hay ${{ inputs.ensayo && 'ensayo' || '' }}
+      - uses: actions/checkout@v4
+        if: steps.hay.outputs.si
+        with: {repository: soobroon-beep/Vortex-By-Nova-Nexus, path: vx, persist-credentials: false}
+      - uses: actions/checkout@v4
+        if: steps.hay.outputs.si
+        with: {repository: soobroon-beep/Vortex-By-Nova-Nexus, ref: dev, path: vxdev, persist-credentials: false}
+      - name: Herramientas
+        if: steps.hay.outputs.si
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1 >/dev/null 2>&1
+          mkdir -p iconos && npm install --prefix iconos --no-audit --no-fund cryptocurrency-icons@0.18.1 >/dev/null 2>&1
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-inter python3-numpy >/dev/null
+          mkdir -p ~/.config/fontconfig && printf '<?xml version="1.0"?><fontconfig>%s</fontconfig>' "$(for f in system-ui sans-serif serif; do printf '<match target="pattern"><test name="family"><string>%s</string></test><edit name="family" mode="prepend" binding="strong"><string>Inter</string></edit></match>' $f; done)" > ~/.config/fontconfig/fonts.conf && fc-cache -f # la letra de VORTEX en las etiquetas del gráfico
+      - name: Taller
+        if: steps.hay.outputs.si
+        env: {FICHA: '${{ inputs.ficha }}'}
+        run: if [ "${{ inputs.ensayo }}" = "true" ]; then node server/vortex-redes/taller.js ensayo ${FICHA:+"$FICHA"}; else node server/vortex-redes/taller.js; fi
+      - name: Guardar el ensayo
+        if: always() && inputs.ensayo
+        uses: actions/upload-artifact@v4
+        with: {name: ensayo-vortex, path: ensayo, retention-days: 3}

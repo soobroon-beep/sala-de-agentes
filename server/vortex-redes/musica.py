@@ -16,7 +16,7 @@ def nota(f, d, br=2600):
     x = t(d); y = sum(np.sin(2 * np.pi * f * h * (1 + e) * x) / h ** 1.4 for h in (1, 2, 3, 4) for e in (-.0016, .0016)); return lp(y, br) * np.minimum(1, x / .006) * np.exp(-x * 5.2)
 def colchon(fs, d):
     x = t(d); y = sum(np.sin(2 * np.pi * f * (1 + e) * x + e * 900) for f in fs for e in (-.002, 0, .002)); return lp(y, 1500) * np.minimum(1, x / .5) * np.minimum(1, (d - x) / .6)
-B = 60 / 112; AC = [[57, 64, 69, 72, 76], [53, 60, 69, 72, 77], [48, 60, 67, 72, 76], [55, 62, 67, 71, 74]]; hz = lambda m: 440 * 2 ** ((m - 69) / 12) * k0; fin = P['fin']; b = 0
+B = 60 / P.get('tempo', 96); AC = [[57, 64, 69, 72, 76], [53, 60, 69, 72, 77], [48, 60, 67, 72, 76], [55, 62, 67, 71, 74]]; hz = lambda m: 440 * 2 ** ((m - 69) / 12) * k0; fin = P['fin']; b = 0
 while b * B < P['T'] - .1:
     s = b * B; c = AC[(b // 4) % 4]; cierre = s >= fin - .05
     if b % 4 == 0: pon(colchon([hz(m) for m in c[1:]], 4 * B + .5), s, 0, .028)
@@ -33,8 +33,11 @@ for s, q in P['golpes']:
     if q == 'toque': x = t(.09); pon(np.sin(2 * np.pi * (1500 * x - 3800 * x ** 2)) * np.exp(-x * 60), s, 0, .22)
     if q == 'brillo':
         for i, m in enumerate((81, 84, 88, 93)): pon(nota(hz(m), 1.1, 6000), s + i * .055, (-.4, .4, -.2, .2)[i], .06)
-for s in P['cambios']: sube(s + .1, .32) if s < fin - 1 else None
-sube(fin, 1.1); x = t(2.2); pon(np.sin(2 * np.pi * (38 * x + 7 * (1 - np.exp(-x * 14)))) * np.exp(-x * 2.4), fin, 0, .8)
+for s, d in P['cambios']:  # cada movimiento de cámara suena: un soplo que va y viene, y un golpe grave al llegar
+    if s < fin - 1:
+        x = t(d + .25); e = np.sin(np.pi * np.minimum(1, x / (d + .25))) ** 3; y = rng.standard_normal(len(x)); pon((lp(y, 2600) - lp(y, 260)) * e, s, 0, .2)
+        x = t(.7); pon(np.sin(2 * np.pi * (41 * x + 4 * (1 - np.exp(-x * 20)))) * np.exp(-x * 6), s + d * .72, 0, .34)
+sube(fin, 1.3); x = t(2.2); pon(np.sin(2 * np.pi * (38 * x + 7 * (1 - np.exp(-x * 14)))) * np.exp(-x * 2.4), fin, 0, .8)
 for i, m in enumerate((69, 76, 81, 84)): pon(nota(hz(m), 2.4, 4200), fin + i * .06, (-.4, .4, -.2, .2)[i], .11)
 Y = np.stack([L, D], 1); e = np.zeros_like(Y)
 for d, g in ((.19, .2), (.31, .14), (.47, .09)): i = int(d * R); e[i:] += Y[:-i, ::-1] * g  # eco corto

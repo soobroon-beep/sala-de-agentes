@@ -103,6 +103,7 @@
     const EX = window.SalaExito && window.SalaExito.team; if (EX) { const t = EX.filter(a => a.g === 'v'); out.push({r: {id: 'exito', name: 'Agentes del Éxito', icon: 'cohete', color: '#E8B64A', agents: t, flow: t.map(a => a.id)}, href: '#/exito', badge: ['24/7', true], sub: 'Editan tus videos, los publican y contestan a tus clientes'}); }
     const RA = window.SalaRadar && window.SalaRadar.agents; if (RA) out.push({r: {id: 'radar', name: 'Ojos de Dios', icon: RA[0].icon, color: '#e879f9', agents: RA, flow: RA.map(a => a.id)}, href: '#/radar', badge: ['cada 30 min', true], sub: 'Vigilan cripto y bolsa, y te avisan si se junta algo fuerte'});
     const NA = window.SalaNahual && window.SalaNahual.team; if (NA) out.unshift({n: window.SalaNahual.avisos(), r: {id: 'nahual', name: 'Cripto Nahual', icon: NA[0].icon, color: '#8b5cf6', agents: NA, flow: NA.map(a => a.id)}, href: '#/nahual', badge: ['24/7', true], sub: window.SalaNahual.resumen() || 'Preparan videos y posts, publican lo que apruebas y contestan a tu comunidad.'});
+    const VR = window.SalaVortex && window.SalaVortex.team; if (VR) out.splice(1, 0, {n: window.SalaVortex.avisos(), r: {id: 'vortexredes', name: 'Vortex', icon: VR[0].icon, color: '#7fb0ff', agents: VR, flow: VR.map(a => a.id)}, href: '#/vortex', badge: ['24/7', true], sub: window.SalaVortex.resumen() || 'Toman fotos y videos de la app, los publican en sus redes y contestan comentarios.'});
     const DI = window.SalaDia && window.SalaDia.team; if (DI) out.unshift({r: {id: 'zelda', name: 'Tareas y Pendientes', icon: DI[0].icon, color: '#a78bfa', zelda: true, agents: DI, flow: DI.map(a => a.id)}, href: '#/zelda', badge: ['24/7', true], sub: window.SalaDia.resumen() || 'Revisan tus mensajes, citas, proyectos, pagos y apps, y te dicen qué hacer primero'});
     return out;
   }
@@ -723,6 +724,7 @@
     else if (h[0] === 'radar' && window.SalaRadar) { curRoom = null; paintNav(); window.SalaRadar.render(view); }
     else if (h[0] === 'zelda' && window.SalaDia) { curRoom = null; paintNav(); window.SalaDia.render(view, h.slice(1)); }
     else if (h[0] === 'nahual' && window.SalaNahual) { curRoom = null; paintNav(); window.SalaNahual.render(view, h.slice(1)); }
+    else if (h[0] === 'vortex' && window.SalaVortex) { curRoom = null; paintNav(); window.SalaVortex.render(h.slice(1)); }
     else if (h[0] === 'exito' && window.SalaExito) { curRoom = null; paintNav(); window.SalaExito.render(view, h.slice(1)); }
     else if (h[0] === 'editor') { if (h[1] === 'nueva' && draft && draft._for === 'nueva' && !$('.edit')) { draft = null; } editor(h[1] || 'nueva'); }
     else { home(); pullServer(); }

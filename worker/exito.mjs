@@ -15,6 +15,7 @@ import {verifyGitHub} from './ghoidc.mjs';
 import {groqJSON, setBackup} from './groq.mjs';
 import {personalRoute, vuelta, leeVida, patch} from './zelda.mjs';
 import {nahualRoute, vueltaNahual, leeCabina} from './nahual.mjs';
+import {vortexRoute, llamaVortex} from './vortex-redes.mjs';
 
 export const SALA = 'https://soobroon-beep.github.io/sala-de-agentes/';
 const GRAPH = 'https://graph.instagram.com/v25.0';
@@ -720,6 +721,7 @@ export default {
       }
       if (path.startsWith('/personal/')) return personalRoute(req, env, ctx, path, {config, cors, gToken, ias: misIAs}); // «Tareas y Pendientes»
       if (path.startsWith('/nahual/') || path.startsWith('/nsrv/')) return nahualRoute(req, env, ctx, path, {config, cors, trusted}); // «Cripto Nahual»
+      if (path.startsWith('/vxr/') || path.startsWith('/vxrsrv/')) return vortexRoute(req, env, ctx, path, {config, cors, trusted}); // «Vortex»: las redes de la app
       if (path === '/widget/clientes') return widgetClientes(req, env);
       if (path === '/widget/nahual') return widgetCabina(req, env);
       if (path === '/widget/vida') return widgetVida(req, env);
@@ -755,7 +757,7 @@ export default {
   async scheduled(ev, env, ctx) {
     setBackup(env.NOVA);
     if (ev.cron === '17 9 * * *') ctx.waitUntil(refreshToken(env).catch(e => console.warn('token', e.message)));
-    else if (Math.floor((ev.scheduledTime || Date.now()) / 6e4) % 10 >= 5) ctx.waitUntil(vueltaNahual(env, {config}).catch(e => console.warn('nahual', clip(e.message, 80)))); // su propia vuelta (:05, :15, :25…): no le quita tiempo a Zelda ni al Vigía
+    else if (Math.floor((ev.scheduledTime || Date.now()) / 6e4) % 10 >= 5) ctx.waitUntil(llamaVortex(env, {config}).catch(e => console.warn('vortex', clip(e.message, 80)))), ctx.waitUntil(vueltaNahual(env, {config}).catch(e => console.warn('nahual', clip(e.message, 80)))); // su propia vuelta (:05, :15, :25…): no le quita tiempo a Zelda ni al Vigía
     else ctx.waitUntil(vuelta(env, {config, gToken, ias: misIAs}).catch(e => console.warn('zelda', clip(e.message, 80))).then(() => vigia(env)).catch(e => console.warn('vigía', e.message)).then(() => buzonNova(env)).catch(e => console.warn('buzón', clip(e.message, 80))));
   }
 };

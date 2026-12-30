@@ -17,7 +17,7 @@ const clip = (s, n) => { s = String(s == null ? '' : s).trim(); return s.length 
 const num = v => { const n = +v; return isFinite(n) ? n : 0; }, obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const J = s => { try { return typeof s === 'string' ? JSON.parse(s) : s || {}; } catch { return {}; } };
 const D = (uid, n) => `users/${uid}/data/nahual_${n}`;
-async function patch(sa, path, data, drop = []) {
+export async function patch(sa, path, data, drop = []) {
   const keys = Object.keys(data).concat(drop); if (!keys.length) return;
   const r = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id || PROJECT}/databases/(default)/documents/${path}?` + keys.map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&'), {method: 'PATCH', headers: {authorization: 'Bearer ' + await accessToken(sa), 'content-type': 'application/json'}, body: JSON.stringify({fields: Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined).map(([k, v]) => [k, encode(v)]))})});
   if (!r.ok) throw new Error('No se pudo guardar (' + r.status + ')');
@@ -25,8 +25,8 @@ async function patch(sa, path, data, drop = []) {
 
 /* Un turno para publicar: la vuelta automática y tu «Ahora mismo» nunca publican al mismo tiempo (si no, saldría doble).
    Firestore solo deja tomarlo si nadie lo cambió desde que lo leí. → función para soltarlo, o null si otro lo tiene. */
-export async function turno(sa, uid, now = Date.now(), ms = 4 * MIN) {
-  const path = D(uid, 'turno'), url = `https://firestore.googleapis.com/v1/projects/${sa.project_id || PROJECT}/databases/(default)/documents/${path}`, h = {authorization: 'Bearer ' + await accessToken(sa), 'content-type': 'application/json'};
+export async function turno(sa, uid, now = Date.now(), ms = 4 * MIN, path = D(uid, 'turno')) {
+  const url = `https://firestore.googleapis.com/v1/projects/${sa.project_id || PROJECT}/databases/(default)/documents/${path}`, h = {authorization: 'Bearer ' + await accessToken(sa), 'content-type': 'application/json'};
   const g = await fetch(url, {headers: h}); if (!g.ok && g.status !== 404) return null; const j = g.ok ? await g.json() : null; if (j && num(j.fields && j.fields.t && decode(j.fields.t)) > now) return null;
   const w = await fetch(`${url}?updateMask.fieldPaths=t&${j ? 'currentDocument.updateTime=' + encodeURIComponent(j.updateTime) : 'currentDocument.exists=false'}`, {method: 'PATCH', headers: h, body: JSON.stringify({fields: {t: encode(now + ms)}})});
   return w.ok ? () => patch(sa, path, {t: 0}).catch(() => {}) : null;
@@ -124,7 +124,7 @@ async function dcManda(tok, canal, texto, file, ref) { // file: un archivo o var
 async function mediaBuf(env, id) { const m = await env.KV.get('exmeta:' + id, 'json'); if (!m || m.size > 9.8 * 1048576) return null; const out = new Uint8Array(m.size); let o = 0; for (let k = 0; k < m.parts; k++) { const b = new Uint8Array(await env.KV.get(`exm:${id}:${k}`, 'arrayBuffer')); out.set(b, o); o += b.length; } return {buf: out, type: m.type}; }
 
 /* ───────── Buffer (plan gratis: 3 redes) · el permiso oficial para publicar en X, TikTok y Shorts ───────── */
-async function buffer(key, query, variables) {
+export async function buffer(key, query, variables) {
   const r = await fetch('https://api.buffer.com', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key}, body: JSON.stringify({query, variables})});
   const j = await r.json().catch(() => ({})); if (r.status === 401 || r.status === 403) throw new Error('Buffer no reconoce la llave'); if (!r.ok || (j.errors && j.errors.length)) throw new Error('Buffer: ' + clip(j.errors && j.errors[0] && j.errors[0].message || r.status, 160)); return j.data || {};
 }

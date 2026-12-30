@@ -57,3 +57,16 @@ button.n-cel[aria-expanded=true]{color:var(--txt)}button.n-cel[aria-expanded=tru
 .n-gua>div{padding:0 20px 14px}.n-gua ul{list-style:none;margin:0;padding:0}.n-gua li{display:flex;align-items:center;gap:14px;padding:9px 0;border-top:1px solid var(--line)}.n-gua li>img,.n-gua li>.n-vi{flex:none;width:46px;height:46px;border-radius:13px;object-fit:cover;align-self:center}.n-gua li>div{flex:1;min-width:0}.n-gua>div>p{margin:8px 0 0;color:var(--mut);font-size:13.5px}
 .n-qx{flex:none;display:grid;place-items:center;width:44px;height:44px;margin-right:-8px;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer}.n-qx:hover{background:var(--bg2);color:var(--txt)}
 @media (max-width:640px){.n-gua{border-radius:24px;margin-bottom:14px}.n-gua summary{padding:13px 15px;gap:12px;border-radius:24px}.n-gua>div{padding:0 15px 12px}.n-via>.n-vb{margin:-2px 0 2px 64px}}
+
+/* Sala «Vortex» (js/vortex-redes.js): lo que no comparte con Cripto Nahual */
+.v-hero img{width:150px;-webkit-mask:none;mask:none}.nd.sub .v-hero img{width:64px}
+.v-sec{margin-top:26px}.v-sec>h3{font:700 20px var(--fh);margin:0 0 12px;padding:0 4px}
+.v-rej{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.v-pz{position:relative;padding:0;border:0;border-radius:24px;overflow:hidden;background:var(--glass);color:var(--txt);text-align:left;cursor:pointer;font-family:var(--f)}.v-pz:hover{background:var(--hover)}.v-pz:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.v-pz img,.v-pz .v-nada{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;background:#05060d}.v-pz span{display:block;padding:12px 14px 14px}.v-pz b{display:block;font-size:15.5px;line-height:1.25;overflow-wrap:anywhere}.v-pz small{display:block;margin-top:4px;color:var(--mut);font-size:13.5px}.v-pz .v-esp{color:var(--warn)}
+.v-play{position:absolute;right:12px;top:12px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#000a;color:#fff}.v-play svg{fill:currentColor;stroke:none}
+.v-toca{list-style:none;margin:0;padding:0;display:grid;gap:12px}.v-toca li{display:flex;gap:16px;padding:16px;border-radius:26px;background:var(--glass)}.v-toca img,.v-toca .v-nada{width:84px;height:105px;border-radius:14px;object-fit:cover;flex:none}.v-toca li>div{flex:1;min-width:0}.v-toca small{display:block;color:var(--warn);font-size:13.5px}
+.v-paso{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:10px}.v-paso .n-red{min-width:92px}.v-paso>div{display:flex;flex-wrap:wrap;gap:8px}
+.v-atras{margin-bottom:12px}.v-foto{display:block;width:100%;border-radius:22px;background:#05060d}.vxr .n-vid video{aspect-ratio:9/16}
+.v-resp{margin-top:16px;padding:16px;border-radius:20px;background:var(--bg2)}.v-resp p{margin:0 0 12px;color:var(--txt);line-height:1.5;overflow-wrap:anywhere}.v-perm{display:block;margin:10px 0;padding:12px 14px;border-radius:14px;background:var(--bg2);font-size:13px;line-height:1.6;overflow-wrap:anywhere;color:var(--txt)}
+@media (max-width:640px){.v-hero img{width:84px}.nd.sub .v-hero img{width:46px}.v-rej{grid-template-columns:1fr 1fr;gap:10px}.v-pz{border-radius:20px}.v-toca li{padding:12px;gap:12px}.v-toca img,.v-toca .v-nada{width:62px;height:78px}}
