@@ -1,5 +1,6 @@
 /* Motor de las criaturas: el dibujo original de Víctor puesto sobre un volumen 3D (igual que Zelda), en WebGL2 y sin librerías.
-   Un solo contexto dibuja a todas las visibles en un mosaico y copia cada cuadro a su lugar en la página. */
+   Un solo contexto dibuja a todas las visibles en un mosaico y copia cada cuadro a su lienzo.
+   Trabaja en su propio hilo (Worker): la página, el mouse y el scroll nunca lo esperan. Si el navegador no puede, corre en la página con el mismo código. */
 import MALLAS from './mallas.json';
 export const IDS = Object.keys(MALLAS);
 const lerp = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), N = 48;
@@ -33,8 +34,9 @@ void main(){
   o = vec4(min(g, vec3(max(c.a, mx))), c.a); }`;
 const Q = ['p', 'nz', 'b', 'f'], UN = ['P0', 'P1', 'ang', 'pose', 'giro3', 'quad', 'hop', 't', 'zc', 'cara', 'fuerza', 'T', 'uv', 'R', 'ra', 'alfa', 'luz', 'lod'];
 
-export function motor(size, base) {
-  const cv = document.createElement('canvas'); cv.width = cv.height = size; const gl = cv.getContext('webgl2', {alpha: true, antialias: false, depth: true, premultipliedAlpha: true, powerPreference: 'low-power'}); if (!gl) throw new Error('sin WebGL2');
+const tela = (w, h) => { if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+export function motor(ancho, size, base) {
+  const cv = tela(ancho, size); const gl = cv.getContext('webgl2', {alpha: true, antialias: false, depth: true, premultipliedAlpha: true, powerPreference: 'low-power'}); if (!gl) throw new Error('sin WebGL2');
   const pr = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) { const x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || 'sombreador'); gl.attachShader(pr, x); }
   Q.forEach((a, i) => gl.bindAttribLocation(pr, i, a)); gl.linkProgram(pr); gl.useProgram(pr); const U = {}; for (const u of UN) U[u] = gl.getUniformLocation(pr, u); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0);
   const buf = (d, t) => { gl.bindBuffer(t || gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(t || gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); }, atr = (i, n, d) => { buf(d); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 0, 0); };
@@ -58,12 +60,12 @@ export function motor(size, base) {
     gl.viewport(x, size - y - s, s, s); gl.scissor(x, size - y - s, s, s); gl.clear(gl.DEPTH_BUFFER_BIT); gl.bindTexture(gl.TEXTURE_2D, m.tx); gl.uniform1f(U.lod, -.5); gl.uniform1f(U.t, t);
     const saluda = w.happy * (.5 + .5 * Math.sin(t * 9)), res = Math.sin(t * 1.6), hab = w.talk * Math.sin(t * 5.2), b1 = Math.sin(t * 1.6 + .6) * .055 + w.think * Math.sin(t * 3) * .05, H = tipo => { const [p0, p1, p2, p3] = d.p; return [p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]]; }, h = H();
     let a; const L = -(.05 + b1 + saluda * .30 + hab * .09) + w.sad * .06, Rr = .05 + Math.sin(t * 1.6 + 1.1) * .055 + saluda * .30 - hab * .09 - w.sad * .06; // brazo izquierdo gira hacia afuera con ángulo negativo
-    const ant = Math.sin(t * 2.7) * .05 + st.vx * .5, ola = st.ola || 0, fl = st.flota || 0, vaiven = ola * Math.sin(t * 10); // «hola» con un brazo (celular)
+    const ant = Math.sin(t * 2.7) * .05 + st.vx * .5, ola = st.ola || 0, fl = st.flota || 0, fm = st.css ? 0 : fl /* las grandes ya flotan con css/espacio.css, a los cuadros del monitor */, vaiven = ola * Math.sin(t * 10); // «hola» con un brazo (celular)
     switch (m.tipo) { case 'rover': a = [ant * .8, Math.sin(t * .8) * .10 + st.lx * -.12, 0, 0]; break; case 'satelite': a = [ant * 1.6, 0, 0, 0]; break; case 'brote': a = [Math.sin(t * 1.9) * .07 - w.happy * .12 + w.sad * .2 - st.lx * .06, -Math.sin(t * 1.9 + .5) * .07 + w.happy * .12 - w.sad * .2 - st.lx * .06, 0, 0]; break; default: a = [L, Rr + (ola * .40 + vaiven * .17) * (OLA[m.tipo] || .9), ant - saluda * .1, ant * .9 + saluda * .1]; }
     if (ola > .01) { if (m.tipo === 'brote') { a[0] -= ola * .10 + vaiven * .07; a[1] += ola * .10 + vaiven * .07; } else if (m.tipo === 'rover' || m.tipo === 'satelite') a[0] += vaiven * .16; }
     gl.uniform4f(U.P0, h[0], h[1], h[2], h[3]); gl.uniform4f(U.P1, h[4], h[5], h[6], h[7]); gl.uniform4f(U.ang, a[0], a[1], a[2], a[3]); gl.uniform1f(U.fuerza, w.happy + w.think * .6);
     gl.uniform4f(U.pose, 2 - sq, sq * (1 + res * .008), .96, 0); gl.uniform4f(U.giro3, st.lx * .24 + st.giro + Math.sin(t * .7) * .035, -st.ly * .17 + w.sad * .14, Math.sin(t * 1.1) * .02 - st.lx * .035 + w.think * .045 * Math.sin(t * 3) + w.talk * .025 * Math.sin(t * 6) + ola * .05 + vaiven * .03 + fl * Math.sin(t * .9) * .035, m.zc);
-    gl.uniform3f(U.hop, w.think * Math.sin(t * 2.2) * .008 + (suelo ? 0 : fl * Math.sin(t * .62) * .014), suelo ? 0 : res * .018 - w.sad * .025 + fl * Math.sin(t * 1.15) * .032, base);
+    gl.uniform3f(U.hop, w.think * Math.sin(t * 2.2) * .008 + (suelo ? 0 : fm * Math.sin(t * .62) * .014), suelo ? 0 : res * .018 - w.sad * .025 + fm * Math.sin(t * 1.15) * .032, base);
     gl.uniform1f(U.luz, Math.max(w.happy * .5, w.think * .7, w.talk * .45)); gl.uniform4fv(U.R, m.R); st.rueda = (st.rueda || 0) + st.dt * (1 + w.think * 3 + w.talk * 1.5 + w.happy * 2); const g = d.gira, tau = Math.PI * 2; gl.uniform3f(U.ra, g[0] ? g[0][3] * st.rueda * tau : 0, g[1] ? g[1][3] * st.rueda * tau : 0, g[2] ? g[2][3] * st.rueda * tau : 0);
     gl.uniform1f(U.cara, 0); gl.uniform1f(U.alfa, 1); gl.bindVertexArray(m.va); gl.drawElements(gl.TRIANGLES, I.length, gl.UNSIGNED_SHORT, 0);
     if (!m.partes.length) return; gl.bindVertexArray(cuadro); gl.vertexAttrib4f(2, 0, 0, 0, 0); gl.vertexAttrib4f(3, 0, 0, 0, 0); gl.uniform1f(U.cara, 1); gl.disable(gl.DEPTH_TEST);
@@ -74,39 +76,49 @@ export function motor(size, base) {
       gl.uniform4f(U.quad, p.x + dx, p.y + dy, p.r * ex, p.r * ey); gl.uniform1f(U.zc, p.z); gl.uniform4f(U.uv, p.uv[0], p.uv[1], p.uv[2], p.uv[3]); gl.uniform1f(U.alfa, al); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     gl.enable(gl.DEPTH_TEST);
   }
-  return {cv, gl, crear, pinta, limpia() { gl.viewport(0, 0, size, size); gl.scissor(0, 0, size, size); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }, suelta() { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }};
+  return {cv, gl, crear, pinta, limpia() { gl.viewport(0, 0, ancho, size); gl.scissor(0, 0, ancho, size); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }, suelta() { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }};
 }
 const OLA = {mercurio: .3, asteroide: .5, agujero: .4, saturno: .7}; // cuánto levanta el brazo cada quien sin deformarse ni salirse de su cuadro
 export function estado(st, now) { // cada quien con su ritmo
   if (st.w) return st; Object.assign(st, {w: {talk: 0, happy: 0, think: 0, sad: 0}, t: rnd(0, 60), lx: 0, ly: 0, tx: 0, ty: 0, blink: 0, nb: now + rnd(600, 4000), ns: now + rnd(300, 2500), giro: 0, jy: 0, vx: 0, desp: 0, dt: .016, last: now, sonrie: true, talk: 0, happy: 0, think: 0});
   return st;
 }
-export function avanza(st, now, mood, mira, hover) {
-  const dt = Math.min(.1, (now - st.last) / 1000); st.last = now; st.dt = dt; st.t += dt; const w = st.w, k = 1 - Math.exp(-dt * 7), sj = st.salto ? (now - st.salto) / 900 : 2, feliz = sj < 1.6 || hover;
+export function avanza(st, now, mood) {
+  let mira = null;
+  const dt = Math.min(.1, (now - st.last) / 1000); st.last = now; st.dt = dt; st.t += dt; const w = st.w, k = 1 - Math.exp(-dt * 7), sj = st.salto ? (now - st.salto) / 900 : 2, feliz = sj < 1.6;
   w.talk = lerp(w.talk, mood === 'talk' ? 1 : 0, k); w.think = lerp(w.think, mood === 'think' ? 1 : 0, k); w.happy = lerp(w.happy, mood === 'happy' || feliz ? 1 : 0, k * 1.4); w.sad = lerp(w.sad, mood === 'sad' && !feliz ? 1 : 0, k); const hj = st.hola ? (now - st.hola) / 1900 : 2; st.ola = lerp(st.ola || 0, hj < 1 ? 1 : 0, k); if (hj < 1) mira = [0, .1]; else if (st.ve && now < st.ve[1]) mira = [st.ve[0], .05]; st.talk = w.talk; st.think = w.think; st.happy = w.happy;
   if (sj < 1) { const p = sj; st.jy = p < .14 ? -Math.sin(p / .14 * Math.PI) * .2 : p < .8 ? Math.sin((p - .14) / .66 * Math.PI) : -Math.sin((p - .8) / .2 * Math.PI) * .16; st.giro = Math.sin(p * Math.PI * 4) * (1 - p) * .42; } else { st.jy = 0; st.giro = 0; }
   if (now > st.nb) { const p = (now - st.nb) / 170; st.blink = p >= 1 ? 0 : Math.sin(p * Math.PI); if (p >= 1) st.nb = now + (Math.random() < .2 ? 120 : rnd(1800, 5200)); } if (w.sad > .3) st.blink = Math.max(st.blink, .35 * w.sad);
   if (mira) { st.tx = mira[0]; st.ty = mira[1]; st.ns = now + 900; } else if (now > st.ns) { if (mood === 'think') { st.tx = rnd(-.8, .8); st.ty = rnd(.1, .8); st.ns = now + rnd(400, 1100); } else { st.tx = Math.random() < .45 ? 0 : rnd(-.75, .75); st.ty = Math.random() < .45 ? 0 : rnd(-.4, .5); st.ns = now + rnd(900, 3200); st.sonrie = Math.random() < .55; } }
   const kl = 1 - Math.exp(-dt * 9), ax = st.lx; st.lx = lerp(st.lx, st.tx, kl); st.vx = lerp(st.vx, clamp((st.lx - ax) / Math.max(dt, .01) * .12, -.3, .3), k); st.ly = lerp(st.ly, st.ty, kl); st.desp = lerp(st.desp, feliz || mood !== 'idle' ? 1 : 0, k);
 }
-export function start({live, off, base}) {
-  const movil = matchMedia('(pointer: coarse)').matches, dpr = Math.min(movil ? 2 : 2, devicePixelRatio || 1), A = 1024, r = motor(A, base), modelos = new Map(), cola = new Set(); let creando = false, fps = movil ? 30 : 40, tope = movil ? 20 : 24, ult = 0, cuesta = 0, lentos = 0, turno = 0, raf = 0, px = -1, py = -1, pt = -1e9, muerto = false, calma = 0; const fijo = !!window.NOVA_SIN_TOPE; // solo para pruebas
-  if (!movil) { /* solo con mouse te siguen con la mirada; en el celular flotan y saludan solos (js/fluidez.js) */ addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; pt = performance.now(); }, {passive: true}); addEventListener('pointerdown', e => { px = e.clientX; py = e.clientY; pt = performance.now(); }, {passive: true}); document.addEventListener('pointerleave', () => { pt = -1e9; }); }
-  const apagar = () => { if (muerto) return; muerto = true; cancelAnimationFrame(raf); off(); try { r.suelta(); } catch (e) {} };
+/* El taller: recibe órdenes de la página (js/criaturas.js) y dibuja. Órdenes: pon, cambia, gesto, quita, quieto. Avisa: listo, vivo (ya hay dibujo), off (no se puede). */
+export function taller({envia, base, dpr, fijo}) {
+  const A = 2048, B = dpr > 1.3 ? 2048 : 1024, r = motor(A, B, base), modelos = new Map(), bots = new Map(), cola = new Set(), CADA = 1000 / 30;
+  let creando = false, cada = CADA, ult = 0, cuesta = 0, raf = 0, quieto = false, muerto = false, calma = 0;
+  const apagar = () => { if (muerto) return; muerto = true; cancelAnimationFrame(raf); envia({a: 'off'}); try { r.suelta(); } catch (e) {} };
   r.cv.addEventListener('webglcontextlost', apagar);
-  async function crea(tipo) { creando = true; try { modelos.set(tipo, await r.crear(tipo)); } catch (e) { console.warn('criatura', tipo, e); modelos.set(tipo, null); } setTimeout(() => { creando = false; calma = performance.now() + 700; }, movil ? 40 : 10); }
+  const sigue = () => { if (!raf && !muerto && !quieto) raf = requestAnimationFrame(cuadro); };
+  async function crea(tipo) { creando = true; try { modelos.set(tipo, await r.crear(tipo)); } catch (e) { console.warn('criatura', tipo, e); modelos.set(tipo, null); } creando = false; calma = performance.now() + 500; sigue(); }
   function cuadro(now) {
-    raf = requestAnimationFrame(cuadro); if (muerto || now - ult < 1000 / fps - 3 || !live.size) return; if (window.NovaFluidez && window.NovaFluidez.quieto) { ult = now; calma = now + 400; return; } // js/fluidez.js: el dedo está deslizando
-    const gap = now - ult; ult = now; const t0 = performance.now(), W = innerWidth, H = innerHeight, L = [];
-    for (const b of live) { if (!b.isConnected) { live.delete(b); continue; } const q = b.getBoundingClientRect(); if (q.width < 8 || q.bottom < -10 || q.top > H + 10 || q.right < 0 || q.left > W) continue; const m = modelos.get(b.tipo); if (m === undefined) { cola.add(b.tipo); continue; } if (m) L.push({b, m, q, s: clamp(Math.round(q.width * dpr * (b.tam < 60 ? 1.22 : 1)), 48, 512)}); }
+    raf = 0; if (muerto || quieto) return; if (now - ult < cada - 3) return sigue();
+    const gap = now - ult; ult = now; const t0 = performance.now(), L = [];
+    for (const b of bots.values()) { if (!b.on) continue; const m = modelos.get(b.tipo); if (m === undefined) cola.add(b.tipo); else if (m) L.push({b, m, s: b.s}); }
     if (!creando && cola.size) { const t = cola.values().next().value; cola.delete(t); if (!modelos.has(t)) crea(t); }
-    if (!L.length) return; L.sort((a, b) => b.s - a.s); let S = L; if (L.length > tope) { const g = L.slice(0, tope >> 1), c = L.slice(tope >> 1), n = tope - g.length; S = g; for (let i = 0; i < n; i++) S.push(c[(turno + i) % c.length]); turno = (turno + n) % c.length; }
-    let i = 0; while (i < S.length) { let x = 0, y = 0, h = 0; const lote = []; r.limpia();
-      for (; i < S.length; i++) { const o = S[i], s = o.s; if (x + s > A) { x = 0; y += h; h = 0; } if (y + s > A) break; o.x = x; o.y = y; x += s; h = Math.max(h, s); const st = estado(o.b.st, now); st.flota = movil ? 1 : 0; const cx = o.q.left + o.q.width / 2, cy = o.q.top + o.q.height / 2, dx = px - cx, dy = py - cy, D = Math.hypot(dx, dy); const activo = now - pt < 2600 && D < 620, k = Math.max(90, o.q.width * 1.1);
-        avanza(st, now, o.b.mood, activo ? [clamp(dx / k, -1, 1), clamp(-dy / k, -1, 1)] : null, activo && D < o.q.width * .5); r.pinta(o.m, st, o.x, o.y, s); lote.push(o); }
-      for (const o of lote) { const c = o.b.lienzo(o.s), g = c.getContext('2d'), sy = Math.max(0, o.b.st.jy); /* el salto mueve el lienzo para que nunca se corte */ c.style.transform = sy > .002 ? `translateY(${(-sy * 16).toFixed(1)}%)${o.b.tam < 60 ? ' scale(1.22)' : ''}` : ''; g.clearRect(0, 0, o.s, o.s); g.drawImage(r.cv, o.x, o.y, o.s, o.s, 0, 0, o.s, o.s); if (!o.b.classList.contains('vivo')) o.b.classList.add('vivo'); } if (!lote.length) break; }
-    /* se adapta al equipo: si va lento baja cuadros y cantidad; si ni así puede, deja los retratos fijos */
-    cuesta = lerp(cuesta || 16, Math.max(performance.now() - t0, gap - 1000 / fps), .06); if (creando || now < calma || cola.size) { cuesta = 16; return; } if (!fijo && cuesta > (movil ? 30 : 45)) { cuesta = 20; lentos++; if (fps > 20) fps = 20; else if (tope > 4) tope = Math.max(4, tope >> 1); else if (lentos > 9) apagar(); }
+    if (!L.length) { if (cola.size && !creando) sigue(); return; } // nadie a la vista: el motor se duerme hasta la siguiente orden
+    sigue(); L.sort((a, b) => b.s - a.s);
+    let i = 0; while (i < L.length) { let x = 0, y = 0, h = 0; const lote = []; r.limpia();
+      for (; i < L.length; i++) { const o = L[i], s = o.s; if (x + s > A) { x = 0; y += h; h = 0; } if (y + s > B) break; o.x = x; o.y = y; x += s; h = Math.max(h, s); const st = estado(o.b.st, now); st.flota = 1; st.css = o.b.flota; avanza(st, now, o.b.mood); r.pinta(o.m, st, o.x, o.y, s); lote.push(o); }
+      for (const o of lote) { const c = o.b.cv, g = o.b.g; if (c.width !== o.s) c.width = c.height = o.s; else g.clearRect(0, 0, o.s, o.s); g.drawImage(r.cv, o.x, o.y, o.s, o.s, 0, 0, o.s, o.s); if (!o.b.vivo) { o.b.vivo = true; envia({a: 'vivo', id: o.b.id}); } } if (!lote.length) break; }
+    /* se adapta al equipo: descansa siempre al menos lo que tardó en dibujar, para dejarle la tarjeta de video a la página. Flotar y las luces no dependen de esto: siguen igual de fluidas */
+    if (creando || now < calma || cola.size || fijo) return; const c = Math.max(performance.now() - t0, gap - cada - 8); cuesta = lerp(cuesta, c, c > cuesta ? .15 : .02); cada = clamp(cuesta * 2.2, CADA, 125);
   }
-  raf = requestAnimationFrame(cuadro); return {modelos, r};
+  return m => {
+    const b = bots.get(m.id);
+    if (m.a === 'pon') bots.set(m.id, {id: m.id, tipo: m.tipo, cv: m.lienzo, g: m.lienzo.getContext('2d'), s: m.s, mood: m.mood, flota: m.flota, on: m.on, st: {}});
+    else if (m.a === 'cambia' && b) { for (const k of ['s', 'mood', 'flota', 'on']) if (k in m) b[k] = m[k]; if (m.on) b.st.last = performance.now(); }
+    else if (m.a === 'gesto' && b) { const n = performance.now(); if (m.g === 'salto') b.st.salto = n; else if (m.g === 'hola') b.st.hola = n; else b.st.ve = [m.x, n + (m.ms || 1700)]; }
+    else if (m.a === 'quita') bots.delete(m.id); else if (m.a === 'quieto') { quieto = m.v; if (!quieto) calma = performance.now() + 400; }
+    sigue();
+  };
 }
