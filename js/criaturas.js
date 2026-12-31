@@ -1,7 +1,7 @@
 /* NOVA AGENTS · criaturas espaciales en 3D: los 20 dibujos de Víctor tal cual, puestos sobre su volumen y animados.
    Uso: <nova-bot tipo="orbita" k="id-del-agente" mood="idle" style="--s:96px"></nova-bot>
    · mood: idle (respira, mira y parpadea) · think (trabaja) · talk (habla) · happy (celebra) · sad (algo salió mal)
-   · Vida propia, igual en PC y celular: flotan, saludan por turnos y se pasan una luz entre compañeros (js/fluidez.js). No siguen el mouse ni el dedo: eso solo lo hace Zelda, la de arriba.
+   · Vida propia, igual en PC y celular: flotan y saludan por turnos (js/fluidez.js). No siguen el mouse ni el dedo: eso solo lo hace Zelda, la de arriba.
    · Fluido: se dibujan en un hilo aparte (js/criaturas-3d.js como Worker), así la página nunca espera; flotar es CSS, a los cuadros del monitor. Un solo motor para todos y solo los que están en pantalla.
    · Sin 3D (equipo viejo, «reducir movimiento» o tamaños muy chicos) se ve su retrato sin fondo: icons/nova/. */
 (function () {

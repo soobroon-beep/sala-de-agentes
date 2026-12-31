@@ -1,5 +1,5 @@
 /* NOVA AGENTS · el escenario de la sala: cada agente es una criatura en 3D con su nombre, lo que hace y en qué va.
-   Cuando una le pasa el trabajo a otra viaja una luz por la línea; la que recibe se enciende y se pone a pensar; la que habla mueve la boca y las manos.
+   Cuando una le pasa el trabajo a otra se enciende la línea; la que recibe y se pone a pensar; la que habla mueve la boca y las manos.
    Respeta «reducir movimiento» del sistema. */
 (function () {
   'use strict';
@@ -53,17 +53,6 @@
     }
     const ro = new ResizeObserver(() => layout()); ro.observe(host); layout();
 
-    /* en espera, el equipo ensaya: una luz recorre las líneas de agente en agente hasta ti (js/fluidez.js). En cuanto trabajan de verdad, se quita */
-    const FL = window.NovaFluidez; let vuelta = 0;
-    const ensayo = () => {
-      if (!host.isConnected && vuelta) return; vuelta = setTimeout(ensayo, 2400); if (document.hidden || RM() || !FL || !FL.viaja || FL.quieto || !W || host.classList.contains('busy') || core.classList.contains('run') || inn.querySelector('.nl')) return;
-      const L = all.map(a => nodes.get(a.id)); if (L.length < 2) return;
-      const T = L.slice(0, -1).map((N, i) => { const p = paths.get(N.a.id + '>' + L[i + 1].a.id), M = L[i + 1], pts = [[N.fx, N.fy]]; if (p) { const l = p.getTotalLength(); for (let k = 0; k <= 4; k++) { const q = p.getPointAtLength(l * k / 4); pts.push([q.x, q.y]); } } pts.push([M.fx, M.fy]); const d = [0]; for (let k = 1; k < pts.length; k++) d.push(d[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); return {pts, d}; });
-      const tramo = (i, q) => { const {pts, d} = T[i], s = q * d[d.length - 1]; let k = 1; while (k < d.length - 1 && d[k] < s) k++; const f = (s - d[k - 1]) / (d[k] - d[k - 1] || 1); return [pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * f, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * f]; };
-      FL.viaja(inn, L.map(N => [N.fx, N.fy]), {paso: 720, pausa: 260, tramo, llega(i, ultimo) { const N = L[i], fig = N.el.querySelector('.pod-fig'); if (host.classList.contains('busy')) return; if (fig) FL.brinca(fig); if (ultimo && L[i - 1].bot) L[i - 1].bot.saluda(); const M = L[i + 1]; if (M) for (const o of L) if (o !== M && o.bot && Math.abs(o.fx - M.fx) > 20) o.bot.ve(o.fx < M.fx ? .9 : -.9, 1000); }});
-    };
-    vuelta = setTimeout(ensayo, 1500);
-
     const core = host.querySelector('.sc-core'), q = s => core.querySelector(s);
     const set = (id, cls, on) => { const N = nodes.get(id); if (N) N.el.classList.toggle(cls, on); };
     const status = (id, t) => { const N = nodes.get(id), e = N && N.el.querySelector('.sc-st'); if (e) e.textContent = t; };
@@ -78,14 +67,10 @@
       return new Promise(done => {
         const p = paths.get(from + '>' + to) || (() => { const A = nodes.get(from), B = nodes.get(to); if (!A || !B) return null; const x = document.createElementNS(NS, 'path'); x.setAttribute('d', `M${A.fx},${A.fy} Q${(A.fx + B.fx) / 2},${Math.min(A.fy, B.fy) - 90} ${B.fx},${B.fy}`); x.setAttribute('class', 'ln tmp'); gBack.appendChild(x); setTimeout(() => x.remove(), 1800); return x; })();
         if (!p) return done(); p.classList.add('hot'); p.style.setProperty('--h', color); setTimeout(() => p.classList.remove('hot'), 1500);
-        if (RM() || !p.getTotalLength()) return done();
-        const len = p.getTotalLength(), dots = [0, 1, 2].map(k => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', k ? 3 - k * .6 : 5); c.setAttribute('fill', color); c.setAttribute('opacity', k ? .55 - k * .15 : 1); if (!k) c.setAttribute('filter', 'url(#glow)'); gPk.appendChild(c); return c; });
-        const T = Math.max(650, Math.min(1300, len * 2.4)), t0 = performance.now(), ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-        const step = now => { const t = Math.min(1, Math.max(0, (now - t0) / T)); dots.forEach((c, k) => { const pt = p.getPointAtLength(len * Math.max(0, ease(t) - k * .045)); c.setAttribute('cx', pt.x); c.setAttribute('cy', pt.y); }); if (t < 1) requestAnimationFrame(step); else { dots.forEach(c => c.remove()); const N = nodes.get(to); if (N) { N.el.classList.remove('hit'); void N.el.offsetWidth; N.el.classList.add('hit'); } done(); } };
-        requestAnimationFrame(step);
+        setTimeout(() => { const N = nodes.get(to); if (N) { N.el.classList.remove('hit'); void N.el.offsetWidth; N.el.classList.add('hit'); } done(); }, RM() ? 0 : 700); // sin bolita de luz: solo se enciende la línea
       });
     }
-    function reset() { inn.querySelectorAll('.nl').forEach(e => e.remove()); for (const [id, N] of nodes) { ['think', 'talk', 'tool', 'ok', 'warn', 'done', 'hit'].forEach(c => set(id, c, false)); status(id, 'En espera'); mood(id, 'idle'); const b = N.el.querySelector('.sc-bub'); if (b) b.hidden = true; } focus(null); core.classList.remove('run', 'win', 'lose'); q('.sc-round').textContent = 'Listos'; q('.sc-status').textContent = 'Esperando tu pedido'; }
+    function reset() { for (const [id, N] of nodes) { ['think', 'talk', 'tool', 'ok', 'warn', 'done', 'hit'].forEach(c => set(id, c, false)); status(id, 'En espera'); mood(id, 'idle'); const b = N.el.querySelector('.sc-bub'); if (b) b.hidden = true; } focus(null); core.classList.remove('run', 'win', 'lose'); q('.sc-round').textContent = 'Listos'; q('.sc-status').textContent = 'Esperando tu pedido'; }
     const nm = id => (nodes.get(id) || {a: {}}).a.name || '';
 
     /* Eventos del orquestador → animación */
@@ -104,7 +89,7 @@
       else if (e.type === 'done') { core.classList.remove('run'); focus(null); const win = ['propuesta', 'informe'].includes(e.outcome); core.classList.add(win ? 'win' : 'lose'); q('.sc-round').textContent = win ? (e.outcome === 'propuesta' ? 'Aprobado' : 'Listo') : e.outcome === 'cancelado' ? 'Detenido' : 'Sin aprobar'; q('.sc-status').textContent = e.outcome === 'propuesta' ? 'Propuesta lista para Nova Bot Lab' : e.outcome === 'informe' ? 'Resultado entregado' : e.outcome === 'cancelado' ? 'Sesión detenida' : 'El equipo no aprobó'; for (const [id] of nodes) { set(id, 'think', false); set(id, 'tool', false); if (e.outcome !== 'cancelado') mood(id, win ? 'happy' : 'sad', win ? 3200 : 2600); } }
       else if (e.type === 'error') { set(e.agent, 'think', false); set(e.agent, 'warn', true); mood(e.agent, 'sad', 5000); status(e.agent, 'No respondió'); }
     }
-    return {on, reset, destroy: () => { ro.disconnect(); clearTimeout(vuelta); }};
+    return {on, reset, destroy: () => ro.disconnect()};
   }
 
   window.SalaScene = {sky, Scene};
