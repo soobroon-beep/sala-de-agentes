@@ -6,7 +6,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const num = (x, d = 2) => x == null || !Number.isFinite(+x) ? '—' : (+x).toLocaleString('es-MX', {maximumFractionDigits: d}), sgn = x => (x > 0 ? '+' : '') + num(x) + '%';
   const when = t => new Date(t).toLocaleString('es-MX', {dateStyle: 'medium', timeStyle: 'short'});
-  const view = $('#view'), VORTEX_LAB = 'https://dev.vortex-nexus.pages.dev/';
+  const view = $('#view'), PZ = window.SalaPanel, VORTEX_LAB = 'https://dev.vortex-nexus.pages.dev/';
   const I = {
     back: '<path d="M15 5l-7 7 7 7"/>', play: '<path d="M8 5.5v13l11-6.5z"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>', plus: '<path d="M12 5v14M5 12h14"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>', copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V5H5v11h3"/>',
@@ -35,7 +35,8 @@
     const auto = !a.auto ? b.auto : !b.auto ? a.auto : ((b.auto.updatedAt || 0) > (a.auto.updatedAt || 0) ? b.auto : a.auto); // ajustes del modo automático (24/7)
     const rm = Object.assign({}, a.roomMem || {}); for (const [k, v] of Object.entries(b.roomMem || {})) if (!rm[k] || (v.updatedAt || 0) > (rm[k].updatedAt || 0)) rm[k] = v; // memoria de cada sala
     const rv = Object.assign({}, a.roomVer || {}); for (const [k, l] of Object.entries(b.roomVer || {})) { const m = new Map((rv[k] || []).concat(l).map(x => [x.v + ':' + x.at, x])); rv[k] = [...m.values()].sort((x, y) => y.at - x.at).slice(0, 6); }
-    return {v: 2, roomVer: rv, roomMem: rm, rooms: un(a.rooms || [], b.rooms || []), runs: un(a.runs || [], b.runs || []).sort((x, y) => y.at - x.at).slice(0, 20), deleted: del, mem: mem || null, auto: auto || null};
+    const ch = Object.assign({}, a.chats || {}); for (const [k, v] of Object.entries(b.chats || {})) if (!ch[k] || (v.updatedAt || 0) > (ch[k].updatedAt || 0)) ch[k] = v; // lo platicado en cada sala
+    return {v: 2, chats: ch, roomVer: rv, roomMem: rm, rooms: un(a.rooms || [], b.rooms || []), runs: un(a.runs || [], b.runs || []).sort((x, y) => y.at - x.at).slice(0, 20), deleted: del, mem: mem || null, auto: auto || null};
   }
   function save() {
     S.runs = S.runs.slice(0, 20); try { localStorage.setItem(LS, JSON.stringify(S)); } catch { S.runs = S.runs.slice(0, 8); try { localStorage.setItem(LS, JSON.stringify(S)); } catch {} }
@@ -43,17 +44,17 @@
   }
   async function pull() { try { const d = await C.get('sala'); if (d && d.s) { S = mergeStore(S, JSON.parse(d.s)); save(); route(); } else if (S.rooms.length || S.runs.length) save(); } catch (e) { console.warn(e); } }
   const rooms = () => R.BUILTIN.concat(S.rooms.map(R.normalizeCustom));
-  let curRoom = null; // la sala en la que entraste: Revisión y Memoria muestran solo lo suyo (sin sala: todo)
   const memOf = id => (S.roomMem = S.roomMem || {})[id] || {notes: '', updatedAt: 0};
   const withMem = r => { const m = memOf(r.id), pv = r.recuerda ? EN.previos(allRuns(), r) : ''; return m.notes || pv ? Object.assign({}, r, m.notes ? {memory: m.notes} : {}, pv ? {previos: pv} : {}) : r; };
   window.SalaResultado = async id => EN.resultadoDe(allRuns(), id); // «Resultado de otra sala»
+  let destino = null; const lienzo = () => destino || view, en = (el, f) => { destino = el; try { f(); } finally { destino = null; } }; // Memoria, Revisión y Consumo se ven solas o dentro del panel de una sala
   const roomById = id => id === R.REVISION.id ? R.REVISION : rooms().find(r => r.id === id);
 
   /* ───────── Lo que hacen tus agentes solos en el servidor (24/7): users/<tú>/data/sala_auto y sala_revision ───────── */
   const SRV = {auto: null, turnos: null, rev: null, liga: null, at: 0, busy: false};
   async function pullServer(force) {
     if (!C.user() || SRV.busy || (!force && Date.now() - SRV.at < 45000)) return; SRV.busy = true;
-    try { const [a, r, t, lg] = await Promise.all([C.get('sala_auto'), C.get('sala_revision'), C.get('sala_turnos'), C.get('sala_liga').catch(() => null)]); let tt = null; try { tt = t && t.s ? JSON.parse(t.s) : null; } catch {} const changed = (tt && tt.at) !== (SRV.turnos && SRV.turnos.at) || (a && a.at) !== (SRV.auto && SRV.auto.at) || (r && r.at) !== (SRV.rev && SRV.rev.at) || (lg && lg.at) !== (SRV.liga && SRV.liga.at) || (!SRV.at && /^#\/liga/.test(location.hash)); SRV.liga = lg; SRV.auto = a; SRV.rev = r; SRV.turnos = tt; SRV.at = Date.now(); if (changed && !$('.room') && !$('.edit') && !$('.lg-b[open]')) route(); }
+    try { const [a, r, t, lg] = await Promise.all([C.get('sala_auto'), C.get('sala_revision'), C.get('sala_turnos'), C.get('sala_liga').catch(() => null)]); let tt = null; try { tt = t && t.s ? JSON.parse(t.s) : null; } catch {} const changed = (tt && tt.at) !== (SRV.turnos && SRV.turnos.at) || (a && a.at) !== (SRV.auto && SRV.auto.at) || (r && r.at) !== (SRV.rev && SRV.rev.at) || (lg && lg.at) !== (SRV.liga && SRV.liga.at) || (!SRV.at && /^#\/liga/.test(location.hash)); SRV.liga = lg; SRV.auto = a; SRV.rev = r; SRV.turnos = tt; SRV.at = Date.now(); if (changed) { if ($('#pz')) { PZ.refresca(PZ.clave); const f = document.activeElement; if (/^sala:/.test(PZ.clave) && !(f && /INPUT|TEXTAREA|SELECT/.test(f.tagName)) && !$('#pz .sheet') && !$('.lg-b[open]') && !(live && live.running)) PZ.pinta(); } else if (!$('.edit')) route(); } paintNav(); }
     catch (e) { console.warn('No se leyó el modo automático', e); } finally { SRV.busy = false; }
   }
   const autoRuns = () => ((SRV.auto && SRV.auto.runs) || []).concat((SRV.turnos && SRV.turnos.runs) || [], (SRV.rev && SRV.rev.runs) || []);
@@ -92,6 +93,7 @@
   /* Qué hace un agente, en una línea */
   const whatOf = a => { if (a.what) return a.what; const r = R.ROLES.find(x => x.name === a.role); if (r && (!a.prompt || a.prompt === r.prompt)) return r.desc; const t = String(a.prompt || '').replace(/^Eres [^.,:]*(?:, [^.]*?)?[.:]\s*/i, '').split(/(?<=[.!?])\s/)[0] || a.role || ''; return clipS(t.charAt(0).toUpperCase() + t.slice(1), 92); };
   /* Foto del equipo: el jefe al centro y los demás a los lados */
+  const cara = r => r.zelda ? r.icon : ((r.flow.length && r.agents.find(a => a.id === r.flow[r.flow.length - 1])) || r).icon; // la figura de la sala: la misma en la barra, en el inicio y al entrar
   function crewHTML(r) {
     const ag = r.flow.map(id => r.agents.find(a => a.id === id)).filter(Boolean), boss = r.zelda ? null : ag[ag.length - 1], rest = r.zelda ? ag : ag.slice(0, -1), side = rest.slice(0, 4), left = side.filter((_, i) => i % 2 === 0).reverse(), right = side.filter((_, i) => i % 2), more = rest.length - side.length;
     const f = (a, k) => `<span class="cr-f cr-${k}">${NB.html(a.icon, 'var(--fs)', {k: r.id + '-' + a.id})}</span>`;
@@ -101,27 +103,37 @@
   function spaces() {
     const isSolo = r => (r.id === 'taller-bots' && autoCfg().on !== false) || (r.auto && r.auto.on);
     const out = rooms().map(r => ({r, href: '#/sala/' + encodeURIComponent(r.id), badge: isSolo(r) ? ['24/7', true] : ['manual', false], lr: lastRunOf(r.id), sub: r.id === 'taller-bots' ? window.SalaLiga.resumen(SRV.liga) : ''}));
-    const rv = R.REVISION; out.push({r: rv, href: '#/revision', badge: ['cada 2 h', true], lr: lastRunOf(rv.id), sub: 'Abren todas tus apps y te dicen qué hay que arreglar'});
-    const EX = window.SalaExito && window.SalaExito.team; if (EX) { const t = EX.filter(a => a.g === 'v'); out.push({r: {id: 'exito', name: 'Agentes del Éxito', icon: 'cohete', color: '#E8B64A', agents: t, flow: t.map(a => a.id)}, href: '#/exito', badge: ['24/7', true], sub: 'Editan tus videos, los publican y contestan a tus clientes'}); }
+    const rv = R.REVISION; out.push({r: rv, href: '#/sala/' + rv.id, n: appIssues().filter(i => !i.tuyo).length, badge: ['cada 2 h', true], lr: lastRunOf(rv.id), sub: 'Abren todas tus apps y te dicen qué hay que arreglar'});
+    const EX = window.SalaExito && window.SalaExito.team; if (EX) { const t = EX.filter(a => a.g === 'v'); out.push({n: window.SalaExito.avisos(), r: {id: 'exito', name: 'Agentes del Éxito', icon: 'cohete', color: '#E8B64A', agents: t, flow: t.map(a => a.id)}, href: '#/exito', badge: ['24/7', true], sub: window.SalaExito.resumen()}); }
     const RA = window.SalaRadar && window.SalaRadar.agents; if (RA) out.push({r: {id: 'radar', name: 'Ojos de Dios', icon: RA[0].icon, color: '#e879f9', agents: RA, flow: RA.map(a => a.id)}, href: '#/radar', badge: ['cada 30 min', true], sub: 'Vigilan cripto y bolsa, y te avisan si se junta algo fuerte'});
     const NA = window.SalaNahual && window.SalaNahual.team; if (NA) out.unshift({n: window.SalaNahual.avisos(), r: {id: 'nahual', name: 'Cripto Nahual', icon: NA[0].icon, color: '#8b5cf6', agents: NA, flow: NA.map(a => a.id)}, href: '#/nahual', badge: ['24/7', true], sub: window.SalaNahual.resumen() || 'Preparan videos y posts, publican lo que apruebas y contestan a tu comunidad.'});
     const VR = window.SalaVortex && window.SalaVortex.team; if (VR) out.splice(1, 0, {n: window.SalaVortex.avisos(), r: {id: 'vortexredes', name: 'Vortex', icon: VR[0].icon, color: '#7fb0ff', agents: VR, flow: VR.map(a => a.id)}, href: '#/vortex', badge: ['24/7', true], sub: window.SalaVortex.resumen() || 'Toman fotos y videos de la app, los publican en sus redes y contestan comentarios.'});
-    const DI = window.SalaDia && window.SalaDia.team; if (DI) out.unshift({r: {id: 'zelda', name: 'Tareas y Pendientes', icon: DI[0].icon, color: '#a78bfa', zelda: true, agents: DI, flow: DI.map(a => a.id)}, href: '#/zelda', badge: ['24/7', true], sub: window.SalaDia.resumen() || 'Revisan tus mensajes, citas, proyectos, pagos y apps, y te dicen qué hacer primero'});
+    const DI = window.SalaDia && window.SalaDia.team; if (DI) out.unshift({n: window.SalaDia.avisos(), r: {id: 'zelda', name: 'Tareas y Pendientes', icon: DI[0].icon, color: '#a78bfa', zelda: true, agents: DI, flow: DI.map(a => a.id)}, href: '#/zelda', badge: ['24/7', true], sub: window.SalaDia.resumen() || 'Revisan tus mensajes, citas, proyectos, pagos y apps, y te dicen qué hacer primero'});
+    if (!C.user()) for (const x of out) x.n = 0; // sin tu cuenta no se cuenta lo que quedó guardado de antes
     return out;
   }
+  /* Lo que espera algo de ti, de todas las salas */
+  const porRevisar = () => [['zelda', 'SalaDia'], ['nahual', 'SalaNahual'], ['vortex', 'SalaVortex'], ['exito', 'SalaExito']].map(([k, m]) => ({k, r: (spaces().find(x => x.r.id === (k === 'vortex' ? 'vortexredes' : k)) || {}).r, L: window[m] && window[m].lista ? window[m].lista() : []})).concat([{k: 'rev', r: R.REVISION, L: appIssues().filter(i => !i.tuyo).slice(0, 6).map(i => ({t: i.kind.label + ' en ' + i.groupName, s: (SEV[i.sev] || SEV.media)[0], h: '#/sala/' + R.REVISION.id}))}]).filter(x => x.r && x.L.length);
+  const filaPend = (x, k) => `<a class="pr-i" href="${esc(x.h)}"><span><b>${esc(clipS(x.t, 90))}</b><small>${esc(x.s)}</small></span>${PZ.ic('flecha', 17)}</a>`;
   function home() {
-    curRoom = null; paintNav(); const sp = spaces(), solos = sp.filter(x => x.badge[1]).length;
+    paintNav(); const sp = spaces(), solos = sp.filter(x => x.badge[1]).length, pr = porRevisar(), np = pr.reduce((n, g) => n + g.L.length, 0), h = new Date().getHours(), sal = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
     view.innerHTML = `<section class="home">
-      <div class="hi"><div class="hi-f"><i></i><zelda-bot view="full" k="inicio" play style="width:var(--hs);height:var(--hs)"></zelda-bot></div>
-        <div class="hi-t"><h1>¿Qué equipo armamos hoy?</h1><p>${solos} de tus ${sp.length} equipos trabajan solos, aunque no abras la app.</p>
-          <form class="hi-in" id="hiAsk"><input name="t" autocomplete="off" maxlength="300" placeholder="Quiero una sala que…" aria-label="Dile a Zelda qué sala quieres"><button class="btn pri" type="submit" aria-label="Crear con Zelda"><span>Crear con Zelda</span>${ic('send', 19)}</button></form></div></div>
-      <div class="sec-h"><h2>Tus equipos</h2><a href="#/editor/nueva">${ic('plus', 15)}Armar uno paso a paso</a></div>
+      <div class="hi"><div class="hi-bg" aria-hidden="true"><i style="background-image:url(refugio/cielo.webp?v=2)"></i><i style="background-image:url(refugio/monte.webp?v=2)"></i><img src="refugio/cuarto.webp?v=2" alt="" loading="eager"></div>
+        <div class="hi-f"><zelda-bot view="full" k="inicio" play style="width:var(--hs);height:var(--hs)"></zelda-bot></div>
+        <div class="hi-t"><h1>${sal}, Víctor</h1><p>${np ? `Hay ${np === 1 ? 'una cosa que espera' : np + ' cosas que esperan'} algo de ti.` : `${solos} de tus ${sp.length} equipos trabajan solos en este momento.`}</p>
+          <form class="hi-in" id="hiAsk"><input name="t" autocomplete="off" maxlength="300" placeholder="Quiero una sala que…" aria-label="Dile a Zelda qué sala quieres"><button class="btn pri" type="submit" aria-label="Crear con Zelda"><span>Crear sala</span>${ic('send', 19)}</button></form></div></div>
+      ${pr.length ? `<div class="sec-h"><h2>Por revisar</h2><a href="#/pendientes">Ver todo</a></div><div class="pr-g">${pr.slice(0, 4).map(g => `<article style="--c:${g.r.color}"><header>${av(g.r, 40)}<b>${esc(g.r.name)}</b><i>${g.L.length}</i></header>${g.L.slice(0, 2).map(filaPend).join('')}</article>`).join('')}</div>` : ''}
+      <div class="sec-h sec-s"><h2>Tus salas</h2><a href="#/editor/nueva">${ic('plus', 15)}Armar una paso a paso</a></div>
       <div class="crews">${sp.map(({r, href, badge, lr, sub, n}) => { const o = lr && (OUT[lr.outcome] || [lr.outcome || '', '']); return `<a class="crew-c" href="${href}" style="--c:${r.color}">
-          <span class="badge ${badge[1] ? 'live' : ''}">${badge[1] ? '<i class="ld"></i>' : ''}${badge[1] ? '<span class="bg-s">Solo, </span>' : ''}${esc(badge[1] ? badge[0] : 'Cuando lo pides')}</span>${n ? `<span class="cc-n" aria-label="${n} por ver">${n}</span>` : ''}
+          <span class="badge ${badge[1] ? 'live' : ''}">${badge[1] ? '<i class="ld"></i>' : ''}${badge[1] ? '<span class="bg-s">Sola, </span>' : ''}${esc(badge[1] ? badge[0] : 'Cuando la pides')}</span>${n ? `<span class="cc-n" aria-label="${n} por ver">${n}</span>` : ''}
           ${crewHTML(r)}
           <div class="cc-t"><b>${esc(r.name)}</b><p>${esc(sub || clipS(String(r.desc || '').split(/(?<=\.)\s/)[0], 140))}</p>
           <small>${r.agents.length} agentes${lr ? `<i></i>${o && o[0] ? `<span class="${o[1]}">${esc(o[0])}</span> ` : ''}${ago(lr.at)}` : ''}</small></div></a>`; }).join('')}
-        <a class="crew-c crew-new" href="#/editor/nueva"><i>${ic('plus', 26)}</i><b>Nuevo equipo</b></a></div></section>`;
+        <a class="crew-c crew-new" href="#/editor/nueva"><i>${ic('plus', 26)}</i><b>Nueva sala</b></a></div></section>`;
+  }
+  function pendientes() {
+    const pr = porRevisar(); paintNav();
+    view.innerHTML = `<section class="hist pend"><div class="pg-h"><h1>Por revisar</h1><p>${pr.length ? 'Lo que espera algo de ti, de todas tus salas.' : ''}</p></div>${pr.length ? `<div class="pr-g uno">${pr.map(g => `<article style="--c:${g.r.color}"><header>${av(g.r, 46)}<b>${esc(g.r.name)}</b><i>${g.L.length}</i></header>${g.L.map(filaPend).join('')}</article>`).join('')}</div>` : `<div class="pend-0">${NB.html('prisma', 120, {k: 'p0', mood: 'happy'})}<h2>Estás al corriente</h2><p>Cuando una sala necesite algo de ti, aparece aquí.</p></div>`}</section>`;
   }
 
   function autoStrip() { // Taller automático: crea y prueba bots solo, cada 3 h, aunque no abras la app
@@ -211,6 +223,7 @@
   }
   const clipS = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
+  const conservando = f => { const y = PZ.rueda().scrollTop; f(); PZ.rueda().scrollTop = y; };
   let revSheet = null, revList = []; // prompt abierto · fallas que se ven en pantalla
   const ring = (ok, tot, cls) => { const r = 34, c = 2 * Math.PI * r, f = tot ? ok / tot : 1; return `<svg class="rv-ring ${cls}" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${r}" class="bg"/><circle cx="42" cy="42" r="${r}" class="fg" stroke-dasharray="${(f * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 42 42)"/></svg>`; };
   const kpi = (icon, val, lab, cls) => `<div class="rv-kpi ${cls || ''}"><span class="ki">${ic(icon, 16)}</span><b>${val}</b><small>${lab}</small></div>`;
@@ -253,12 +266,12 @@
     if (room && !room.server) return roomRevision(room);
     const r = SRV.rev, RV = R.REVISION, scoped = !!room;
     const head = `<div class="room-bar"><a class="ib" href="${scoped ? '#/sala/' + RV.id : '#/'}" aria-label="Volver">${ic('back')}</a><div><h1>${scoped ? esc(RV.name) : 'Revisión de todo'}</h1><small>${r ? `Apps: última revisión ${ago(r.at)} · la siguiente ${inT(r.next)}` : 'Tus apps y tus salas'}</small></div><div class="sp"></div>${scoped ? `<a class="btn sm" href="#/sala/${RV.id}">${ic('play', 14)}Ver a los agentes</a>` : ''}</div>${scoped ? scopeBar(RV, 'Revisión') : ''}`;
-    if (!C.user()) { view.innerHTML = `<section class="hist rev">${head}<p class="empty glass">Inicia sesión con tu cuenta de Google (la misma de VORTEX) para ver la revisión. <a href="#" data-a="login">Iniciar sesión</a></p></section>`; return; }
+    if (!C.user()) { lienzo().innerHTML = `<section class="hist rev">${head}<p class="empty glass">Inicia sesión con tu cuenta de Google (la misma de VORTEX) para ver la revisión. <a href="#" data-a="login">Iniciar sesión</a></p></section>`; return; }
     const sen = (r && r.sentinel) || {}, apps = r ? Object.entries(r.apps || {}) : [], aIss = appIssues();
     const rs = scoped ? [] : rooms(), rIss = rs.map(x => [x, roomIssues(x)]), list = aIss.concat(...rIss.map(x => x[1]));
     const okN = apps.filter(([, a]) => a.state === 'bien').length + rIss.filter(x => !x[1].length).length, totN = apps.length + rIss.length;
     const solved = r ? (r.issues || []).filter(i => i.status === 'resuelta') : [];
-    view.innerHTML = `<section class="hist rev">${head}
+    lienzo().innerHTML = `<section class="hist rev">${head}
       ${heroHTML(list, okN, totN, `${okN} de ${totN} ${scoped ? 'apps' : 'apps y salas'} sin fallas${r ? '' : ' · la primera revisión de apps todavía no termina'}`, kpi('tri', list.length, 'Por arreglar', list.length ? 'warn' : 'ok') + kpi('oct', list.filter(i => i.sev === 'alta').length, 'Graves', list.some(i => i.sev === 'alta') ? 'bad' : 'ok') + kpi('bots', sen.bots ? `${sen.bots.live}/${sen.bots.total}` : '—', 'Bots encendidos', '') + kpi('users', sen.traffic ? sen.traffic.d1 : '—', 'Personas hoy', ''))}
       ${fixSection(list)}
       ${apps.length ? `<h3 class="mt rv-h">${ic('grid', 17)}Estado de cada app <small>toca una para ir a sus fallas</small></h3><div class="rv-apps">${apps.slice().sort((x, y) => ORD[x[1].state] - ORD[y[1].state]).map(([k, a]) => appTile(k, a, RV, sen)).join('')}</div>` : ''}
@@ -272,7 +285,7 @@
   function roomRevision(room) {
     const list = roomIssues(room), runs = allRuns().filter(x => x.room === room.id), m30 = runs.filter(x => Date.now() - x.at < 30 * 864e5), good = m30.filter(x => ['informe', 'propuesta', 'liga', 'laboratorio', 'rechazado', 'aprobado-sin-enviar'].includes(x.outcome));
     const okList = []; if (runs[0] && ['informe', 'propuesta', 'liga'].includes(runs[0].outcome)) okList.push('La última sesión terminó con resultado'); if (room.id === 'taller-bots' && autoCfg().on !== false) okList.push('Crea bots solo cada 3 h'); if (room.auto && room.auto.on) okList.push('Trabaja sola: ' + O.horarioTxt(room.auto).replace(/^C/, 'c')); if (!list.length && runs.length) okList.push('Sin errores en sus últimas sesiones');
-    view.innerHTML = `<section class="hist rev"><div class="room-bar"><a class="ib" href="#/sala/${encodeURIComponent(room.id)}" aria-label="Volver">${ic('back')}</a><div><h1>Revisión · ${esc(room.name)}</h1><small>Cómo le está yendo a esta sala en sus sesiones</small></div></div>${scopeBar(room, 'Revisión')}
+    lienzo().innerHTML = `<section class="hist rev"><div class="room-bar"><a class="ib" href="#/sala/${encodeURIComponent(room.id)}" aria-label="Volver">${ic('back')}</a><div><h1>Revisión · ${esc(room.name)}</h1><small>Cómo le está yendo a esta sala en sus sesiones</small></div></div>${scopeBar(room, 'Revisión')}
       ${heroHTML(list, list.length ? 0 : 1, 1, runs.length ? `${runs.length} sesiones guardadas · última ${ago(runs[0].at)}` : 'Todavía no hay sesiones de esta sala', kpi('play', m30.length, 'Sesiones (30 d)', '') + kpi('check', m30.length ? Math.round(good.length / m30.length * 100) + '%' : '—', 'Terminaron bien', m30.length && good.length === m30.length ? 'ok' : '') + kpi('tri', list.length, 'Por arreglar', list.length ? 'warn' : 'ok') + kpi(room.final === 'proposal' ? 'bots' : 'clock', room.final === 'proposal' ? runs.filter(x => x.outcome === 'propuesta').length : (runs[0] ? ago(runs[0].at).replace('hace ', '') : '—'), room.final === 'proposal' ? 'Bots propuestos' : 'Última sesión', ''))}
       ${fixSection(list)}
       ${okList.length ? `<h3 class="mt rv-h">${ic('check', 17)}Funcionando bien</h3><div class="rv-ok">${okList.map(x => `<span>${ic('check', 13)}${esc(x)}</span>`).join('')}</div>` : ''}
@@ -287,7 +300,7 @@
   function openRevPrompt(id) {
     if (id === '*') revSheet = {title: `Arreglar todo (${revList.length} fallas)`, text: allPrompt(revList)};
     else { const i = revList.find(x => x.id === id); if (!i) return; revSheet = {title: i.kind.label + ' · ' + i.groupName, text: fixPrompt(i)}; }
-    const y = scrollY; route(); scrollTo(0, y);
+    conservando(route);
   }
 
   /* ───────── Memoria: de cada sala (lo que sus agentes recuerdan) y, sin sala abierta, de todas + la compartida con tus IAs ───────── */
@@ -302,7 +315,7 @@
           <ul class="mlearn">${tr.filter(t => t.why).slice(0, 6).map(t => `<li><b>${esc(t.style)} · ${esc(t.interval)}</b><small>${esc(t.why)} · ${ago(t.at)}</small></li>`).join('')}</ul></div>`; } }
     if (room.server && SRV.rev) { const iss = SRV.rev.issues || [], rec = iss.filter(i => (i.seen || 1) >= 3);
       learned = `<h3 class="mt rv-h">${ic('brain', 17)}Lo que recuerda de tus apps</h3><div class="glass box"><div class="rv-ok">${rec.length ? rec.slice(0, 8).map(i => `<span class="no">${ic('tri', 13)}${esc(kindOf(i.title).label)} en ${esc((SRV.rev.apps[i.app] || {}).name || i.app)}: ${i.seen} revisiones</span>`).join('') : '<span>Ninguna falla se ha repetido mucho</span>'}${iss.filter(i => i.status === 'resuelta').slice(0, 6).map(i => `<span>${ic('check', 13)}Resuelta: ${esc(kindOf(i.title).label)} · ${esc((SRV.rev.apps[i.app] || {}).name || i.app)}</span>`).join('')}</div></div>`; }
-    view.innerHTML = `<section class="hist rev"><div class="room-bar"><a class="ib" href="#/sala/${encodeURIComponent(id)}" aria-label="Volver">${ic('back')}</a><div><h1>Memoria · ${esc(room.name)}</h1><small>Lo que esta sala recuerda entre sesiones</small></div></div>
+    lienzo().innerHTML = `<section class="hist rev"><div class="room-bar"><a class="ib" href="#/sala/${encodeURIComponent(id)}" aria-label="Volver">${ic('back')}</a><div><h1>Memoria · ${esc(room.name)}</h1><small>Lo que esta sala recuerda entre sesiones</small></div></div>
       <h3 class="mt rv-h">${ic('note', 17)}Reglas que el equipo recuerda siempre</h3>
       <div class="glass box"><small class="muted">Escríbelo como se lo dirías al equipo: reglas, gustos, datos fijos, cosas que no quieres. Todos los agentes de esta sala lo leen en cada sesión, también en las automáticas.</small>
         <textarea id="memNotes" rows="6" maxlength="1500" placeholder="${room.id === 'taller-bots' ? 'Ej.: Opero en 1h y 4h. Riesgo máximo 2 % por operación. No quiero bots que abran y cierren enseguida.' : room.server ? 'Ej.: Neural Brain todavía está en pruebas: sus fallas son de prioridad baja.' : 'Ej.: Mi estilo es neo-japonés con carmesí, oro, jade y negro. Nada de textos genéricos.'}">${esc(m.notes || '')}</textarea>
@@ -355,7 +368,7 @@
     const models = {}; for (const x of M30) for (const [k, v] of Object.entries(usageOf(x).models || {})) models[k] = (models[k] || 0) + v;
     const rows = rs.map(r => { const l = M30.filter(x => x.room === r.id); return {r, n: l.length, calls: sum(l, u => u.calls), tok: sum(l, u => u.tokIn + u.tokOut), err: sum(l, u => u.errors), est: l.some(x => !x.usage), last: l[0]}; }).filter(x => x.n || room).sort((a, b) => b.calls - a.calls);
     const lead = r => r.agents[r.agents.length - 1] || r.agents[0];
-    view.innerHTML = `<section class="hist rev"><div class="room-bar"><a class="ib" href="${room ? '#/sala/' + encodeURIComponent(room.id) : '#/'}" aria-label="Volver">${ic('back')}</a><div><h1>Consumo${room ? ' · ' + esc(room.name) : ''}</h1><small>Cuánta IA usan tus salas (últimos 30 días)</small></div></div>${room ? scopeBar(room, 'Consumo') : ''}
+    lienzo().innerHTML = `<section class="hist rev"><div class="room-bar"><a class="ib" href="${room ? '#/sala/' + encodeURIComponent(room.id) : '#/'}" aria-label="Volver">${ic('back')}</a><div><h1>Consumo${room ? ' · ' + esc(room.name) : ''}</h1><small>Cuánta IA usan tus salas (últimos 30 días)</small></div></div>${room ? scopeBar(room, 'Consumo') : ''}
       <div class="rv-kpis cs-k">${kpi('gauge', fmtK(tot.calls), 'Consultas de IA', '')}${kpi('layers', fmtK(tot.tok), 'Tokens (aprox.)', '')}${kpi('clock', tot.msN ? (tot.ms / tot.msN / 1000).toFixed(1) + ' s' : '—', 'Por consulta', '')}${kpi('tri', tot.calls ? Math.round(tot.err / Math.max(1, tot.calls + tot.err) * 100) + '%' : '0%', 'Fallaron', tot.err ? 'warn' : 'ok')}${kpi('play', today, 'Consultas hoy', '')}</div>
       <h3 class="mt rv-h">${ic('chart', 17)}Consultas por día <small>últimos 14 días</small></h3>
       <div class="glass box cs-chart"><div class="cs-bars">${per.map((o, i) => { const t = Object.values(o).reduce((a, b) => a + b, 0); return `<div class="cs-col" title="${days[i]}: ${t} consultas"><div class="cs-stack" style="height:${(t / maxD * 100).toFixed(1)}%">${Object.entries(o).map(([k, v]) => `<i style="flex:${v};background:${color(k)}"></i>`).join('')}</div><small>${days[i].slice(8)}</small></div>`; }).join('')}</div>
@@ -386,29 +399,64 @@
 
   /* ───────── Sesión en vivo ───────── */
   let live = null; // {room, ctx, events, ctrl, scene, running}
-  function roomView(id, runId) {
-    const room = roomById(id); if (!room) { location.hash = '#/'; return; }
-    const replay = runId ? findRun(runId) : null;
-    curRoom = id; paintNav();
-    if (room.server && !replay) { const lr = SRV.rev && (SRV.rev.runs || [])[0]; if (lr) { location.replace('#/sala/' + encodeURIComponent(id) + '/' + lr.id); return; }
-      view.innerHTML = `<section class="hist"><div class="room-bar"><a class="ib" href="#/" aria-label="Volver">${ic('back')}</a><div><h1>${esc(room.name)}</h1><small>Corre sola en el servidor cada 2 horas</small></div></div><p class="empty glass">${C.user() ? (SRV.at ? 'Todavía no hay una sesión de revisión para ver. Vuelve en un rato.' : 'Cargando la última sesión…') : 'Inicia sesión para ver a los agentes de la revisión. <a href="#" data-a="login">Iniciar sesión</a>'}</p></section>`; if (C.user()) pullServer(true); return; }
-    if (live && live.running && live.room.id !== id) { toast('Hay una sesión trabajando en «' + live.room.name + '»'); location.hash = '#/sala/' + live.room.id; return; }
-    view.innerHTML = `<section class="room" data-tab="${replay && !replay.auto ? 'chat' : 'team'}" style="--c:${room.color}">
-      <div class="room-bar"><a class="ib" href="#/" aria-label="Volver">${ic('back')}</a><div><h1>${esc(room.name)}</h1><small>${room.agents.length} agentes · ${replay && replay.auto ? 'sesión automática del servidor · ' + when(replay.at) : esc(AI.label())}</small></div><div class="sp"></div><span class="live-dot" hidden>En vivo</span><button class="btn ghost sm" data-a="stop" hidden>${ic('stop', 14)}Detener</button>${room.server ? '' : `${room.id === 'taller-bots' ? `<a class="btn sm" href="#/liga" aria-label="La Liga" title="La Liga">${ic('chart', 14)}La Liga</a>` : ''}<button class="btn sm" data-a="roomSet" aria-label="Ajustes de la sala" title="Ajustes de la sala">${ic('wrench', 14)}Ajustes de la sala</button><button class="btn pri sm" data-a="newSess">${ic('play', 14)}Nueva sesión</button>`}</div>
-      <div class="rtabs" role="tablist"><button type="button" role="tab" data-a="rtab" data-t="team" aria-selected="true">Equipo</button><button type="button" role="tab" data-a="rtab" data-t="chat" aria-selected="false">Conversación<em id="chatN" hidden></em></button></div>
-      <div class="room-body"><div class="stage" id="stage"></div><aside class="panel" id="panel"></aside></div></section>`;
-    roomTab($('.room').dataset.tab); const ult = !replay && !(live && live.room.id === id && !live.replay && live.events.length) && lastRunOf(id), scene = window.SalaRefugio ? window.SalaRefugio.Scene($('#stage'), room, {what: whatOf, ficha: a => agentCard(a.id), sub: 'Esperando tu pedido'}) : SC.Scene($('#stage'), room, {what: whatOf, tap: true});
-    if (live && live.room.id === id && !replay && !live.replay) { live.scene = scene; replayInto(scene, live.events, true); paintPanel(); syncBar(); return; }
-    if (replay) { live = {room, events: replay.events, inputs: replay.inputs, ctx: null, scene, running: false, replay}; replayInto(scene, replay.events, false); paintPanel(); syncBar(); return; }
-    live = {room, events: [], inputs: null, ctx: null, scene, running: false}; paintPanel(); syncBar();
-    if (ult && scene.cuenta) { const P = window.SalaEnRefugio.pasosDe(ult.events); if (P.length > 1) { scene.estado('', 'Última sesión', window.SalaEnRefugio.ago(ult.at)); scene.cuenta({pasos: P}); } } // sin trabajo ahora: cuentan lo último que hicieron
+  const SUBS = ['ajustes', 'memoria', 'revision', 'consumo', 'sesiones', 'liga'];
+  const claveDe = id => 'sala:' + id, abierta = id => PZ.clave === claveDe(id);
+  /* lo que pasó en una sesión, paso por paso */
+  function pasosDe(ev, enVivo) {
+    const O_ = [], T_ = {}; for (const e of ev || []) { if (e.type === 'tool' && e.state === 'run') T_[e.agent] = e.tool; else if (e.type === 'msg') O_.push({de: e.agent, a: e.to === 'user' ? '' : e.to, txt: (e.verdict === 'aprobado' ? 'Aprobó' : e.verdict === 'cambios' ? 'Pidió cambios' : 'Terminó su parte') + (e.round > 1 ? ` (ronda ${e.round})` : ''), mas: md(e.text)}); }
+    if (enVivo) { const u = (ev || []).filter(e => ['think', 'tool', 'msg'].includes(e.type)).pop(); if (u && u.type !== 'msg') O_.push({de: u.agent, a: '', txt: 'Está trabajando en su parte', va: true}); } return O_;
   }
-  const roomTab = t => { const r = $('.room'); if (!r) return; r.dataset.tab = t; $$('.rtabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === t))); };
+  const sesionDe = id => live && live.room.id === id && live.events.length ? {ev: live.events, at: (live.replay || live).at || live.at || Date.now(), vivo: live.running} : (x => x && {ev: x.events || [], at: x.at, run: x})(lastRunOf(id));
+  function defSala(id) {
+    const room = roomById(id), propia = S.rooms.some(x => x.id === id), E_ = encodeURIComponent(id), rv = !!room.server, ag = room.flow.map(x => room.agents.find(a => a.id === x)).filter(Boolean).map(a => Object.assign({}, a, {what: whatOf(a)}));
+    return {base: '#/sala/' + E_, nombre: room.name, color: room.color, icon: cara(room), agentes: ag, flechas: rv ? ag.map((a, i) => [a.id, i + 2 < ag.length ? 'quasar' : i + 1 < ag.length ? 'andromeda' : '']) : ag.map((a, i) => [a.id, i + 1 < ag.length ? ag[i + 1].id : '']), // en la revisión todos le dan lo suyo a Quasar, que vuelve a probarlo invita: rv ? 'Pregúntales cómo están tus apps.' : 'Encárgales un trabajo y mira aquí cómo se lo pasan.',
+      linea: () => rv ? (SRV.rev ? `Última revisión ${ago(SRV.rev.at)}, la siguiente ${inT(SRV.rev.next)}` : 'Revisan tus apps cada 2 horas') : id === 'taller-bots' ? (autoCfg().on === false ? 'En pausa' : 'Trabaja sola cada 3 h') : room.auto && room.auto.on ? O.horarioTxt(room.auto) : 'Trabaja cuando se lo pides',
+      avisos: () => rv ? appIssues().filter(i => !i.tuyo).length : 0, ocupado: () => !!(live && live.running && live.room.id === id),
+      acciones: () => live && live.running && live.room.id === id ? `<button type="button" class="btn sm" data-a="stop">${ic('stop', 14)}<span>Detener</span></button>` : rv ? '' : `<button type="button" class="btn pri sm" data-a="newSess">${ic('play', 14)}<span>Nueva sesión</span></button>`,
+      real: () => { const x = sesionDe(id); if (!x) return {nota: 'Listos'}; const P_ = pasosDe(x.ev, x.vivo); if (rv) for (const p of P_) if (p.a && p.a !== 'andromeda') p.a = 'quasar'; return {at: x.at, n: x.ev.length, vivo: x.vivo, pasos: P_}; },
+      subs: t => t === 'entregas' ? [['', rv ? 'Qué arreglar' : 'Resultado']].concat(id === 'taller-bots' ? [['liga', 'La Liga']] : [], [['sesiones', 'Sesiones']]) : t === 'ajustes' ? [['ajustes', 'General'], ['memoria', 'Memoria'], ['revision', 'Cómo le va'], ['consumo', 'Consumo']].filter(x => !(rv && x[0] === 'revision')) : [],
+      ficha: a => agentCard(a.id), edita: propia ? a => `#/editor/${E_}/${encodeURIComponent(a.id)}` : null, agrega: propia ? () => `#/editor/${E_}` : room.kind === 'general' ? () => `#/editor/copia/${E_}` : null,
+      encargos: () => !rv && !(live && live.running) && room.inputs.some(f => f.id === 'goal') && !room.inputs.some(f => f.type === 'style') ? [{k: 'trabajo', t: 'Encargar trabajo', ph: (room.inputs.find(f => f.id === 'goal') || {}).placeholder || '¿Qué quieres que haga el equipo?', a: ag[0].id, fn: async t => { const v = {}; for (const f of room.inputs) v[f.id] = live && live.inputs && live.inputs[f.id] != null ? live.inputs[f.id] : f.def; v.goal = t; if (live && live.replay) nuevaLive(room); start(room, v); return ''; }}] : [],
+      contexto: () => { const x = sesionDe(id), u = x && x.ev.filter(e => e.type === 'msg').pop(); return u ? `Último resultado del equipo (${ago(x.at)}): ${clipS(u.text, 900)}` : ''; },
+      feed: () => { if (!live || live.room.id !== id || !live.events.length) return null; const ev = live.events, seen = live._shown || 0; live._shown = ev.length; return {at: live.at || (live.replay || {}).at || Date.now(), html: `<header class="ch-h"><b>${live.running ? 'Trabajando ahora' : 'Sesión'}</b><small>${live.replay ? when(live.replay.at) : live.running ? '' : 'Terminó'}</small></header>${live.inputs && live.inputs.goal ? `<div class="ch tu"><div class="ch-b"><p>${esc(live.inputs.goal)}</p></div></div>` : ''}<div class="feed">${ev.map((e, k) => k >= seen && live.running ? evHTML(e).replace(/^<(article|div) class="/, '<$1 class="fresh ') : evHTML(e)).join('')}${live.running ? '<div class="typing" id="typing"></div>' : ''}</div>${!live.running && ev.some(e => e.type === 'done') ? `<a class="btn pri sm" href="#/sala/${E_}${live.replay ? '/' + live.replay.id : ''}" data-a="goRes">Ver la entrega</a>` : ''}`}; },
+      pinta: (partes, el) => pintaSala(room, partes[0] || '', el), alMontar: sc => { if (live && live.room.id === id) { live.scene = sc; if (live.running) replayInto(sc, live.events, true); } }};
+  }
+  const nuevaLive = room => { live = {room, events: [], inputs: null, ctx: null, scene: PZ.escena, running: false}; };
+  function roomView(id, partes) {
+    const room = roomById(id); if (!room) { location.hash = '#/'; return; } partes = partes || [];
+    if (live && live.running && live.room.id !== id) { toast('Hay una sesión trabajando en «' + live.room.name + '»'); location.hash = '#/sala/' + encodeURIComponent(live.room.id); return; }
+    const sub = partes[0] || '', rid = sub && !SUBS.includes(sub) && !/^~/.test(sub) ? sub : '', run = rid ? findRun(rid) : null;
+    if (run) { if (!live || !live.replay || live.replay.id !== rid) live = {room, events: run.events || [], inputs: run.inputs, ctx: null, scene: null, running: false, replay: run, at: run.at}; }
+    else if (!live || live.room.id !== id || (live.replay && !/^~|^sesiones$/.test(sub))) live = {room, events: [], inputs: null, ctx: null, scene: null, running: false};
+    PZ.define(claveDe(id), () => defSala(id)); PZ.abre(claveDe(id), rid ? [''].concat(partes.slice(1)) : partes); live.scene = PZ.escena; PZ.charla(); paintTyping(); if (room.server && C.user()) pullServer();
+  }
+  function pintaSala(room, k, el) {
+    const id = room.id; if (k === 'liga') { window.SalaLiga.render(el, SRV.liga, {ic, ago, user: C.user(), leido: !!SRV.at}); pullServer(); return; }
+    if (k === 'memoria') return en(el, () => roomMemory(id)); if (k === 'consumo') return en(el, () => consumo(id)); if (k === 'revision') return en(el, () => revision(id)); if (k === 'ajustes') { el.innerHTML = ajustesSala(room); return; }
+    if (k === 'sesiones') { const L = allRuns().filter(x => x.room === id).slice(0, 40); el.innerHTML = L.length ? `<div class="ses">${L.map(x => { const o = OUT[x.outcome] || [x.outcome || '', '']; return `<a href="#/sala/${encodeURIComponent(id)}/${x.id}"><span class="st ${o[1]}">${esc(o[0])}</span><b>${esc(x.title || 'Sesión')}</b><small>${when(x.at)}${x.auto ? ', la hizo sola' : ''}</small></a>`; }).join('')}</div>` : `<div class="ent-0">${NB.html(room.agents[0].icon, 110, {k: 'e0'})}<h2>Todavía no hay sesiones</h2><p>Aquí se guarda cada trabajo del equipo.</p></div>`; return; }
+    if (room.server) { if (live && live.replay) { el.innerHTML = entregaHTML(room); return; } return en(el, () => revision(id)); }
+    el.innerHTML = entregaHTML(room);
+  }
+  /* Entregas de una sala: lo último que te dio el equipo, listo para leer */
+  function entregaHTML(room) {
+    if (live.running) { const P_ = pasosDe(live.events, true); return `<div class="ent-v"><i class="pz-pts"><u></u><u></u><u></u></i><h2>El equipo está trabajando</h2><p>${P_.length ? esc((room.agents.find(a => a.id === P_[P_.length - 1].de) || {}).name || '') + ' tiene el trabajo ahora.' : 'En un momento verás el primer avance.'}</p><a class="btn" href="#/sala/${encodeURIComponent(room.id)}/~flujo">Ver el flujo</a></div>`; }
+    let ev = live.events, rp = live.replay; if (!ev.length) { const u = lastRunOf(room.id); if (u) { ev = u.events || []; rp = u; } }
+    if (!ev.length) return `<div class="ent-0">${NB.html(room.agents[room.agents.length - 1].icon, 120, {k: 'e0'})}<h2>${room.kind === 'bots' ? 'Aquí llega el bot que diseñen' : 'Aquí llega lo que te entreguen'}</h2><p>${esc(room.desc || 'Encárgales un trabajo y el resultado aparece aquí.')}</p></div>`;
+    const g = live; live = Object.assign({}, live, {events: ev, replay: rp}); const res = resultHTML(); live = g; const m = ev.filter(e => e.type === 'msg').pop(), a = m && room.agents.find(x => x.id === m.agent), sal = ev.filter(e => e.type === 'salida');
+    return `<div class="ent"><header>${a ? av(a, 52) : ''}<div><h2>${esc((rp && rp.title) || (live.inputs && live.inputs.goal && clipS(live.inputs.goal, 90)) || 'Última entrega')}</h2><small>${a ? 'Te lo entrega ' + esc(a.name) + (rp ? ', ' : '') : ''}${rp ? ago(rp.at) : ''}</small></div></header>${res}${sal.map(evHTML).join('')}${m ? `<div class="ent-t txt">${md(m.text)}</div>` : ''}</div>`;
+  }
+  /* Ajustes de la sala: si trabaja sola, reglas de la sala y accesos */
+  function ajustesSala(room) {
+    const id = encodeURIComponent(room.id), c = autoCfg(), off = c.on === false, f = (t, d, x) => `<div class="aj-c"><div><b>${t}</b><small>${d}</small></div>${x || ''}</div>`;
+    return `<section class="aj"><h2>Trabajo automático</h2>${room.id === 'taller-bots' ? f(off ? 'En pausa' : 'Encendido, cada 3 horas', off ? 'No crea bots por su cuenta.' : 'Diseña y prueba bots con años de datos reales. Los buenos compiten en la Liga y solo el campeón llega a Nova Bot Lab.', `<button type="button" class="btn sm ${off ? 'pri' : ''}" data-a="autoToggle">${off ? 'Encender' : 'Pausar'}</button>`) + (off ? '' : f('Bots por turno', 'Más bots usan más IA.', `<div class="pills">${[1, 2, 3].map(n => `<button type="button" class="pl ${n === +c.perRun ? 'on' : ''}" data-a="autoPer" data-n="${n}">${n}</button>`).join('')}</div>`)) : room.server ? f('Encendido, cada 2 horas', 'Abren tus apps, prueban sus botones y te dicen qué arreglar. Nunca cambian nada.') : room.auto && room.auto.on ? f(esc(O.horarioTxt(room.auto)), esc(room.auto.goal || ''), `<a class="btn sm" href="#/editor/${id}">Cambiar</a>`) : f('Apagado', 'Esta sala trabaja cuando se lo pides.', room.builtin ? '' : `<a class="btn sm" href="#/editor/${id}">Ponerle horario</a>`)}
+      ${room.builtin || room.server ? '' : `<h2>La sala</h2>${f('Agentes, entrega y horario', 'Cambia a quien quieras, paso a paso.', `<a class="btn sm" href="#/editor/${id}">${ic('edit', 14)}Editar</a>`)}`}${room.kind === 'general' ? f('Hacer otra parecida', 'Copia esta sala y cámbiale lo que quieras.', `<a class="btn sm" href="#/editor/copia/${id}">${ic('copy', 14)}Copiar</a>`) : ''}
+      <h2>Chat</h2>${f('Borrar lo platicado', 'Solo borra tu chat con el equipo. Las sesiones y entregas se quedan.', `<button type="button" class="btn sm" data-pz="limpia">${ic('trash', 14)}Borrar</button>`)}<p class="aj-n">IA de tus agentes: ${esc(AI.label())}. Se cambia en Configuración.</p></section>`;
+  }
   async function replayInto(scene, events, instant) {
     for (const e of events) { if (live.scene !== scene) return; if (instant) { if (e.type === 'msg') { scene.on(Object.assign({}, e, {type: 'note'})); } else scene.on(e); continue; } await scene.on(e); await new Promise(r => setTimeout(r, e.type === 'msg' ? 700 : 120)); }
     if (instant) { const last = events.filter(e => e.type === 'done').pop(); if (last) scene.on(last); }
   }
-  const syncBar = () => { const r = !!(live && live.running); $$('[data-a="stop"]').forEach(b => { b.hidden = !r; }); const d = $('.live-dot'); if (d) d.hidden = !r; };
+  const syncBar = () => { if (live) PZ.refresca(claveDe(live.room.id)); };
 
   const lookPicker = (look, attrs) => { const bot = /data-f=/.test(attrs), lista = bot ? R.BOT_ICONS : R.ICONS, on = k => k === (bot ? look.icon : R.icon(look.icon)); // «data-f» = apariencia del bot en Nova Bot Lab (usa los iconos de VORTEX)
     return `<div class="lookp ${bot ? 'lp-bot' : ''}" ${attrs}><div class="lookp-prev">${bot ? `<img src="icons/bots/${esc(look.icon)}.png" alt="" width="84" height="84">` : `${NB.html(look.icon, 128, {k: 'prev'})}<b>${NB.NAMES[NB.id(look.icon)]}</b>`}</div><div class="lookp-c"><div class="icg">${lista.map(k => `<button type="button" class="icb ${on(k) ? 'on' : ''}" data-icon="${k}" style="--c:${look.color}" aria-label="${bot ? k : NB.NAMES[k]}">${bot ? `<img src="icons/bots/${k}.png" alt="">` : `${NB.html(k, 64, {k: 'pick-' + k})}<small>${NB.NAMES[k]}</small>`}</button>`).join('')}</div>
@@ -435,21 +483,7 @@
       else { const el = $(`[name="${f.id}"]`); o[f.id] = el ? (f.type === 'number' || f.type === 'range' ? Math.max(f.min, Math.min(f.max, +el.value || f.def)) : el.value.trim()) : f.def; }
     } return o;
   }
-  function paintPanel() {
-    const P = $('#panel'); if (!P || !live) return; const room = live.room, ev = live.events;
-    if (!ev.length && !live.running) {
-      const lr = lastRunOf(room.id), solo = (room.id === 'taller-bots' && autoCfg().on !== false) || (room.auto && room.auto.on);
-      P.innerHTML = `<div class="pn-h"><b>Conversación del equipo</b></div><div class="er">${av(room, 132)}<h3>${room.kind === 'bots' ? 'Listos para diseñar un bot' : 'El equipo está listo'}</h3><p>${esc(room.desc || 'Dales un pedido y verás aquí cómo se pasan el trabajo.')}</p>
-        ${room.id === 'taller-bots' ? `<a class="btn er-liga" href="#/liga">${ic('chart', 16)}${esc(window.SalaLiga.resumen(SRV.liga) || 'Ver la Liga')}</a>` : ''}<button class="btn pri" data-a="newSess">${ic('play', 16)}Nueva sesión</button>${lr ? `<a class="btn ghost" href="#/sala/${encodeURIComponent(room.id)}/${lr.id}">${ic('clock', 15)}Ver la última sesión · ${ago(lr.at)}</a>` : ''}
-        ${solo ? `<small class="er-auto"><i class="ld"></i>${room.id === 'taller-bots' ? 'También trabaja sola cada 3 h' : 'También trabaja sola: ' + O.horarioTxt(room.auto).replace(/^C/, 'c')}</small>` : ''}</div>`;
-      return;
-    }
-    const seen = live._shown || 0; live._shown = ev.length;
-    const dn = ev.filter(e => e.type === 'done').pop(), oc = dn && (OUT[dn.outcome] || [dn.outcome, '']);
-    P.innerHTML = `<div class="pn-h"><b>Conversación del equipo</b><small>${ev.filter(e => e.type === 'msg').length} mensajes</small></div>${dn ? `<button class="res-bar ${oc[1]}" data-a="goRes"><span><b>${esc(oc[0])}</b><small>${dn.outcome === 'liga' || (dn.outcome === 'propuesta' && (live.proposal || {}).status === 'liga') ? 'El bot va a competir' : dn.outcome === 'laboratorio' ? 'Toca para ver por qué' : dn.outcome === 'propuesta' ? 'El bot llegó a Nova Bot Lab' : dn.outcome === 'informe' ? 'El informe final está listo' : 'Toca para ver en qué terminó'}</small></span><em>Ver resultado ${ic('open', 12)}</em></button>` : ''}<div class="feed" id="feed">${ev.map((e, k) => k >= seen && live.running ? evHTML(e).replace(/^<(article|div) class="/, '<$1 class="fresh ') : evHTML(e)).join('')}${live.running ? '<div class="typing" id="typing"></div>' : ''}</div>${resultHTML()}`;
-    paintTyping(); const cn = $('#chatN'), nm = ev.filter(e => e.type === 'msg').length; if (cn) { cn.hidden = !nm; cn.textContent = nm; } const f = $('#feed'); f.scrollTop = f.scrollHeight;
-    if (live.running && innerWidth <= 900 && $('.room').dataset.tab === 'chat' && innerHeight + scrollY > document.documentElement.scrollHeight - 700) scrollTo({top: document.documentElement.scrollHeight, behavior: 'smooth'}); // en el celular la sala queda fija arriba y el chat avanza abajo
-  }
+  function paintPanel() { if (!live || !abierta(live.room.id)) return; PZ.charla(); PZ.refresca(claveDe(live.room.id)); paintTyping(); const p = $('#pzP'); if (p && PZ.cuerpo(claveDe(live.room.id)) && p.dataset.k === 'entregas/') pintaSala(live.room, '', p); }
   const agentOf = id => live.room.agents.find(a => a.id === id);
   const TOOLN = Object.assign(Object.fromEntries(Object.entries(O.FUENTES).map(([k, f]) => [k, f.n])), {market: 'Datos del mercado en vivo', backtest: 'Backtest con velas reales', retest: 'Vuelve a probar', bots: 'Lee tus bots de Nova Bot Lab', web: 'Busca en internet', novahub: 'Lee Nova Hub', agenda: 'Lee tu agenda', github: 'Revisa GitHub', sentinel: 'Revisa servidores y bots', security: 'Escaneo de seguridad'});
   function agentCard(id) {
@@ -471,25 +505,10 @@
   }
   /* Nueva sesión: el pedido se llena en una hoja aparte (la sala queda limpia) */
   function sessSheet() {
-    const R0 = $('.room'); if (!R0 || !live) return; const old = $('#sessSheet'); if (old) old.remove(); const room = live.room;
+    const R0 = $('#pz'); if (!R0 || !live) return; if (live.replay) nuevaLive(live.room); const old = $('#sessSheet'); if (old) old.remove(); const room = live.room;
     const el = document.createElement('div'); el.id = 'sessSheet';
     el.innerHTML = `<div class="sheet-bg" data-a="sheetX"></div><div class="sheet glass ss-sheet" role="dialog" aria-label="Nueva sesión"><div class="sheet-h">${av(room, 64)}<div><b>Nueva sesión</b><small>${esc(room.name)} · ${room.agents.length} agentes</small></div><div class="sp"></div><button class="ib" data-a="sheetX" aria-label="Cerrar">${ic('x', 16)}</button></div>
       <div class="sheet-b"><form id="ask">${inputHTML(room, live.inputs)}<button class="btn pri wide" type="submit">${ic('play', 16)}Poner a trabajar al equipo</button></form></div></div>`;
-    R0.appendChild(el);
-  }
-  /* Ajustes de la sala: quién hace qué, si trabaja sola y accesos a su memoria, revisión y consumo */
-  function setSheet() {
-    const R0 = $('.room'); if (!R0 || !live) return; const old = $('#setSheet'); if (old) old.remove(); const room = live.room, list = room.flow.map(id => room.agents.find(a => a.id === id)).filter(Boolean), id = encodeURIComponent(room.id);
-    let auto = '';
-    if (room.id === 'taller-bots') { const c = autoCfg(), off = c.on === false;
-      auto = `<h4>Trabajo automático</h4><div class="st-auto"><div><b>${off ? 'En pausa' : 'Encendido'}</b><small>${off ? 'No crea bots por su cuenta.' : `Cada 3 h diseña y prueba ${c.perRun} bot${c.perRun > 1 ? 's' : ''} con años de datos reales. Los buenos compiten en la Liga y solo el campeón llega a Nova Bot Lab.`}</small></div>
-        ${off ? '' : `<div class="pills">${[1, 2, 3].map(n => `<button type="button" class="pl ${n === +c.perRun ? 'on' : ''}" data-a="autoPer" data-n="${n}">${n}</button>`).join('')}</div>`}<button class="btn sm ${off ? 'pri' : ''}" data-a="autoToggle">${off ? 'Encender' : 'Pausar'}</button></div>`; }
-    else if (room.auto && room.auto.on) auto = `<h4>Trabajo automático</h4><div class="st-auto"><div><b>${esc(O.horarioTxt(room.auto))}</b><small>${esc(room.auto.goal || '')}</small></div></div>`;
-    const el = document.createElement('div'); el.id = 'setSheet';
-    el.innerHTML = `<div class="sheet-bg" data-a="sheetX"></div><div class="sheet glass ss-sheet" role="dialog" aria-label="Ajustes de la sala"><div class="sheet-h">${av(room, 64)}<div><b>Ajustes de la sala</b><small>${esc(room.name)}</small></div><div class="sp"></div><button class="ib" data-a="sheetX" aria-label="Cerrar">${ic('x', 16)}</button></div>
-      <div class="sheet-b"><h4>El equipo <small>toca un agente para ver su tarea completa</small></h4><div class="st-team">${list.map((a, i) => `<button type="button" class="st-ag" data-a="agInfo" data-id="${esc(a.id)}" style="--c:${a.color}">${av(a, 68)}<span><b>${esc(a.name)} · ${esc(a.role)}</b><small>${esc(whatOf(a))}</small></span></button>`).join('')}</div>
-        ${auto}
-        <h4>Más de esta sala</h4><div class="st-links"><a href="#/memoria/${id}">${ic('brain', 15)}Memoria<small>reglas que recuerda</small></a><a href="#/revision/${id}">${ic('check', 15)}Revisión<small>si algo falla</small></a><a href="#/consumo/${id}">${ic('layers', 15)}Consumo<small>uso de IA</small></a>${room.builtin ? '' : `<a href="#/editor/${id}">${ic('edit', 15)}Editar<small>agentes, entrega y horario</small></a>`}${room.kind === 'general' ? `<a href="#/editor/copia/${id}">${ic('copy', 15)}Copiar<small>para hacer otra parecida</small></a>` : ''}</div></div></div>`;
     R0.appendChild(el);
   }
   function paintTyping() { const t = $('#typing'); if (!t) return; const th = [...live.events].reverse().find(e => e.type === 'think' || e.type === 'msg' || (e.type === 'tool' && e.state === 'run')); if (!th || th.type === 'msg') { t.innerHTML = ''; return; } const a = agentOf(th.agent); t.innerHTML = a ? `${av(a, 24)}<span>${esc(a.name)} ${th.type === 'tool' ? 'usa su herramienta' : 'está escribiendo'}</span><i></i><i></i><i></i>` : ''; }
@@ -530,22 +549,22 @@
     if (room.inputs.some(f => f.type === 'coins') && !(inputs.coins || []).length) { toast('Agrega al menos una moneda'); return; }
     try { await AI.boot(); } catch (e) { toast(e.message); return; }
     const ctrl = new AbortController(), run = {id: 'r' + Date.now().toString(36), room: room.id, roomName: room.name, at: Date.now(), inputs, events: [], outcome: null, ver: room.ver || 1, chainOf: chainFrom || null};
-    Object.assign(live, {events: run.events, inputs, ctrl, running: true, proposal: null, ctx: null, replay: null, _shown: 0}); paintPanel(); syncBar();
+    Object.assign(live, {events: run.events, inputs, ctrl, at: run.at, running: true, proposal: null, ctx: null, replay: null, _shown: 0}); PZ.composer(); paintPanel(); syncBar(); if (innerWidth <= 900) PZ.tab('chat');
     const emit = e => {
-      if (e.type === 'done') { live.running = false; live.ctx = e.ctx; roomTab('chat'); }
+      if (e.type === 'done') { live.running = false; live.ctx = e.ctx; const fin_ = abierta(room.id); if (fin_) setTimeout(() => PZ.tab('entregas'), 400); }
       const keep = Object.assign({}, e); delete keep.ctx; if (keep.data && keep.tool === 'market') keep.data = {rows: keep.data.rows.map(r => ({sym: r.sym, regime: r.regime, ch24: r.ch24}))};
       if (e.type === 'proposal') live.proposal = e.proposal;
       run.events.push(keep); if (live.scene) live.scene.on(keep);
-      if (live.room.id === room.id && $('#panel')) { if (['msg', 'tool', 'note', 'round', 'error', 'done'].includes(e.type)) paintPanel(); else paintTyping(); }
+      if (live.room.id === room.id) { if (['msg', 'tool', 'note', 'round', 'error', 'done', 'think'].includes(e.type)) paintPanel(); else paintTyping(); }
     };
     const deps = {ai: E.meter(AI.chat, run), tools: Object.assign({}, T.fuentes, {backtest: T.backtest}), parseSpec: T.parseSpec, checks: T.checks, signal: ctrl.signal,
       propose: async ctx => { try { return await T.propose(ctx); } catch (e) { if (e.login) { live.ctx = ctx; return null; } throw e; } }};
     const ctx = await E.runRoom(withMem(room), inputs, deps, {emit});
-    live.ctx = ctx; live.running = false; syncBar();
+    live.ctx = ctx; live.running = false; PZ.composer(); syncBar();
     if (ctx.outcome === 'propuesta' && !ctx.proposal && ctx.pending) emit({type: 'note', text: 'Bot aprobado. Inicia sesión para que entre a la Liga.'});
     if (ctx.outcome === 'informe' && (room.salidas || []).length) { // lo que elegiste en «Entrega»
       emit({type: 'note', text: 'El equipo terminó. Ahora se hace lo que elegiste en Entrega.'}); if (live.room.id === room.id) paintPanel();
-      await EN.entrega({room, run, texto: ctx.report, pedido: inputs.goal, ai: E.meter(AI.chat, run), manda: x => window.SalaServidor.pide('haz', Object.assign({quieto: true}, x)), emit: e => { run.events.push(Object.assign({at: Date.now()}, e)); if (live.room.id === room.id && $('#panel')) paintPanel(); }});
+      await EN.entrega({room, run, texto: ctx.report, pedido: inputs.goal, ai: E.meter(AI.chat, run), manda: x => window.SalaServidor.pide('haz', Object.assign({quieto: true}, x)), emit: e => { run.events.push(Object.assign({at: Date.now()}, e)); if (live.room.id === room.id) paintPanel(); }});
     }
     run.outcome = ctx.outcome; run.proposal = ctx.proposal || null; run.title = String(inputs.goal || '').slice(0, 90); run.events.forEach(x => { if (x.text && x.text.length > 1800) x.text = x.text.slice(0, 1800) + '…'; });
     S.runs.unshift(run); save(); if (live.room.id === room.id) paintPanel();
@@ -602,64 +621,64 @@
   function addCoin(inp) { let s = inp.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!s) return; if (!/USDT$/.test(s)) s += 'USDT'; const box = inp.parentElement, have = $$('.coin', box).map(b => b.dataset.c); inp.value = ''; if (have.includes(s) || have.length >= 8) return toast(have.length >= 8 ? 'Máximo 8 monedas' : 'Ya está'); inp.insertAdjacentHTML('beforebegin', `<button type="button" class="coin" data-a="rmCoin" data-c="${esc(s)}">${esc(s.replace(/USDT$/, ''))}${ic('x', 12)}</button>`); }
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
-    if (a === 'rtab') { roomTab(b.dataset.t); scrollTo(0, 0); }
-    else if (a === 'login') { e.preventDefault(); try { await C.signIn(); } catch (er) { toast('No se pudo iniciar sesión'); } }
+    if (a === 'login') { e.preventDefault(); try { await C.signIn(); } catch (er) { toast('No se pudo iniciar sesión'); } }
     else if (a === 'rmCoin') b.remove();
     else if (a === 'newSess') { if (live && live.running) return toast('El equipo ya está trabajando'); sessSheet(); }
-    else if (a === 'roomSet') setSheet();
     else if (a === 'ligaYa') { // sin esperar a la Liga
       const id = b.dataset.id, en = ((SRV.liga || {}).bots || []).find(x => x.id === id), P = en ? window.SalaLiga.propuesta(en) : live && (live.proposal || (live.replay && live.replay.proposal)); if (!P) return; b.disabled = true;
       try { if (!C.user()) await C.signIn(); await T.mandaYa(P); b.textContent = 'Ya está en Nova Bot Lab'; toast(`«${P.name}» ya está en Nova Bot Lab. Ábrelo en la computadora.`); } catch (er) { b.disabled = false; toast('No se pudo mandar: ' + (er.code || er.message)); } }
-    else if (a === 'sheetX') { const o = b.closest('#sessSheet, #setSheet'); if (o) o.remove(); }
+    else if (a === 'sheetX') { const o = b.closest('#sessSheet'); if (o) o.remove(); }
     else if (a === 'agInfo') { const o = $('#agSheet'); if (o) o.remove(); agentCard(b.dataset.id); }
     else if (a === 'agInfoClose') { const o = $('#agSheet'); if (o) o.remove(); }
-    else if (a === 'goRes') { const r = $('.result'); if (r) r.scrollIntoView({behavior: 'smooth', block: 'start'}); }
+    else if (a === 'goRes') { e.preventDefault(); PZ.tab('entregas'); }
     else if (a === 'connOn' || a === 'connRefresh') { b.disabled = true; try { await (a === 'connOn' ? window.SalaConn.connect() : window.SalaConn.refresh(true)); toast('Nova Hub listo: tus agentes ya pueden leerlo'); } catch (er) { toast('No se pudo conectar Nova Hub: ' + (er.code || er.message)); } route(); }
     else if (a === 'connOff') { if (!confirm('¿Desconectar Nova Hub? Tus agentes dejarán de ver tus notas, proyectos y agenda.')) return; await window.SalaConn.disconnect(); route(); }
     else if (a === 'goSala') { e.preventDefault(); location.hash = '#/sala/' + encodeURIComponent(b.dataset.id); }
     else if (a === 'memSave') { const t = $('#memNotes'); const m = memOf(b.dataset.id); S.roomMem[b.dataset.id] = Object.assign({}, m, {notes: t.value.slice(0, 1500), updatedAt: Date.now()}); save(); toast('Guardado: los agentes lo leerán en cada sesión'); }
     else if (a === 'revPrompt') openRevPrompt(b.dataset.id);
-    else if (a === 'revClose') { revSheet = null; const y = scrollY; route(); scrollTo(0, y); }
-    else if (a === 'leaveRoom') curRoom = null;
-    else if (a === 'revCopy') { if (revSheet && await copyText(revSheet.text)) { toast('Prompt copiado: pégalo en tu IA'); b.innerHTML = ic('check', 16) + 'Copiado'; } else toast('No se pudo copiar: selecciona el texto y cópialo'); }
+    else if (a === 'revClose') { revSheet = null; conservando(route); }
+        else if (a === 'revCopy') { if (revSheet && await copyText(revSheet.text)) { toast('Prompt copiado: pégalo en tu IA'); b.innerHTML = ic('check', 16) + 'Copiado'; } else toast('No se pudo copiar: selecciona el texto y cópialo'); }
     else if (a === 'revGo') { const g = $('#rg-' + b.dataset.g.replace(/[^a-z0-9-]/gi, '_')); if (g) { g.scrollIntoView({behavior: 'smooth', block: 'start'}); g.classList.remove('flash'); void g.offsetWidth; g.classList.add('flash'); } else toast('No tiene fallas abiertas'); }
     else if (a === 'stop') { if (live && live.ctrl) live.ctrl.abort(); }
-    else if (a === 'again') { const inp = live.inputs; live.events = []; live.running = false; live.ctx = null; live.proposal = null; live.replay = null; live.inputs = inp; if (location.hash !== '#/sala/' + live.room.id) location.hash = '#/sala/' + live.room.id; else { live.scene.reset(); paintPanel(); } setTimeout(sessSheet, 60); }
+    else if (a === 'again') { const inp = live.inputs || (lastRunOf(live.room.id) || {}).inputs; nuevaLive(live.room); live.inputs = inp; paintPanel(); setTimeout(sessSheet, 60); }
     else if (a === 'copy') { try { await navigator.clipboard.writeText((live.ctx && live.ctx.report) || (live.events.filter(x => x.type === 'msg').pop() || {}).text || ''); toast('Informe copiado'); } catch { toast('No se pudo copiar'); } }
     else if (a === 'sendPend') { try { if (!C.user()) await C.signIn(); if (!C.user()) return; const p = await T.sendProposal(live.ctx.pending); live.ctx.pending = null; live.proposal = p; const r = S.runs.find(x => x.events === live.events); if (r) { r.proposal = p; r.outcome = 'propuesta'; save(); } toast('Enviado a Nova Bot Lab'); paintPanel(); } catch (er) { toast('No se pudo enviar: ' + er.message); } }
     else if (a === 'edit') { e.preventDefault(); location.hash = '#/editor/' + b.dataset.id; }
     else if (a === 'qkCoin') { const inp = b.closest('.fld').querySelector('.coin-in'); inp.value = b.dataset.c; addCoin(inp); }
-    else if (a === 'autoToggle' || a === 'autoPer') { if (!C.user()) { try { await C.signIn(); } catch { return; } } const c = autoCfg(); if (a === 'autoToggle') c.on = c.on === false; else c.perRun = +b.dataset.n; S.auto = {taller: c, updatedAt: Date.now()}; save(); toast(a === 'autoToggle' ? (c.on ? 'Modo automático encendido' : 'Modo automático en pausa') : c.perRun + ' sesión(es) por turno'); const reopen = !!$('#setSheet'); route(); if (reopen) setSheet(); }
+    else if (a === 'autoToggle' || a === 'autoPer') { if (!C.user()) { try { await C.signIn(); } catch { return; } } const c = autoCfg(); if (a === 'autoToggle') c.on = c.on === false; else c.perRun = +b.dataset.n; S.auto = {taller: c, updatedAt: Date.now()}; save(); toast(a === 'autoToggle' ? (c.on ? 'Modo automático encendido' : 'Modo automático en pausa') : c.perRun + ' sesión(es) por turno'); route(); }
   });
 
   /* ───────── Rutas ───────── */
-  function paintNav() { // con una sala abierta, Revisión y Memoria llevan a lo de esa sala
-    const q = curRoom ? '/' + encodeURIComponent(curRoom) : '', r = $('[data-nav="rev"]'), m = $('[data-nav="mem"]'), u = $('[data-nav="use"]'), rm = curRoom && roomById(curRoom); if (u) u.href = '#/consumo' + q;
-    if (r) { r.href = '#/revision' + q; r.title = rm ? 'Revisión de ' + rm.name : 'Revisión de todo'; } if (m) { m.href = '#/memoria' + q; m.title = rm ? 'Memoria de ' + rm.name : 'Memoria de todas tus salas'; }
-    document.body.classList.toggle('in-room', !!rm); document.body.classList.toggle('en-inicio', /^#?\/?$/.test(location.hash)); const lab = $('#navScope'); if (lab) lab.innerHTML = rm ? `${av(rm, 26)}<span>${esc(rm.name)}</span>` : '';
+  let navT = 0;
+  function paintNav() {
+    const sp = spaces(), h = location.hash.replace(/^#\/?/, ''), on = x => { const p = x.href.replace(/^#\/?/, ''); return h === p || h.startsWith(p + '/'); }, np = sp.reduce((n, x) => n + (x.n || 0), 0);
+    const H = sp.map(x => `<a href="${x.href}" style="--c:${x.r.color}" ${on(x) ? 'aria-current="page"' : ''}><img src="${x.r.zelda ? 'zelda/zelda-full.webp' : NB.img(cara(x.r))}" alt=""><span>${esc(x.r.name)}</span>${x.n ? `<i>${x.n}</i>` : live && live.running && live.room.id === x.r.id ? '<u class="ld" aria-label="Trabajando"></u>' : ''}</a>`).join(''), L = $('#latSalas'); if (L && L._h !== H) { L.innerHTML = H; L._h = H; }
+    $$('.nav-n').forEach(b => { b.textContent = np; b.hidden = !np; }); document.body.classList.toggle('en-inicio', /^#?\/?$/.test(location.hash));
   }
+  function mas() { // en el celular: lo que no cabe abajo
+    const o = $('#masSheet'); if (o) return o.remove(); const el = document.createElement('div'); el.id = 'masSheet'; el.innerHTML = `<div class="sheet-bg" data-a="masX"></div><div class="sheet glass mas" role="dialog" aria-label="Más"><div class="sheet-b">${[['#/historial', 'clock', 'Historial', 'Todo lo que han hecho tus salas'], ['#/revision', 'shield', 'Revisión', 'Cómo están tus apps y tus salas'], ['#/memoria', 'brain', 'Memoria', 'Tus reglas y lo que recuerdan'], ['#/consumo', 'layers', 'Consumo', 'Cuánta IA usa cada sala']].map(([h, i, t, d]) => `<a href="${h}" data-a="masX">${ic(i, 22)}<span><b>${t}</b><small>${d}</small></span></a>`).join('')}<button type="button" data-a="masCfg">${ic('wrench', 22)}<span><b>Configuración</b><small>Icono, IA, avisos y cuenta</small></span></button></div></div>`; document.body.appendChild(el);
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-a="masX"],[data-a="masCfg"],[data-nav="mas"]'); if (!b) return; if (b.dataset.nav) { e.preventDefault(); return mas(); } const o = $('#masSheet'); if (o) o.remove(); if (b.dataset.a === 'masCfg') $('#cfg').click(); });
+  const ESPECIAL = {zelda: 1, nahual: 1, vortex: 1, radar: 1, exito: 1};
   function route() {
-    const h = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-    if (h[0] !== 'revision') revSheet = null; // el prompt abierto no te sigue a otras pantallas
-    const nav = {revision: 'rev', memoria: 'mem', historial: 'history', consumo: 'use'}[h[0]] || 'home'; // dentro de una sala sigue encendido «Salas»
-    $$('[data-nav]').forEach((a, i) => { const on = a.dataset.nav === nav; a.classList.toggle('on', on); if (on) { a.setAttribute('aria-current', 'page'); a.parentNode.style.setProperty('--i', i); } else a.removeAttribute('aria-current'); });
-    if (h[0] === 'sala' && h[1]) { if (!$('.room') || !live || live.room.id !== h[1] || (h[2] || null) !== (live.replay ? live.replay.id : null)) roomView(h[1], h[2]); else paintPanel(); }
+    const h = location.hash.replace(/^#\/?/, '').split('?')[0].split('/').map(decodeURIComponent), E_ = encodeURIComponent;
+    if (h[0] === 'liga') return location.replace('#/sala/taller-bots/liga'); if (['revision', 'memoria', 'consumo'].includes(h[0]) && h[1]) return location.replace('#/sala/' + E_(h[1]) + (h[0] === 'revision' && h[1] === R.REVISION.id ? '' : '/' + h[0])); // direcciones de antes
+    const sala = (h[0] === 'sala' && h[1]) || (ESPECIAL[h[0]] && PZ.tiene(h[0])); if (!sala && !/^(revision)$/.test(h[0])) revSheet = null; if (!sala) PZ.cierra();
+    const nav = {revision: 'rev', memoria: 'mem', historial: 'history', consumo: 'use', pendientes: 'pend', editor: 'nueva'}[h[0]] || 'home', I_ = {home: 0, pend: 1, nueva: 2, history: 3}[nav]; $$('[data-nav]').forEach(a => { const k = a.dataset.nav, on = !sala && (k === nav || (k === 'mas' && I_ == null)); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); const T_ = $('.tabs'); if (T_) T_.style.setProperty('--i', I_ == null ? 4 : I_);
+    if (h[0] === 'sala' && h[1]) roomView(h[1], h.slice(2));
+    else if (sala) { paintNav(); PZ.abre(h[0], h.slice(1)); }
     else if (h[0] === 'historial') history();
-    else if (h[0] === 'consumo') { if (h[1]) curRoom = h[1]; paintNav(); consumo(h[1] || null); pullServer(); }
-    else if (h[0] === 'revision') { if (h[1]) curRoom = h[1]; paintNav(); revision(h[1] || null); pullServer(); }
-    else if (h[0] === 'memoria') { if (h[1]) curRoom = h[1]; paintNav(); if (h[1]) roomMemory(h[1]); else memHome(); }
-    else if (h[0] === 'radar' && window.SalaRadar) { curRoom = null; paintNav(); window.SalaRadar.render(view); }
-    else if (h[0] === 'liga') { curRoom = null; paintNav(); window.SalaLiga.render(view, SRV.liga, {ic, ago, user: C.user(), leido: !!SRV.at}); pullServer(); }
-    else if (h[0] === 'zelda' && window.SalaDia) { curRoom = null; paintNav(); window.SalaDia.render(view, h.slice(1)); }
-    else if (h[0] === 'nahual' && window.SalaNahual) { curRoom = null; paintNav(); window.SalaNahual.render(view, h.slice(1)); }
-    else if (h[0] === 'vortex' && window.SalaVortex) { curRoom = null; paintNav(); window.SalaVortex.render(h.slice(1)); }
-    else if (h[0] === 'exito' && window.SalaExito) { curRoom = null; paintNav(); window.SalaExito.render(view, h.slice(1)); }
-    else if (h[0] === 'editor') { curRoom = null; paintNav(); ED.abrir(h[1] || 'nueva', h[2]); }
+    else if (h[0] === 'pendientes') { pendientes(); pullServer(); }
+    else if (h[0] === 'consumo') { consumo(null); pullServer(); }
+    else if (h[0] === 'revision') { revision(null); pullServer(); }
+    else if (h[0] === 'memoria') memHome();
+    else if (h[0] === 'editor') ED.abrir(h[1] || 'nueva', h[2]);
     else { home(); pullServer(); }
-    if (window.SalaEnRefugio) window.SalaEnRefugio.ruta(h);
+    paintNav(); clearInterval(navT); navT = setInterval(() => { if (!document.hidden) paintNav(); }, 5000);
   }
+  PZ.init({view, cara: k => { const x = spaces().find(x => x.r.id === (k === 'vortex' ? 'vortexredes' : k)); return x && (x.r.zelda ? 'zelda' : cara(x.r)); }, datos: () => S, guarda: save, md});
   addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
-  if ($('#sky')) SC.sky($('#sky')); paintAcct(); route(); AI.boot().then(() => { if (!$('.room')) route(); }).catch(() => {});
+  if ($('#sky')) SC.sky($('#sky')); paintAcct(); route(); AI.boot().then(() => { if (!$('#pz') && !$('.edit')) route(); }).catch(() => {});
   setInterval(() => { if (!document.hidden) pullServer(); }, 60000); // lo que hacen tus agentes en el servidor se actualiza solo
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   const loadDraft = d => ED.carga(d);

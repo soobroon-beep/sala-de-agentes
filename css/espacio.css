@@ -11,7 +11,10 @@ h1,h2,h3{font-family:var(--fh);font-weight:700;text-wrap:balance}
 :focus-visible{outline:2px solid var(--pri);outline-offset:3px}
 /* sin desenfoque: con las criaturas moviéndose detrás, el navegador lo recalcula en cada cuadro */
 .top{width:100%!important;background:#080c18!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border-bottom-color:var(--line)!important}
-.brand b{font:800 18px var(--fh)!important}.brand small{letter-spacing:0;text-transform:none;font:500 11.5px var(--f)!important}
+/* el icono va sin fondo y a la altura del título; el título va dibujado (letras, aro y estrellas): icons/titulo.svg */
+.brand{gap:8px!important}.brand-ic{width:50px;height:50px;border-radius:0}.brand-t{display:block;width:auto;height:50px;position:relative;top:2px}
+@media (max-width:1240px){.brand{gap:5px!important}.brand-ic{width:40px;height:40px}.brand-t{height:34px;top:1px}.tabs{margin-left:6px!important}}
+@media (max-width:900px){.brand-ic{margin:-4px 0}.brand-t{height:40px;top:2px;margin:-4px 0}.tabs{margin:0!important}}
 .tabs{border-radius:999px;padding:4px}.tabs a{border-radius:999px!important;font:600 13.5px var(--f)!important;height:32px}
 .nav-scope{font:600 13px var(--f)}
 .btn{border-radius:999px;font:600 14px var(--f);padding:10px 18px}.btn.sm{border-radius:999px;font-size:13px;padding:8px 14px}.ib,.cfg-g{border-radius:50%}.side-foot .acct{border-radius:999px}
@@ -67,7 +70,7 @@ button.pod{cursor:pointer}button.pod:hover{background:rgba(255,255,255,.035)}
 .sc-node.ok .sc-st{color:var(--ok)!important}.sc-node.warn .sc-st{color:var(--warn)!important}.sc-node.think .sc-st,.sc-node.tool .sc-st{color:var(--pri)!important}.sc .sc-st::before{display:none!important}
 .sc.busy .sc-node:not(.now):not(.is-user) .pod{opacity:.5}.sc-node.now .pod-fig{transform:scale(1.14) translateY(-4px)}.sc-node.now .pod-fl{opacity:1;transform:scale(1.25)}
 .sc-node.hit .pod-fig{animation:podhit .5s ease-out}@keyframes podhit{30%{transform:scale(1.16)}}
-.sc .is-user{--c:#c6f432!important}.is-user .pod-u{display:grid;place-items:center;width:84px;height:84px;border-radius:50%;border:2px dashed rgba(198,244,50,.5);color:var(--pri)}.is-user.done .pod-u{background:var(--pri);border-style:solid;color:#0a0d05}
+.sc .is-user{--c:#63e0cb!important}.is-user .pod-u{display:grid;place-items:center;width:84px;height:84px;border-radius:50%;border:2px dashed rgba(99,224,203,.5);color:var(--pri)}.is-user.done .pod-u{background:var(--pri);border-style:solid;color:#0a0d05}
 .sc .sc-bub{position:absolute;left:50%!important;top:-4px!important;bottom:auto!important;transform:translate(-50%,-100%);width:248px!important;padding:11px 14px;border-radius:18px 18px 18px 5px!important;background:#f2f5ff!important;border:0!important;color:#12182b;font:500 13px/1.4 var(--f)!important;text-align:left;box-shadow:0 14px 34px -12px #000;z-index:8;display:-webkit-box!important;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-bottom:0!important;border-bottom:11px solid #f2f5ff!important}
 .sc .sc-bub[hidden]{display:none!important}.sc .sc-bub.in{animation:podpop .35s cubic-bezier(.2,1.4,.4,1)}@keyframes podpop{from{opacity:0;transform:translate(-50%,-92%) scale(.92)}}
 .sc .ln{fill:none;stroke:color-mix(in srgb,var(--c) 60%,#3a4566)!important;stroke-width:2.4!important;stroke-dasharray:1 9!important;stroke-linecap:round;animation:none!important}.sc.busy .ln{animation:lnd 1.4s linear infinite!important}@keyframes lnd{to{stroke-dashoffset:-20}}
@@ -141,7 +144,7 @@ body.en-inicio #arqui .aq-bot,body.en-inicio #arqui .aq-tip{display:none!importa
   .dk-m,.dk-o{display:block;position:absolute;top:0;left:var(--px);width:calc((100% - 2*var(--px))/5);transform:translateX(calc(var(--i,0)*100%));transition:transform .42s cubic-bezier(.3,1.25,.45,1);will-change:transform}
   .dk-m svg{position:absolute;left:50%;top:0;margin-left:-800px;max-width:none}
   .dk-o{height:0}
-  .dk-o>i{position:absolute;left:50%;top:-22px;width:46px;height:46px;margin-left:-23px;border-radius:50%;background:radial-gradient(circle at 34% 26%,#f4ffc4,#d3fb4c 34%,#b4e322 68%,#86b50f);box-shadow:0 0 0 1px rgba(226,255,140,.55),0 6px 22px -2px rgba(198,244,50,.6)}
+  .dk-o>i{position:absolute;left:50%;top:-22px;width:46px;height:46px;margin-left:-23px;border-radius:50%;background:radial-gradient(circle at 34% 26%,#f4ffc4,#d3fb4c 34%,#b4e322 68%,#86b50f);box-shadow:0 0 0 1px rgba(226,255,140,.55),0 6px 22px -2px rgba(99,224,203,.6)}
   .tabs a{position:relative;flex:1 1 0!important;min-width:0;height:66px!important;padding:0 0 9px!important;gap:5px!important;justify-content:flex-end!important;border-radius:16px!important;background:none!important;box-shadow:none!important;color:#a9b4d2!important;font:600 11.5px/1.2 var(--f)!important;-webkit-tap-highlight-color:transparent}
   .tabs a svg{width:23px;height:23px;transition:transform .42s cubic-bezier(.3,1.25,.45,1),color .2s}.tabs a svg .t{fill:currentColor;fill-opacity:.16}
   .tabs a.on,.tabs a:hover{background:none!important;box-shadow:none!important}.tabs a.on{color:var(--pri)!important}.tabs a.on svg{color:#141b04;transform:translateY(-28px)}

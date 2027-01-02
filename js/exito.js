@@ -487,12 +487,14 @@
       ajustes: {t: '¿Qué quieres cambiar?', s: 'Todo se guarda solo'}
     }[sub] || {t: 'Tu Taller de Éxito'};
   }
+  const foco0 = () => sub === 'proyectos' && sub2 ? `<a class="btn sm x-regresa" href="#/exito/proyectos">‹ Todos los proyectos</a>` : '';
   function shell(body) {
     const nRev = pieces().filter(needsYou).length, nCli = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length, nProg = pieces().filter(isProg).length;
     const g = GROUPS.find(x => x.tabs.some(t => t[0] === (sub === 'subir' ? 'proyectos' : sub))) || GROUPS[0];
     const badge = k => k === 'revisar' && nRev ? ` <i>${nRev}</i>` : k === 'semana' && nProg ? ` <i>${nProg}</i>` : k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
     const gBadge = x => x.k === 'videos' && nRev ? ` <i>${nRev}</i>` : x.k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
     const foco = GU && sub === 'proyectos' && sub2, pj = foco && projById(sub2);
+    if (view && view.id === 'pzP') return `<section class="ex pz-in-">${foco0()}${body}</section>`; // en Nova Agents el encabezado y las pestañas los pone el panel
     return `<section class="ex${GU && paint.igual ? ' igual' : ''}"><div class="room-bar"><a class="ib" href="${foco ? '#/exito/proyectos' : ENV.home || '#/'}" aria-label="Volver">‹</a><div><h1>${foco && pj ? esc(pj.name) : ENV.title || 'Agentes del Éxito'}</h1><small>Tu equipo de Instagram y TikTok · ${D.cfg.on === false ? 'en pausa' : 'activo'}</small></div>${foco && pj ? `<button class="ex-pe" data-a="exPEmoji" data-id="${pj.id}" aria-label="Cambiar color">${firma(pj)}</button>` : ''}</div>${GU ? `<div class="${foco ? 'g-paso' : ''}">${GU.guiaHTML('exito', dice())}</div>` : ''}
       ${foco || (GU && !sub) ? body : `<nav class="ex-seg">${GROUPS.map(x => `<a href="#/exito${x.tabs[0][0] ? '/' + x.tabs[0][0] : ''}" class="${x === g ? 'on' : ''}"><span>${x.i}</span>${x.n}${gBadge(x)}</a>`).join('')}</nav>
       ${g.tabs.length > 1 ? `<nav class="ex-sub">${g.tabs.map(([k, n]) => `<a href="#/exito${k ? '/' + k : ''}" class="${sub === k || (k === 'proyectos' && sub === 'subir') ? 'on' : ''}">${n}${badge(k)}</a>`).join('')}</nav>` : ''}${body}`}</section>`;
@@ -870,6 +872,7 @@
   }
   const CSS_ = v => String(v).replace(/["\\]/g, '\\$&');
   function paint() {
+    if (view && view.id === 'pzP') { const c = window.SalaPanel && window.SalaPanel.cuerpo('exito'); if (c !== view) { if (window.SalaPanel) window.SalaPanel.refresca('exito'); return; } setTimeout(() => window.SalaPanel.refresca('exito'), 0); }
     if (!view) return;
     if (!C || !C.user()) { view.innerHTML = dib(shell(needLogin())); return; }
     const body = sub === 'proyectos' && sub2 ? () => vProyecto(sub2) : {'': vEquipo, subir: vProyectos, proyectos: vProyectos, revisar: vRevisar, semana: vSemana, clientes: vClientes, analista: vAnalista, ajustes: vAjustes}[sub] || vEquipo;
@@ -1236,5 +1239,5 @@
       <h2>Agentes del Éxito</h2><p>Tu equipo de Instagram y TikTok: edita y publica tus tatuajes, contesta a tus clientes hasta cotizar y audita qué funciona.</p>
       <div class="chips"><span class="on247">Funciona solo · 24/7</span><span>${TEAM.length} agentes</span><span>Instagram · TikTok</span></div><span class="btn pri">Entrar</span></a>`;
   }
-  window.SalaExito = {refugio: () => !C || !C.user() ? {nota: 'Inicia sesión para verlos trabajar'} : D.cfg.on === false ? {nota: 'El equipo está en pausa'} : {at: SRV.at || 0, nota: 'Listos'}, subeLargo, hasDrive, driveFijo: fijo, driveYa: () => calienta(fijo()), pushOn, pushKeep, team: TEAM, render, card, load, busy: () => !!(upl && upl.busy) || cloudBusy, signedIn: () => !!(C && C.user()), cloudAuth, cloudReel, cloudList, cloudDel, cloudRetry};
+  window.SalaExito = {lista: () => { const r = window.SalaExito.cuenta('revisar'), c = window.SalaExito.cuenta('clientes'); return (r ? [{t: plu(r, 'video por revisar', 'videos por revisar'), s: 'Esperan tu Sí', h: '#/exito/revisar'}] : []).concat(c ? [{t: plu(c, 'cliente te espera', 'clientes te esperan'), s: 'Sofi ya les preguntó todo', h: '#/exito/clientes'}] : []); }, cuenta: k => !C || !C.user() ? 0 : k === 'revisar' ? pieces().filter(needsYou).length : k === 'semana' ? pieces().filter(isProg).length : convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length, avisos: () => window.SalaExito.cuenta('revisar') + window.SalaExito.cuenta('clientes'), resumen: () => { if (!C || !C.user()) return 'Editan tus videos, los publican y contestan a tus clientes'; const r = window.SalaExito.cuenta('revisar'), c = window.SalaExito.cuenta('clientes'); return r ? plu(r, 'video espera tu Sí', 'videos esperan tu Sí') : c ? plu(c, 'cliente te espera', 'clientes te esperan') : 'Todo va en orden'; }, refugio: () => !C || !C.user() ? {nota: 'Inicia sesión para verlos trabajar'} : D.cfg.on === false ? {nota: 'El equipo está en pausa'} : {at: SRV.at || 0, nota: 'Listos'}, subeLargo, hasDrive, driveFijo: fijo, driveYa: () => calienta(fijo()), pushOn, pushKeep, team: TEAM, render, card, load, busy: () => !!(upl && upl.busy) || cloudBusy, signedIn: () => !!(C && C.user()), cloudAuth, cloudReel, cloudList, cloudDel, cloudRetry};
 })();

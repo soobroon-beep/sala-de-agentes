@@ -68,16 +68,17 @@
   }
   function render(view) {
     const n = data && data.now, v = n && n.verdict, [vt, cls] = verdictText(v), acc = data && data.acc, al = (data && data.alerts) || [];
+    if (!view || !view.isConnected) return; const pz = view.id === 'pzP'; if (pz && window.SalaPanel.cuerpo('radar') !== view) return;
     view.innerHTML = `<section class="radar">
-      <div class="rd-head"><a class="ib" href="#/" aria-label="Volver">‹</a><div><h1>Ojos de Dios</h1><p>Seis agentes vigilan cripto y bolsa 24/7. Cuando varias señales independientes apuntan al mismo lado, te avisan de un posible cambio de tendencia en 4 h.</p></div></div>
+      ${pz ? '' : `<div class="rd-head"><a class="ib" href="#/" aria-label="Volver">‹</a><div><h1>Ojos de Dios</h1><p>Seis agentes vigilan cripto y bolsa 24/7. Cuando varias señales independientes apuntan al mismo lado, te avisan de un posible cambio de tendencia en 4 h.</p></div></div>`}
       ${!C.user() ? '<div class="glass rd-box"><p>Inicia sesión para ver lo que están viendo tus agentes.</p><button class="btn pri" data-rd="login">Iniciar sesión</button></div>' : ''}
       <div class="rd-top">
         <div class="glass rd-box rd-ver ${cls}">${gauge(v && v.S)}<h2>${esc(vt)}</h2>
           <p>${v ? `Fuerza ${v.pct}% · ${v.agree.length ? 'coinciden ' + v.agree.map(id => (AG.find(a => a.id === id) || {}).name).join(', ') : 'nadie coincide'} · BTC en 4 h: ${v.regime > 0 ? 'alcista' : v.regime < 0 ? 'bajista' : 'lateral'}` : 'Los agentes corren cada 30 min en el servidor.'}</p>
           <small>Última revisión: ${ago(n && n.at)}${v && v.streak > 1 && v.strong ? ` · confirmada ${v.streak} veces seguidas` : v && v.strong ? ' · esperando confirmación' : ''}</small></div>
         <div class="glass rd-box"><h3>Fuerza en el tiempo</h3>${spark(data && data.hist) || '<p class="rd-mut">Se dibuja con las revisiones de las próximas horas.</p>'}
-          <div class="rd-set"><span>Avisos al celular</span><div class="pills">${SENS.map(([k, l]) => `<button class="pl ${cfg.sens === k ? 'on' : ''}" data-rd="sens" data-k="${k}">${l}</button>`).join('')}</div>
-          <button class="btn sm ${cfg.on === false ? '' : 'ghost'}" data-rd="onoff">${cfg.on === false ? 'Reanudar avisos' : 'Pausar avisos'}</button></div></div>
+          ${pz ? '' : `<div class="rd-set"><span>Avisos al celular</span><div class="pills">${SENS.map(([k, l]) => `<button class="pl ${cfg.sens === k ? 'on' : ''}" data-rd="sens" data-k="${k}">${l}</button>`).join('')}</div>
+          <button class="btn sm ${cfg.on === false ? '' : 'ghost'}" data-rd="onoff">${cfg.on === false ? 'Reanudar avisos' : 'Pausar avisos'}</button></div>`}</div>
       </div>
       <div class="rd-grid">${AG.map(a => { const r = n && n.read && n.read[a.id]; return `<article class="glass rd-ag" style="--c:${a.c}">
         <div class="rd-agh">${av(a)}<div><b>${a.name}</b><small>${a.role}</small></div>${a.id === 'cronos' ? (r && r.events && r.events.some(e => Math.abs(e.t - Date.now()) < 6 * 36e5) ? '<em class="hot">Evento cerca</em>' : '') : r && r.ok ? `<em class="${r.score > .3 ? 'up' : r.score < -.3 ? 'dn' : ''}">${r.score > 0 ? '+' : ''}${(+r.score).toFixed(1)}</em>` : ''}</div>
@@ -89,15 +90,16 @@
       <div class="glass rd-box"><h3>Avisos que te mandó</h3>${al.length ? `<ul class="rd-alerts">${al.slice(0, 12).map(x => `<li class="${x.dir > 0 ? 'up' : 'dn'}"><div><b>${esc(x.title)}</b><p>${esc(x.body)}</p><small>${when(x.at)} · BTC ${money(x.p0)}${x.r24 != null ? ` · a 24 h: <span class="${x.r24 > 0 ? 'ok' : 'ko'}">${x.r24 > 0 ? 'acertó' : 'falló'} (${x.r24 > 0 ? '+' : ''}${x.r24}%)</span>` : ''}${x.r72 != null ? ` · a 72 h: ${x.r72 > 0 ? '+' : ''}${x.r72}%` : ''}</small></div></li>`).join('')}</ul>` : '<p class="rd-mut">Todavía ninguno. Con «Pocas y fuertes» espera 1 a 3 por semana, solo cuando de verdad se junten las señales.</p>'}</div>
       <p class="foot">Es un radar de confluencias, no un consejo de inversión: ninguna señal es segura. Fuentes gratis: Binance, Coinbase, OKX, DefiLlama, alternative.me, Yahoo Finance, Forex Factory y medios de noticias.</p></section>`;
   }
-  async function show(view) { render(view); await load(); if (location.hash.startsWith('#/radar')) render(view); }
+  async function show(view) { render(view); await load(); if (location.hash.startsWith('#/radar')) { render(view); if (window.SalaPanel) window.SalaPanel.refresca('radar'); } }
+  const ajustes = () => `<section class="aj"><h2>Avisos al celular</h2><div class="aj-c"><div><b>Qué tan seguido te avisan</b><small>Con «Pocas y fuertes» esperas de 1 a 3 por semana, solo cuando de verdad se juntan las señales.</small></div><div class="pills">${SENS.map(([k, l]) => `<button type="button" class="pl ${cfg.sens === k ? 'on' : ''}" data-rd="sens" data-k="${k}">${l}</button>`).join('')}</div></div><div class="aj-c"><div><b>${cfg.on === false ? 'Avisos en pausa' : 'Avisos encendidos'}</b><small>El equipo sigue vigilando aunque los pauses.</small></div><button type="button" class="btn sm" data-rd="onoff">${cfg.on === false ? 'Reanudar avisos' : 'Pausar avisos'}</button></div></section>`;
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-rd]'); if (!b) return; e.preventDefault();
-    const a = b.dataset.rd, view = document.getElementById('view');
+    const a = b.dataset.rd, view = document.getElementById('pzP') || document.getElementById('view');
     if (a === 'login') { try { await C.signIn(); } catch {} return show(view); }
     if (!C.user()) { try { await C.signIn(); } catch { return; } }
     if (a === 'sens') cfg.sens = b.dataset.k; if (a === 'onoff') cfg.on = cfg.on === false;
     try { await C.set('radar', {sens: cfg.sens, on: cfg.on !== false, at: Date.now()}); } catch (err) { console.warn(err); }
-    render(view);
+    if (view.id === 'pzP') window.SalaPanel.pinta(); else render(view);
   });
   function card() {
     const v = data && data.now && data.now.verdict, [vt] = verdictText(v);
@@ -108,5 +110,5 @@
   }
   /* lo que vio cada uno en la última revisión, para verlos trabajar en el refugio */
   const refugio = () => { const n = data && data.now; if (!C.user() || !n) return {nota: C.user() ? 'Esperando la primera revisión' : 'Inicia sesión para verlos trabajar'}; const ag = {}; for (const a of AG) { const r = n.read && n.read[a.id], ev = r && a.id === 'cronos' && (r.events || []).filter(e => e.t > Date.now())[0]; if (r) ag[a.id] = r.ok === false && !(r.notes || []).length && !ev ? {txt: 'No pudo leer sus fuentes', mal: true} : {txt: ev ? 'Sigue: ' + ev.title : a.id === 'cronos' ? 'Sin eventos fuertes cerca' : r.score > .3 ? 'Lo ve alcista' : r.score < -.3 ? 'Lo ve bajista' : 'Lo ve neutral'}; } ag.oraculo = {txt: verdictText(n.verdict)[0]}; return {at: n.at, ag}; };
-  window.SalaRadar = {refugio, agents: AG.map(a => Object.assign({color: a.c}, a)), render: show, card, load};
+  window.SalaRadar = {refugio, ajustes, resumen: () => data && data.now ? verdictText(data.now.verdict)[0] : 'Vigilan cripto y bolsa todo el día', agents: AG.map(a => Object.assign({color: a.c}, a)), render: show, card, load};
 })();

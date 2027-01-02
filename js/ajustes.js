@@ -25,7 +25,7 @@
     const pc = !!window.__salaPC; // PC: sin fondo y grande
     document.querySelectorAll('link[rel="icon"]').forEach(l => { l.href = pc ? `icons/pc/app${v}-${l.sizes && String(l.sizes) === '32x32' ? 32 : 192}.png?v=4` : `icons/app${v}-launch-192.png?v=4`; });
     document.querySelectorAll('link[rel="apple-touch-icon"]').forEach(l => { l.href = `icons/app${v}-apple-180.png?v=4`; });
-    const b = $('#brandIcon'); if (b) b.src = `icons/app${v}-192.png?v=4`;
+    const b = $('#brandIcon'); if (b) b.src = `icons/pc/app${v}-192.png?v=4`;
   }
   function saveForSW(v) {
     if (!('caches' in window)) return Promise.resolve();
