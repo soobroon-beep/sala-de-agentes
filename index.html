@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Nova Agents · Agentes de IA</title>
 <meta name="description" content="Salas de agentes de IA que trabajan en equipo: diseñan, prueban y proponen bots de trading y análisis.">
-<meta name="theme-color" content="#090b0e">
+<meta name="theme-color" content="#0a0f18">
 <link rel="manifest" href="manifest.webmanifest?v=4">
 <link rel="icon" type="image/png" href="icons/app5-launch-192.png?v=4">
 <link rel="apple-touch-icon" href="icons/app5-apple-180.png?v=4">
@@ -27,13 +27,14 @@ document.querySelector('link[rel="apple-touch-icon"]').href='icons/app'+v+'-appl
 <link rel="stylesheet" href="css/nova.css?v=1">
 </head>
 <body>
+<div id="fondo" aria-hidden="true"><i class="fo-luz l1"></i><i class="fo-luz l2"></i><i class="fo-noche"></i><i class="fo-aur a1"></i><i class="fo-aur a2"></i></div>
 <header class="top">
   <a class="brand" href="#/" aria-label="Inicio">
     <img id="brandIcon" class="brand-ic" src="icons/pc/app5-192.png?v=4" alt="" width="50" height="50"><script>document.getElementById('brandIcon').src='icons/pc/app'+window.__salaIcon+'-192.png?v=4'</script>
     <span><img class="brand-t" src="icons/titulo.svg?v=1" alt="Nova Agents" width="159" height="50"></span>
   </a>
   <nav class="tabs" aria-label="Secciones">
-    <i class="dk" aria-hidden="true"><i class="dk-m"><svg width="1600" height="66" viewBox="-800 0 1600 66"><defs><linearGradient id="dkF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20262e"/><stop offset="1" stop-color="#12151a"/></linearGradient><linearGradient id="dkL" gradientUnits="userSpaceOnUse" x1="-210" y1="0" x2="210" y2="0"><stop offset="0" stop-color="#39424e"/><stop offset=".36" stop-color="#63e0cb"/><stop offset=".64" stop-color="#63e0cb"/><stop offset="1" stop-color="#39424e"/></linearGradient></defs><path d="M-800 .7H-42C-31 .7-30 6-27 13C-22 25-12 32 0 32S22 25 27 13C30 6 31 .7 42 .7H800V66H-800Z" fill="url(#dkF)"/><path d="M-800 .7H-42C-31 .7-30 6-27 13C-22 25-12 32 0 32S22 25 27 13C30 6 31 .7 42 .7H800" fill="none" stroke="url(#dkL)" stroke-width="1.4"/></svg></i></i>
+    <i class="dk" aria-hidden="true"><i class="dk-m"><svg width="1600" height="66" viewBox="-800 0 1600 66"><defs><linearGradient id="dkF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a2432"/><stop offset="1" stop-color="#0e1520"/></linearGradient><linearGradient id="dkL" gradientUnits="userSpaceOnUse" x1="-210" y1="0" x2="210" y2="0"><stop offset="0" stop-color="#39424e"/><stop offset=".36" stop-color="#63e0cb"/><stop offset=".64" stop-color="#63e0cb"/><stop offset="1" stop-color="#39424e"/></linearGradient></defs><path d="M-800 .7H-42C-31 .7-30 6-27 13C-22 25-12 32 0 32S22 25 27 13C30 6 31 .7 42 .7H800V66H-800Z" fill="url(#dkF)"/><path d="M-800 .7H-42C-31 .7-30 6-27 13C-22 25-12 32 0 32S22 25 27 13C30 6 31 .7 42 .7H800" fill="none" stroke="url(#dkL)" stroke-width="1.4"/></svg></i></i>
     <i class="dk-o" aria-hidden="true"><i></i></i>
     <a href="#/" data-nav="home"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="t" d="M12 3.2l3.4 2v3.9L12 11 8.6 9.1V5.2zM6.2 13l3.4 2v3.9l-3.4 1.9-3.4-1.9V15zM17.8 13l3.4 2v3.9l-3.4 1.9-3.4-1.9V15z"/></svg><span>Inicio</span></a>
     <a href="#/pendientes" data-nav="pend"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="t" d="M4 13l2.500-8h11L20 13v5.500a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h4.500l1.500 2.500h4l1.500-2.500H20"/></svg><span>Por revisar</span><i class="nav-n" hidden></i></a>

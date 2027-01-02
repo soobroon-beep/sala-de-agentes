@@ -9,3 +9,4 @@ python3 escena.py cuarto 4400 72
 python3 escena.py fuego 1467 48 0 .28 .34 1
 python3 escena.py afuera 3600 56
 python3 arma.py
+python3 fondo.py
