@@ -59,7 +59,7 @@ async function toma(p, {conOi, log}) {
   if (!r) throw new Error('VORTEX no entregó el mapa'); if (Date.now() - r.t > PER + 40 * 6e4) throw new Error('las velas no están al día'); return r;
 }
 async function produce({vx, dir, dia, trae = G.trae, oi, ejemplo, log = console.log}) {
-  const I = oi === undefined ? await interes({log}) : oi, {p, cierra} = await G.abre(soloMapa(vx.tab), {log, trae: async u => /fapi\.binance\.com\/futures\/data\/openInterestHist\?symbol=BTCUSDT&period=4h/.test(decodeURIComponent(u)) ? I : trae(u)}); // directo o por el servidor de VORTEX: la app prueba los dos caminos
+  const I = oi === undefined ? await interes({log}) : oi, {p, cierra} = await G.abre(soloMapa((vx && vx.tab) || {}), {log, trae: async u => /fapi\.binance\.com\/futures\/data\/openInterestHist\?symbol=BTCUSDT&period=4h/.test(decodeURIComponent(u)) ? I : trae(u)}); // directo o por el servidor de VORTEX: la app prueba los dos caminos
   const cuando = new Date().toLocaleString('es-MX', {timeZone: 'America/Mexico_City', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit'}) + ', hora de México';
   try { const r = await toma(p, {conOi: !!I, log}), R = lectura(r.C, r.precio), L = {sym: 'BTCUSDT', tf: TF, precio: r.precio, nube: {precio: r.precio}, d24: (r.precio / r.antes - 1) * 100, R, src: r.src, que: 'Liquidaciones', rotulo: rotulo(R)}; return {foto: await G.enmarca(p, {img: r.img, L}, path.join(dir, 'liquidaciones.jpg'), {cuando, ejemplo}), L, txt: textos({L, dia})}; } finally { await cierra(); }
 }
