@@ -15,7 +15,8 @@
     radar: {n: 'Lectura de Ojos de Dios', d: 'Ballenas, miedo y codicia, bolsa y hacia dónde apunta todo junto', ic: 'gauge', g: 'Mercado'},
     calendario: {n: 'Calendario económico', d: 'Los datos fuertes de EE. UU. que vienen, con su hora', ic: 'cal', g: 'Mercado'},
     bots: {n: 'Mis bots', d: 'Tus bots de Nova Bot Lab y cómo van', ic: 'bots', g: 'Mercado'},
-    web: {n: 'Buscar en internet', d: 'Noticias recientes y Wikipedia sobre el tema del pedido', ic: 'globe', g: 'Internet'},
+    web: {n: 'Buscar en internet', d: 'Noticias recientes de los temas que elijas; sin temas, busca lo que le pidas', ic: 'globe', g: 'Internet', opc: 'temas'},
+    eventos: {n: 'Eventos y noticias de mi ciudad', d: 'Conciertos, ferias y lo que pasa donde vives', ic: 'cal', g: 'Internet', pide: 'ciudad'},
     paginas: {n: 'Leer páginas que yo diga', d: 'Abre tus enlaces, los lee y te dice si alguna se cayó', ic: 'link', g: 'Internet', pide: 'urls'},
     clima: {n: 'Clima', d: 'Hoy y los próximos días en tu ciudad', ic: 'sun', g: 'Internet', pide: 'ciudad'},
     agenda: {n: 'Mi agenda y citas', d: 'Citas de tatuaje, eventos y recordatorios', ic: 'cal', g: 'Mi día'},
@@ -109,26 +110,28 @@
 
   /* ¿Qué servidor la trabaja sola? 'nova' = server/salas.js (este repo, cada media hora) · 'taller' = server/taller.js, el de siempre.
      Una sala vieja sin opciones nuevas se queda donde estaba, para no tocarle nada. */
-  const motorDe = r => (r && ((r.auto && r.auto.modo) || arr(r.salidas).length || arr(r.agents).some(a => a && arr(a.tools).concat(a.tool || []).some(t => ['paginas', 'ias'].includes(t))))) ? 'nova' : 'taller';
+  const motorDe = r => (r && ((r.auto && r.auto.modo) || arr(r.salidas).length || arr(r.agents).some(a => a && arr(a.tools).concat(a.tool || []).some(t => ['paginas', 'ias', 'eventos'].includes(t))))) ? 'nova' : 'taller';
 
   /* ───────── Lo que un agente trae de más ───────── */
   const fuentesDe = a => { const L = [...new Set((arr(a.tools).length ? a.tools : [a.tool]).filter(t => FUENTES[t]))]; return L.slice(0, MAX_FUENTES); };
   const urls = L => [...new Set((Array.isArray(L) ? L : String(L || '').split(/[\s,]+/)).map(u => clip(u, 300)).filter(Boolean).map(u => /^https?:\/\//i.test(u) ? u : 'https://' + u).filter(u => /^https?:\/\/[^\s/]+\.[a-z]{2,}([/?#:]|$)/i.test(u)))].slice(0, 5);
+  const limpiaTemas = L => { const ya = new Set(); return (Array.isArray(L) ? L : String(L || '').split(/[\n,;]+/)).map(t => clip(t, 60)).filter(t => t.length > 1 && !ya.has(plano(t)) && ya.add(plano(t))).slice(0, 5); };
   function extras(a) { // solo lo que de verdad cambió: una sala vieja sale idéntica
     const o = {}, t = fuentesDe(a); if (t.length > 1) o.tools = t;
     for (const [k, C] of [['tono', TONOS], ['largo', LARGOS], ['formato', FORMATOS], ['crea', CREA]]) if (a[k] && C[a[k]]) o[k] = a[k];
     if (o.largo) o.words = LARGOS[o.largo][1]; if (o.crea) o.temp = CREA[o.crea][1]; if (a.emojis === true) o.emojis = true;
     for (const [k, n] of [['reglas', 600], ['ejemplo', 900], ['criterio', 400], ['ia', 30]]) if (clip(a[k], n)) o[k] = clip(a[k], n);
-    const c = a.cfg && typeof a.cfg === 'object' ? a.cfg : {}, f = {}; if (t.includes('paginas') && urls(c.urls).length) f.urls = urls(c.urls); if (t.includes('clima') && clip(c.ciudad, 60)) f.ciudad = clip(c.ciudad, 60); if (t.includes('sala') && clip(c.sala, 60)) f.sala = clip(c.sala, 60);
+    const c = a.cfg && typeof a.cfg === 'object' ? a.cfg : {}, f = {}; if (t.includes('paginas') && urls(c.urls).length) f.urls = urls(c.urls); if (t.includes('web') && limpiaTemas(c.temas).length) f.temas = limpiaTemas(c.temas); if ((t.includes('clima') || t.includes('eventos')) && clip(c.ciudad, 60)) f.ciudad = clip(c.ciudad, 60); if (t.includes('sala') && clip(c.sala, 60)) f.sala = clip(c.sala, 60);
     if (Object.keys(f).length) o.cfg = f; return o;
   }
 
   /* ───────── Entender lo que escribes, sin IA ─────────
      «revisa las noticias de cripto cada mañana y publícalo en X con el gráfico» → fuentes, salidas y horario sugeridos */
   const plano = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const LOCAL = /\beventos?\b.{0,40}\b(locales?|cerca\w*|ciudad|zona|region|orizaba|veracruz|xalapa|cordoba)\b|\b(locales?|cartelera)\b.{0,20}\beventos?\b|que hacer (en|este)|\bconciertos?\b|\b(noticias?|resumen|informacion|briefing)\b.{0,40}\b(locales?|orizaba|veracruz|mi ciudad)\b/;
   const RX_F = [['market', /\b(precio|btc|bitcoin|ethereum|eth|solana|cripto\w*|tendencia del|velas?|grafic[oa]|temporalidad|soporte|resistencia|nube|dominancia)\b/], ['noticias', /noticias?.{0,30}(cripto|mercado|bitcoin|bolsa|econom)|(cripto|mercado).{0,20}noticias?/], ['radar', /ballenas?|miedo y codicia|ojos de dios|confluencia|sentimiento del mercado/], ['calendario', /calendario economico|datos? economicos?|\bfed\b|\bcpi\b|inflacion/], ['bots', /mis bots|nova bot lab/],
-    ['paginas', /https?:\/\/|\bwww\.|(revis|lee|vigil|abr)\w*.{0,25}(pagina|sitio|web|enlace|link)/], ['clima', /\bclima\b|\bllov|\blluvia|pronostico del tiempo/], ['agenda', /\bagenda\b|\bcitas?\b|\beventos?\b/], ['pendientes', /pendientes|mensajes por contestar|correos?/], ['novahub', /mis (notas|proyectos|tareas)|nova hub/], ['ias', /(hable|platique|chats?|conversaciones?).{0,25}(ia|claude|chatgpt|gemini)/], ['redes', /(mis|cuant[oa]s?).{0,20}(vistas|seguidores|reproducciones|estadisticas)|numeros de mis redes|como (le|les) fue a mis/], ['revision', /(estado|fallas?|errores).{0,20}(mis apps|vortex|inkbot|nova hub)|mis apps/], ['github', /github|repos?itorios?|\brepos\b/],
-    ['web', /internet|noticias?|tendencias?|investig|busca|novedades/]];
+    ['paginas', /https?:\/\/|\bwww\.|(revis|lee|vigil|abr)\w*.{0,25}(pagina|sitio|web|enlace|link)/], ['clima', /\bclima\b|\bllov|\blluvia|pronostico del tiempo/], ['eventos', LOCAL], ['agenda', {test: t => /\bagenda\b|\bcitas?\b|\bmis eventos\b/.test(t) || (/\beventos?\b/.test(t) && !LOCAL.test(t))}], ['pendientes', /pendientes|mensajes por contestar|correos?/], ['novahub', /mis (notas|proyectos|tareas)|nova hub/], ['ias', /(hable|platique|chats?|conversaciones?).{0,25}(ia|claude|chatgpt|gemini)/], ['redes', /(mis|cuant[oa]s?).{0,20}(vistas|seguidores|reproducciones|estadisticas)|numeros de mis redes|como (le|les) fue a mis/], ['revision', /(estado|fallas?|errores).{0,20}(mis apps|vortex|inkbot|nova hub)|mis apps/], ['github', /github|repos?itorios?|\brepos\b/],
+    ['web', /internet|noticias?|tendencias?|investig|busca|novedades|avances|briefing/]];
   const RX_S = [['redes', /(public|poste|sub[ae]|tuite|twitte|mand)\w*.{0,40}(\bx\b|twitter|discord|redes)|\btweets?\b|\btuits?\b|posts? (en|para) (x|twitter|discord)/], ['video', /(video|episodio|short)s?.{0,30}(cripto nahual|miniserie|de trading)|miniserie/], ['aviso', /\bavis\w*|notific\w+|alert\w+|mandame un mensaje/], ['pendientes', /(crea|agrega|anota|apunta)\w*.{0,20}(pendientes|tareas)/], ['novahub', /(guard|anot|apunt|manda)\w*.{0,30}(nova hub|bandeja|nota)/], ['drive', /\bdrive\b/]];
   const SIN_PEDIR = /sin (preguntar|consultar|avisar)|sin mi (permiso|aprobacion|si)\b|sin que yo|que salga sol[oa]|publi\w*.{0,30}automatic|automatic\w*.{0,20}publi/; // «publícalo solo si…» no cuenta: publicar sin su Sí se tiene que pedir con todas sus letras
   function interpreta(texto) {
@@ -142,7 +145,38 @@
     return o;
   }
 
-  const api = {FUENTES, GRUPOS, MAX_FUENTES, TONOS, LARGOS, FORMATOS, CREA, SALIDAS, PIEZAS, TF, TIPOS, CADA, DIAS, DIAN, estilo, limpiaSalidas, limpiaPreguntas, campos, limpiaAuto, toca, proxima, horarioTxt, diasTxt, t12, motorDe, fuentesDe, extras, urls, moneda, hora, interpreta, lista};
+  /* ───────── Que a una sala no le falte nada ─────────
+     Lo que pides leer tiene que leerlo alguien del equipo. La IA que la diseña a veces lo olvida: aquí se completa sin preguntarte. */
+  const noQuiere = (t, i) => /\b(no|nunca|jamas|sin|evita|excepto|menos|tampoco)\b[^.;:\n]{0,24}$/.test(t.slice(Math.max(0, i - 32), i)); // «sin noticias de cripto» no es pedirlas
+  const TEMAS = [[/inteligencia artificial|\bias?\b/, 'inteligencia artificial'], [/\btecnolog\w+/, 'tecnología'], [/\b(criptos?|criptomonedas?|bitcoin)\b/, 'criptomonedas'], [/\btatuajes?\b/, 'tatuajes'], [/\b(deportes?|futbol)\b/, 'deportes'], [/\beconom\w+/, 'economía'], [/\bciencia\b/, 'ciencia'], [/\bmusica\b/, 'música'], [/\bvideojuegos?\b/, 'videojuegos'], [/\b(cine|peliculas|series)\b/, 'cine y series']];
+  const NOTICIA = /\b(noticias?|novedades|avances|tendencias|briefing|informad[oa]|lo nuevo|lo mas importante|resumen (diario|del dia|de la manana))\b/;
+  /* De qué temas quiere noticias: «noticias de IA y del mundo» → ['inteligencia artificial', 'noticias internacionales'] */
+  function temas(texto) {
+    const t = plano(texto), L = [], nt = NOTICIA.exec(t); if (!nt) return L; const hay = rx => { const m = rx.exec(t); return m && !noQuiere(t, m.index); };
+    for (const [rx, n] of TEMAS) if (hay(rx)) L.push(n); const ia = L.includes('inteligencia artificial'), pais = hay(/\b(nacional(es)?|mexico|del pais)\b/), mundo = hay(/\b(internacional(es)?|mundial(es)?|mundo|globales)\b/);
+    if (ia && pais && /\b(ia|inteligencia artificial)\b.{0,45}\b(nacional|mexico)/.test(t)) L.push('inteligencia artificial en México'); else if (pais) L.push('noticias de México');
+    if (mundo && !/\b(ia|inteligencia artificial)\b.{0,45}\b(internacional|mundial|mundo)/.test(t)) L.push('noticias internacionales');
+    for (const m of String(texto).matchAll(/\b(?:noticias?|novedades|avances|tendencias)\s+(?:recientes\s+|diarias\s+|importantes\s+)?(?:de|del|sobre|en|acerca de)\s+(?:la\s+|el\s+|los\s+|las\s+)?([^,.;:\n]{3,60})/gi)) { const x = m[1].split(/\s+(?:y|e|para|que|con|a nivel|cada|todos|todas|en)\s+/i)[0].trim(), p = plano(x); if (x.length > 3 && x.split(' ').length < 6 && !noQuiere(t, m.index) && !TEMAS.some(([r]) => r.test(p)) && !/^(mi|cada|hoy|ayer|todo|eventos?|clima|nacional|internacional|mexico|mundo|local)/.test(p) && !/\b(orizaba|veracruz|mercado)\b/.test(p)) L.push(x); }
+    return limpiaTemas(L.length || LOCAL.test(t) || noQuiere(t, nt.index) ? L : ['noticias de México', 'noticias internacionales']);
+  }
+  const SEGURAS = ['clima', 'eventos', 'web', 'noticias', 'radar', 'calendario', 'agenda']; // las que se agregan solas; las demás se confunden fácil («precio», «nube»)
+  function pideLeer(texto) { const t = plano(texto), L = RX_F.filter(([k, r]) => { if (!SEGURAS.includes(k) || !r.test(t)) return false; const m = r.exec && r.exec(t); return !m || !noQuiere(t, m.index); }).map(x => x[0]); return L.includes('web') && (L.includes('noticias') || L.includes('eventos')) && !temas(texto).length && !/internet|investig|busca/.test(t) ? L.filter(k => k !== 'web') : L; }
+  const ciudadDe = texto => { const m = /\b(orizaba|veracruz|xalapa|cordoba|boca del rio|puebla|monterrey|guadalajara|queretaro|ciudad de mexico|cdmx|merida|oaxaca|cancun|tijuana)\b/.exec(plano(texto)); return !m ? 'Orizaba' : {xalapa: 'Xalapa', cordoba: 'Córdoba', cdmx: 'Ciudad de México', queretaro: 'Querétaro', merida: 'Mérida', cancun: 'Cancún'}[m[1]] || m[1].replace(/(^| )(?!del? )(.)/g, (x, a, b) => a + b.toUpperCase()); };
+  /* Cambia los agentes de la sala: quita fuentes que nunca podrían leerse, reparte las que faltan y llena ciudad y temas. → lo que agregó */
+  function completa(A, texto) {
+    const puso = [], da = (a, L) => { a.tools = L; a.tool = L[0] || ''; }, cfg = (a, x) => { a.cfg = Object.assign({}, a.cfg, x); };
+    for (const a of A) { const c = a.cfg || {}; da(a, fuentesDe(a).filter(f => f !== 'paginas' || urls(c.urls).length).filter(f => f !== 'sala' || c.sala)); }
+    for (const f of pideLeer(texto)) {
+      if (A.some(a => a.tools.includes(f))) continue; const rx = RX_F.find(x => x[0] === f)[1], sirve = (a, i) => (rx.test(plano(`${a.role} ${a.prompt}`)) ? 3 : 0) + (i < A.length - 1 ? 2 : 0) - a.tools.length * .6;
+      const a = A.map((x, i) => [x, sirve(x, i)]).filter(([x]) => x.tools.length < MAX_FUENTES).sort((x, y) => y[1] - x[1])[0]; if (a) { da(a[0], a[0].tools.concat(f)); puso.push(f); }
+    }
+    const W = A.filter(a => a.tools.includes('web')), T = temas(texto), tiene = n => W.some(a => limpiaTemas((a.cfg || {}).temas).some(x => plano(x).includes(plano(n)) || (n === 'inteligencia artificial' && /\bia\b/.test(plano(x))) || (/^noticias /.test(n) && plano(x).includes(plano(n).split(' ').pop().slice(0, 9)))));
+    for (const n of T) { if (!W.length || tiene(n)) continue; const a = W.find(x => limpiaTemas((x.cfg || {}).temas).length < 5); if (a) cfg(a, {temas: limpiaTemas((a.cfg || {}).temas).concat(n)}); }
+    for (const a of A) if ((a.tools.includes('clima') || a.tools.includes('eventos')) && !clip((a.cfg || {}).ciudad, 60)) cfg(a, {ciudad: ciudadDe(texto)});
+    return puso;
+  }
+
+  const api = {temas, limpiaTemas, pideLeer, completa, ciudadDe, FUENTES, GRUPOS, MAX_FUENTES, TONOS, LARGOS, FORMATOS, CREA, SALIDAS, PIEZAS, TF, TIPOS, CADA, DIAS, DIAN, estilo, limpiaSalidas, limpiaPreguntas, campos, limpiaAuto, toca, proxima, horarioTxt, diasTxt, t12, motorDe, fuentesDe, extras, urls, moneda, hora, interpreta, lista};
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.SalaOpciones = api;
 })(typeof self !== 'undefined' ? self : this);

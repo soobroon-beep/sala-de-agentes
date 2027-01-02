@@ -43,5 +43,5 @@ async function main() {
   L.loadAll(); L.setPick(st.modelo); globalThis.SalaCloud = {init: async () => true, user: () => ({uid: 'dueño'}), on: () => () => {}, pub: async () => null, get: async n => (await W('doc/' + n)).d, set: async (n, o) => { await W('doc/' + n, o); }};
   await trabaja(st);
 }
-module.exports = {pendientes, trabaja, llena};
+module.exports = {pendientes, trabaja, llena, W};
 if (require.main === module) main().then(() => process.exit(0), e => { console.error('Error:', String(e.message).slice(0, 200)); process.exit(1); });

@@ -1,7 +1,9 @@
 /* NOVA AGENTS · CREAR UNA SALA CON UN PROMPT: escribes tu idea o pegas el texto que te dio otra IA y la sala se arma sola frente a ti.
    La animación cuenta lo que pasa: tus palabras entran en una estrella; de ella salen los agentes y forman una constelación en su orden de trabajo;
    cada uno se prueba de verdad (SalaEncender.revisa) y al encenderse le pasa la luz al siguiente; al final la luz los recorre y se juntan. La luz está en js/brillo.js.
-   Si algo falla lo intenta arreglar una vez; lo que no se pudo queda dicho al final. Al terminar, la sala ya está guardada.
+   Si algo falla se arregla solo (SalaEncender.arranca): fuentes que faltaban, instrucciones que pedían algo imposible, sitios que no contestaron.
+   Al final solo se ve lo que te toca a ti (iniciar sesión, conectar, activar avisos), con su botón, y lo que de plano no se puede. La sala ya está guardada.
+   repara(sala): lo mismo con una sala que ya tenías, sin rediseñarla.
    receta(): el texto para pedirle la sala a otra IA; lo que conteste se pega y se usa tal cual. */
 (function () {
   'use strict';
@@ -15,22 +17,18 @@ ${A().FORMATO}
 En "prompt" escribe las instrucciones completas de cada agente, de 3 a 6 frases que empiecen con «Eres …»: qué recibe, qué hace, con qué criterio y qué entrega.
 Una sala no puede publicar en Instagram ni TikTok, mandar correos o mensajes, comprar o vender, ni hacer imágenes.`;
 
-  async function abre(texto) {
+  const repara = r => abre([r.name, r.desc, r.auto && r.auto.goal].filter(Boolean).join('. '), Object.assign(JSON.parse(JSON.stringify(r)), {salidas: r.salidas || [], auto: r.auto || {}}));
+  async function abre(texto, lista) {
     texto = String(texto || '').trim().slice(0, 12000); if (!texto || vivo) return; const yo = vivo = {}, sigue = () => vivo === yo, foco = document.activeElement, C = window.SalaCloud, SV = window.SalaServidor;
     const el = document.createElement('div'); el.id = 'fabrica'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Creando tu sala');
     el.innerHTML = `<canvas class="fb-luz" aria-hidden="true"></canvas><button type="button" class="ib fb-x" data-x="sal" aria-label="Cancelar">✕</button>
-      <div class="fb-esc"></div><div class="fb-txt"><h2 aria-live="polite">Entendiendo tu idea</h2><p></p><div class="fb-puntos"></div><div class="fb-fin"></div></div>`;
+      <div class="fb-esc"></div><div class="fb-txt"><h2 aria-live="polite">${lista ? 'Revisando tu sala' : 'Entendiendo tu idea'}</h2><p></p><div class="fb-puntos"></div><div class="fb-fin"></div></div>`;
     document.body.appendChild(el); document.documentElement.classList.add('fb-on'); el.querySelector('.fb-x').focus({preventScroll: true});
     const $ = s => el.querySelector(s), di = (t, p) => { const h = $('h2'); if (h.textContent !== t) { h.textContent = t; for (const x of [h, $('.fb-txt p')]) { x.classList.remove('n'); void x.offsetWidth; x.classList.add('n'); } } $('.fb-txt p').textContent = p || ''; }, R = {}, V = escena(el, texto);
-    let suelta = null; el.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'sal') return cierra(); if (suelta) suelta(b.dataset.x); }); el.addEventListener('keydown', e => { if (e.key === 'Escape') cierra(); if (e.key === 'Tab') { const L = [...el.querySelectorAll('button,a')], i = L.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === L.length - 1) { e.preventDefault(); L[e.shiftKey ? L.length - 1 : 0].focus(); } } });
+    let suelta = null; el.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'sal') return cierra(); if (b.dataset.x === 'haz') return hazlo(b); if (suelta) suelta(b.dataset.x); }); el.addEventListener('keydown', e => { if (e.key === 'Escape') cierra(); if (e.key === 'Tab') { const L = [...el.querySelectorAll('button,a')], i = L.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === L.length - 1) { e.preventDefault(); L[e.shiftKey ? L.length - 1 : 0].focus(); } } });
     const con = SV && C.user() ? SV.conexiones().catch(() => {}) : null; let sala = null;
     const falta = t => SV ? SV.falta(t, sala.salidas.find(s => s.tipo === t)) : '';
-    const revisa = async a => { // si falla algo pasajero se repite; si pide algo imposible se ajusta y se vuelve a probar
-      const una = () => EC.revisa({agente: a, sala, tools: window.SalaTools.fuentes, ai: window.SalaAI.chat, falta}); let r = await una(); if (!sigue()) return r;
-      if (r.st === 'mal' && r.pasos[0].st === 'mal') { const m = r.pasos[0].m; di(`Ajustando a ${a.name}`, m); if (await A().ajusta(a, m) && sigue()) { r = await una(); if (r.st !== 'mal') { r.st = 'ojo'; r.pasos.push({t: 'Algo que no puede hacer', st: 'ojo', m, tab: 'tarea'}); } } }
-      else if (r.st !== 'ok' && (r.ia === false || r.pasos.some(p => p.otra))) { await dormir(2500); if (sigue()) r = await una(); }
-      return r;
-    };
+    const leido = [], revisa = a => EC.arranca({agente: a, sala, pedido: texto, tools: window.SalaTools.fuentes, ai: window.SalaAI.chat, falta, ajusta: A().ajusta, leido, avisa: di, sigue});
     const pinta = (a, st) => { V.estado(a, st); const i = $(`.fb-puntos [data-id="${a.id}"]`); if (i) i.className = st; };
     const prueba = async a => { pinta(a, 'va'); di(`Probando a ${a.name}`, a.role); const r = R[a.id] = (await Promise.all([revisa(a), dormir(quieto() ? 0 : 1100)]))[0]; if (!sigue()) return; EC.prende(a, r); pinta(a, r.ia === false ? 'no' : r.st); await dormir(quieto() ? 200 : 900); };
     try {
@@ -39,24 +37,28 @@ Una sala no puede publicar en Instagram ni TikTok, mandar correos o mensajes, co
       const res = await A().disena(texto, null, {sigue,
         equipo(d) { clearTimeout(paso2); sala = d; di(d.name, d.desc); $('.fb-puntos').innerHTML = d.agents.map(a => `<i data-id="${esc(a.id)}"></i>`).join(''); V.equipo(d.agents); },
         async empieza(a, i) { if (!i) { await dormir(quieto() ? 200 : 2300); if (con) await Promise.race([con, dormir(4000)]); } if (!sigue()) return; di(`Creando a ${a.name}`, a.role); pinta(a, 'nace'); await dormir(quieto() ? 100 : 1050); },
-        agente: prueba});
+        agente: prueba}, lista);
       if (!res || !sigue()) return; await final(res);
     } catch (e) { if (!sigue()) return; console.warn('fabrica', e && e.message); di('No se pudo crear la sala', 'Tu texto sigue guardado. Inténtalo otra vez.'); $('.fb-fin').innerHTML = '<div class="fb-bt"><button type="button" class="btn" data-x="sal">Cerrar</button><button type="button" class="btn pri" data-x="otra">Intentar otra vez</button></div>'; if (await new Promise(r => { suelta = r; }) === 'otra' && sigue()) { cierra(); abre(texto); } }
 
     async function final({d, used}) {
-      let id = window.SalaApp.guarda(d); await V.recorre(); if (!sigue()) return;
+      let id = window.SalaApp.guarda(d); if (!lista) await V.recorre(); if (!sigue()) return;
       for (;;) {
-        const L = d.agents, sin = L.filter(a => R[a.id].ia === false), mal = L.filter(a => !sin.includes(a) && R[a.id].st === 'mal'), bien = L.length - sin.length - mal.length;
-        const ya = new Set(), X = L.flatMap(a => sin.includes(a) ? [] : R[a.id].pasos.filter(p => p.m).map(p => ({a, p}))).filter(x => !ya.has(x.p.m) && ya.add(x.p.m)); for (const s of d.salidas) { const f = falta(s.tipo); if (f && !ya.has(f[0])) { ya.add(f[0]); X.push({p: {m: f[0], ir: f[1]}}); } }
-        const s = d.salidas.find(x => x.tipo === 'redes');
-        const antes = V.mide(); el.dataset.fin = sin.length || mal.length ? 'ojo' : 'ok'; di(sin.length ? `${d.name}: falta probarla` : `${d.name} está lista`, sin.length ? 'La IA gratis está ocupada. La sala ya quedó guardada; pruébala otra vez en un minuto.' : used === 'local' ? 'La IA gratis no contestó al diseñarla, así que usé papeles de la app. Revísala.' : `${bien === L.length ? L.length === 1 ? 'Su agente está encendido' : `Sus ${L.length} agentes están encendidos` : `${bien} de ${L.length} agentes encendidos`}`);
-        $('.fb-fin').innerHTML = `<ul>${`<li>${ic('clock', 18)}${esc(O.horarioTxt(d.auto))}</li>`}${d.salidas.length ? `<li>${ic('send', 18)}${esc(O.lista(d.salidas.map(x => O.SALIDAS[x.tipo].n)))}${s ? s.modo === 'solo' ? '. Sale sola' : '. Tú la apruebas antes' : ''}</li>` : ''}${X.slice(0, 4).map(({a, p}) => `<li class="ojo">${ic('tri', 18)}<span>${a ? `<b>${esc(a.name)}:</b> ` : ''}${esc(p.m)}</span>${p.ir ? `<a href="${esc(p.ir)}">Abrir</a>` : ''}</li>`).join('')}</ul>
+        const L = d.agents, sin = L.filter(a => R[a.id].ia === false), todo = EC.pasos({sala: d, resultados: L.map(a => R[a.id]), falta, pedido: texto}), P = todo.pasos;
+        const ya = new Set(), notas = L.flatMap(a => sin.includes(a) ? [] : R[a.id].pasos.filter(p => p.m && !p.ir && !p.login).map(p => ({a, m: p.m}))).concat(todo.no).filter(x => !ya.has(x.m) && ya.add(x.m)).slice(0, 3), mal = L.filter(a => !sin.includes(a) && R[a.id].st === 'mal' && R[a.id].pasos.some(p => p.st === 'mal' && !p.ir && !p.login));
+        const s = d.salidas.find(x => x.tipo === 'redes'), horas = O.limpiaAuto(d.auto).on;
+        const antes = V.mide(); el.dataset.fin = sin.length || mal.length ? 'ojo' : 'ok'; di(sin.length ? `${d.name}: falta probarla` : mal.length ? `${d.name} necesita un cambio` : `${d.name} está lista`, sin.length ? 'La IA gratis está ocupada. La sala ya quedó guardada y va a trabajar a su hora; puedes probarla otra vez en un minuto.' : used === 'local' ? 'La IA gratis no contestó al diseñarla, así que usé papeles de la app. Ya quedó guardada.' : P.length ? `Ya quedó guardada. ${P.length === 1 ? 'Solo falta que hagas esto:' : `Solo faltan estos ${P.length} pasos tuyos:`}` : `${L.length === 1 ? 'Su agente está encendido' : `Sus ${L.length} agentes están encendidos`}${horas ? '. No tienes que hacer nada más.' : ''}`);
+        $('.fb-fin').innerHTML = `${P.length ? `<ol class="fb-pasos">${P.map((p, i) => `<li><i>${i + 1}</i><span><b>${esc(p.m)}</b>${p.que ? `<small>${esc(p.que)}</small>` : ''}</span>${p.hace ? `<button type="button" class="btn sm pri" data-x="haz" data-h="${p.hace}">${{login: 'Entrar', push: 'Activar', hub: 'Conectar'}[p.hace]}</button>` : `<a class="btn sm pri" href="${esc(p.ir)}">Abrir</a>`}</li>`).join('')}</ol>` : ''}
+          <ul>${`<li>${ic('clock', 18)}${esc(O.horarioTxt(d.auto))}</li>`}${d.salidas.length ? `<li>${ic('send', 18)}${esc(O.lista(d.salidas.map(x => O.SALIDAS[x.tipo].n)))}${s ? s.modo === 'solo' ? '. Sale sola' : '. Tú la apruebas antes' : ''}</li>` : ''}${notas.map(x => `<li class="ojo">${ic('tri', 18)}<span>${x.a ? `<b>${esc(x.a.name)}:</b> ` : ''}${esc(x.m)}</span>${x.ir ? `<a href="${esc(x.ir)}">Abrir</a>` : ''}</li>`).join('')}</ul>
           <div class="fb-bt"><button type="button" class="btn" data-x="${sin.length ? 'prueba' : 'cambia'}">${sin.length ? 'Probar otra vez' : 'Cambiar algo'}</button><button type="button" class="btn pri" data-x="entra">Entrar a la sala</button></div>`;
         V.junta(antes, !sin.length && !mal.length); $('[data-x=entra]').focus({preventScroll: true});
         const x = await new Promise(r => { suelta = r; }); suelta = null; if (!sigue()) return;
-        if (x === 'prueba') { el.dataset.fin = 'va'; $('.fb-fin').innerHTML = ''; for (const a of sin) { await prueba(a); if (!sigue()) return; } id = window.SalaApp.guarda(d); continue; }
+        if (x === 'prueba' || x === 'hecho') { const otra = x === 'prueba' ? sin : L.filter(a => R[a.id].pasos.some(p => p.ir || p.login)); if (otra.length) { el.dataset.fin = 'va'; $('.fb-fin').innerHTML = ''; } for (const a of otra) { await prueba(a); if (!sigue()) return; } id = window.SalaApp.guarda(d); continue; }
         cierra(); location.hash = (x === 'cambia' ? '#/editor/' : '#/sala/') + encodeURIComponent(id); return;
       }
+    }
+    async function hazlo(b) { // lo que te toca a ti, sin salir de aquí
+      const t = b.textContent, k = b.dataset.h; b.disabled = true; b.textContent = 'Un momento'; try { await hace(k); if (SV) await SV.conexiones(true).catch(() => {}); if (sigue() && suelta) suelta('hecho'); } catch (e) { if (!b.isConnected) return; b.disabled = false; b.textContent = t; const m = b.parentElement.querySelector('small') || b.parentElement.querySelector('b'); m.textContent = /^[A-ZÁÉÍÓÚ]/.test(e.message || '') && !/firebase/i.test(e.message) ? e.message : 'No se pudo. Inténtalo otra vez.'; }
     }
     function cierra() { fuera(); if (foco && foco.isConnected) foco.focus({preventScroll: true}); }
   }
@@ -121,7 +123,8 @@ Una sala no puede publicar en Instagram ni TikTok, mandar correos o mensajes, co
       junta(top, bien) { const de = caja().top - top; fin = true; if (!Q) L.forEach(a => { X[a.id].pausa = .8; }); el.classList.add('junto'); grupo(true, de); if (!Q) setTimeout(() => { if (!el.isConnected) return; const [x, y] = centro(); F.aro(x, y, T * .4, Math.min(F.W * .8, 620), bien ? LIMA : COL.ojo, 1.1, 4); F.polvo(x, y, bien ? 70 : 24, bien ? [LIMA, '#ffffff', '#a9b8ff'] : [COL.ojo], 460, 1.1); if (bien) L.forEach((a, i) => { const b = X[a.id].bot.querySelector('nova-bot'); b.mood = 'happy'; setTimeout(() => salta(a), i * 70); setTimeout(() => { if (b.isConnected) b.mood = 'idle'; }, 3200); }); }, 760 + L.length * 45); }
     };
   }
+  const hace = async k => { const C = window.SalaCloud; if (k !== 'login' && !C.user()) await C.signIn(); if (k === 'login') await C.signIn(); else if (k === 'push') await window.SalaExito.pushOn(); else if (k === 'hub') await window.SalaConn.connect(); };
   function fuera() { vivo = null; const e = document.getElementById('fabrica'); if (e) e.remove(); document.documentElement.classList.remove('fb-on'); }
   addEventListener('hashchange', fuera);
-  window.SalaFabrica = {abre, receta, cierra: fuera};
+  window.SalaFabrica = {abre, repara, hace, receta, cierra: fuera};
 })();

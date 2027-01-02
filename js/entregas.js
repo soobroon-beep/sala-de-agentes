@@ -37,7 +37,7 @@
     const L = room.salidas || [], hechas = []; if (!L.length || !String(texto || '').trim()) return hechas;
     let j = null; for (let k = 0; k < 2 && !j; k++) { try { j = lee((await ai(mensajes(room, L, limpio(texto), pedido), {purpose: 'json', agent: {id: 'entrega'}})).text); } catch { j = null; } }
     for (const s of L) {
-      const e = {type: 'salida', tipo: s.tipo, state: 'ok', text: ''}, a = arma(s, j, room, texto);
+      const e = {type: 'salida', tipo: s.tipo, state: 'ok', text: ''}, a = run && run.sinAprobar && !O().SALIDAS[s.tipo].privada ? {no: 'El equipo no lo aprobó, así que no salió'} : arma(s, j, room, texto);
       if (a.no) Object.assign(e, {state: 'no', text: a.no}); else if (a.err) Object.assign(e, {state: 'err', text: a.err});
       else { try { const r = await manda(Object.assign({sala: room.id, nombre: room.name, run: run && run.id || ''}, a.accion)); Object.assign(e, {state: r.no ? 'no' : 'ok', text: r.msg || 'Listo'}, r.url ? {url: r.url} : {}); } catch (x) { Object.assign(e, {state: 'err', text: clip(x && x.message || x, 200)}); } }
       hechas.push(e); if (emit) emit(e);

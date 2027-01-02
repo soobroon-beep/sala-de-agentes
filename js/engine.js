@@ -27,7 +27,9 @@
   }
   const withoutJson = t => String(t || '').replace(/```(?:json)?[\s\S]*?```/gi, '').replace(/```[\s\S]*$/, '').trim();
 
-  function protocol(room, ag, toName, inputs) {
+  const hoyMx = () => new Date().toLocaleString('es-MX', {timeZone: 'America/Mexico_City', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit'});
+  const propia = room => room.final === 'report' && room.builtin === false; // las salas que tú creas: entregan un informe, no un bot
+  function protocol(room, ag, toName, inputs, cierra) {
     const team = room.flow.map(id => room.agents.find(a => a.id === id)).filter(Boolean).map(a => `${a.name} — ${a.role}`).join('; ');
     let p = `${ag.prompt}\n\nESTÁS EN UNA SALA DE AGENTES DE IA llamada «${room.name}». Equipo, en orden: ${team}. Tú eres ${ag.name}. Le hablas a ${toName}.
 Escribe en español, directo, sin emojis ni saludos, como un mensaje de chat entre colegas (máximo ${ag.words || (ag.output === 'spec' ? 140 : 170)} palabras fuera de bloques de código). Responde a lo que dijeron tus compañeros por su nombre cuando haga falta.
@@ -35,7 +37,12 @@ NO inventes datos: usa solo los de las herramientas y los mensajes. Si un dato n
     p += O().estilo(ag);
     if (room.memory) p += `\nMEMORIA DE ESTA SALA (lo que el usuario quiere que el equipo recuerde siempre; respétalo):\n${String(room.memory).slice(0, 1500)}`;
     if (room.previos) p += `\nLO QUE ESTA SALA YA ENTREGÓ ANTES (no lo repitas; si algo cambió, dilo):\n${String(room.previos).slice(0, 2600)}`;
-    if (ag.output === 'verdict') p += `\nTERMINA SIEMPRE con una última línea exacta: «VEREDICTO: APROBADO» o «VEREDICTO: CAMBIOS». Si pides cambios, antes de esa línea di exactamente qué cambiar.`;
+    if (propia(room)) {
+      p += `\nLa app ya leyó tus datos en vivo: trátalos como verificados. No pidas comprobarlos en otro lado ni digas que no tienes acceso a internet. Si de un tema no hubo nada nuevo, dilo en una línea y sigue con lo demás.`;
+      if (ag.id === room.flow[room.flow.length - 1]) p += `\nTu mensaje completo ES lo que recibe el usuario: escribe el resultado final entero, listo para leer, no un comentario sobre el trabajo de los demás.${ag.words ? '' : ' Aquí puedes usar hasta 280 palabras.'}`;
+      if (ag.output === 'verdict') p += cierra ? `\nEs la última vuelta: ya no se puede regresar el trabajo. Corrige tú lo que haga falta y entrégalo con lo que sí hay. Termina con una última línea exacta: «VEREDICTO: APROBADO», o «VEREDICTO: CAMBIOS» solo si tiene un error que no pudiste corregir.` : `\nRegresa el trabajo solo si tiene un error o no hace lo que pidió el usuario; que falte un dato que nadie pudo leer no es motivo.`;
+    }
+    if (ag.output === 'verdict' && !(cierra && propia(room))) p += `\nTERMINA SIEMPRE con una última línea exacta: «VEREDICTO: APROBADO» o «VEREDICTO: CAMBIOS». Si pides cambios, antes de esa línea di exactamente qué cambiar.`;
     return p;
   }
   function briefOf(room, inputs) {
@@ -59,25 +66,26 @@ NO inventes datos: usa solo los de las herramientas y los mensajes. Si un dato n
     while (i < flow.length) {
       if (aborted()) { ctx.outcome = 'cancelado'; emit({type: 'done', outcome: 'cancelado', ctx}); return ctx; }
       if (ctx.calls >= MAX_CALLS) { ctx.outcome = 'limite'; emit({type: 'note', text: 'Se alcanzó el límite de mensajes de esta sesión para no gastar de más.'}); break; }
-      const ag = byId(flow[i]), to = i + 1 < flow.length ? flow[i + 1] : 'user';
+      const ag = byId(flow[i]), to = i + 1 < flow.length ? flow[i + 1] : 'user', suya = propia(room), cierra = suya && ag.output === 'verdict' && (ctx.round >= (room.maxRounds || 3) || ctx.calls + flow.length - Math.max(0, flow.indexOf(ag.back)) + 2 > MAX_CALLS);
 
       /* 1) Herramienta real */
       let toolTxt = ''; const usa = (ag.tools && ag.tools.length ? ag.tools : [ag.tool]).filter(t => t && deps.tools && deps.tools[t]); // una o varias, una tras otra
       for (const tool of usa) {
         let t; emit({type: 'tool', agent: ag.id, tool, state: 'run'});
-        try { const r = await deps.tools[tool](ctx, ag); ctx.tools[tool] = r; t = r.text || ''; emit({type: 'tool', agent: ag.id, tool, state: 'ok', text: r.summary || '', data: r.data}); }
+        try { const r = await deps.tools[tool](ctx, ag); ctx.tools[tool] = r; t = r.text || ''; if (suya && t) ctx.leido = (ctx.leido || []).filter(x => x[0] !== tool || x[2] !== ag.id).concat([[tool, t, ag.id]]); emit({type: 'tool', agent: ag.id, tool, state: 'ok', text: r.summary || '', data: r.data}); }
         catch (e) { t = 'La herramienta falló: ' + String(e && e.message || e).slice(0, 200); ctx.tools[tool] = {error: t}; emit({type: 'tool', agent: ag.id, tool, state: 'err', text: t}); }
         toolTxt += usa.length > 1 ? `${toolTxt ? '\n\n' : ''}— ${(O().FUENTES[tool] || {n: tool}).n.toUpperCase()} —\n${t.slice(0, 5000)}` : t; if (aborted()) break;
       }
 
       /* 2) Mensajes para la IA: su papel + pedido + conversación del equipo + datos */
       const hist = ctx.msgs.slice(-HIST).map(m => `${m.fromName}${m.to ? ' → ' + nameOf(m.to) : ''}: ${String(m.text).slice(0, MSG_CAP)}`).join('\n\n');
-      let user = `PEDIDO DEL USUARIO:\n${briefOf(room, inputs) || '(sin detalles)'}\n\nRONDA ${ctx.round} de ${room.maxRounds || 3}.`;
+      let user = `${suya ? `AHORA ES: ${hoyMx()} (centro de México).\n\n` : ''}PEDIDO DEL USUARIO:\n${briefOf(room, inputs) || '(sin detalles)'}\n\nRONDA ${ctx.round} de ${room.maxRounds || 3}.`;
       if (hist) user += `\n\nCONVERSACIÓN DEL EQUIPO HASTA AHORA:\n${hist}`;
       if (ctx.spec && ag.output !== 'spec') user += `\n\nESTRATEGIA ACTUAL (JSON):\n${JSON.stringify(ctx.spec)}`;
+      if (suya && ag.output === 'verdict') { const X = (ctx.leido || []).filter(x => x[2] !== ag.id); if (X.length) user += `\n\nDATOS REALES QUE LEYÓ EL EQUIPO (revisa contra esto):\n${X.map(([k, t]) => `— ${(O().FUENTES[k] || {n: k}).n.toUpperCase()} —\n${t.slice(0, Math.floor(7000 / X.length))}`).join('\n\n')}`; }
       if (toolTxt) user += `\n\nDATOS DE TU HERRAMIENTA (reales):\n${toolTxt}`;
       user += `\n\nAhora te toca a ti, ${ag.name}. Háblale a ${nameOf(to)}.`;
-      let messages = [{role: 'system', content: protocol(room, ag, nameOf(to), inputs)}, {role: 'user', content: user}];
+      let messages = [{role: 'system', content: protocol(room, ag, nameOf(to), inputs, cierra)}, {role: 'user', content: user}];
 
       /* 3) Habla (con reintento si la estrategia no es válida para el motor) */
       emit({type: 'think', agent: ag.id, to});
@@ -106,13 +114,16 @@ NO inventes datos: usa solo los de las herramientas y los mensajes. Si un dato n
         if (verdict === 'aprobado' && rule.length) { verdict = 'cambios'; emit({type: 'note', agent: ag.id, kind: 'regla', text: 'Regla fija: ' + rule.join(' · ') + '. No se puede aprobar así.'}); text = stripVerdict(text) + '\n\n(Regla fija: ' + rule.join('; ') + ')'; }
         else text = stripVerdict(text);
       }
-      const dest = verdict === 'cambios' && ag.back ? ag.back : to;
+      if (cierra && verdict === 'cambios') { // ya no hay más vueltas: en vez de dejarte sin nada, se entrega lo que hay y se dice que no quedó aprobado (lo público no sale)
+        ctx.sinAprobar = true; if (to === 'user') { emit({type: 'note', text: 'Se acabaron las vueltas. Te entrego lo que sí quedó listo.'}); try { ctx.calls++; const f = await deps.ai(messages.concat([{role: 'assistant', content: reply.text}, {role: 'user', content: 'Ya no hay más cambios. Escribe SOLO el resultado final para el usuario, completo, con lo que sí es correcto y sin la línea de veredicto.'}]), {agent: ag, purpose: 'text', signal: deps.signal}); const t = stripVerdict(f.text); if (t.length > 20) text = t; } catch {} }
+      }
+      const dest = verdict === 'cambios' && ag.back && !cierra ? ag.back : to;
       const msg = {from: ag.id, fromName: ag.name, to: dest, text, model: reply.model, verdict, spec: ag.output === 'spec' ? ctx.spec : null, specText: ag.output === 'spec' ? ctx.specText : '', round: ctx.round};
       ctx.msgs.push(msg); lastTo = dest;
       emit(Object.assign({type: 'msg', agent: ag.id}, msg));
 
       /* 4) ¿Avanza o regresa? */
-      if (verdict === 'cambios' && ag.back) {
+      if (verdict === 'cambios' && ag.back && !cierra) {
         changes++;
         if (ctx.round >= (room.maxRounds || 3)) { ctx.outcome = 'rechazado'; emit({type: 'note', text: `Después de ${ctx.round} rondas el equipo no llegó a algo que pase todos los filtros. No se propone nada (mejor eso que un bot malo).`}); break; }
         ctx.round++; i = flow.indexOf(ag.back); if (i < 0) i = 0; emit({type: 'round', round: ctx.round, from: ag.id, to: ag.back}); continue;

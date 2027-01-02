@@ -1,6 +1,7 @@
 /* NOVA AGENTS · SALAS PROPIAS (corre dentro del Worker «sala-exito»): ejecuta lo que elegiste en «Entrega» y lee lo que un navegador no puede.
    /salas/* desde la app (tu sesión de Google) · /ssrv/* desde server/salas.js (token firmado de GitHub).
      con     qué está conectado          haz    hace una salida: aviso, redes, video, pendientes, novahub, drive
+     noticias  lo nuevo de hasta 5 temas (Google y Bing)
      lee     abre hasta 5 páginas        ias    lo que quedó sin terminar en Neural Brain
      estado · doc · guarda   solo /ssrv/: tus salas, los documentos que leen sus fuentes y lo que hicieron
    Las publicaciones entran a la fila de Cripto Nahual (nahual_items, kind «sala»): ahí se aprueban, salen a su hora y se confirman, como todo lo demás.
@@ -46,6 +47,18 @@ async function abre(u, f = fetch) {
     const rd = r.body.getReader(), dec = new TextDecoder(); let s = '', n = 0; for (;;) { const {done, value} = await rd.read(); if (done) break; n += value.length; s += dec.decode(value, {stream: true}); if (n > 600000) { rd.cancel().catch(() => {}); break; } }
     return Object.assign({url, ok: true, ms}, texto(s));
   } catch (e) { return {url, ok: false, ms: Date.now() - t0, err: /timeout|abort/i.test(e.name + e.message) ? 'Tardó más de 15 segundos' : 'No contestó'}; }
+}
+
+/* ───────── noticias de cada tema: un navegador no puede leerlas directo ───────── */
+const sinHtml = s => String(s || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+export const rss = x => [...String(x).matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => { const g = k => sinHtml((new RegExp(`<${k}[^>]*>([\\s\\S]*?)</${k}>`).exec(m[1]) || [])[1]); return {title: g('title'), link: g('link'), date: Date.parse(g('pubDate')) || 0, source: g('source') || g('News:Source'), d: g('description')}; }).filter(i => i.title);
+export async function noticias(temas, f = fetch) {
+  const lee = async u => { const r = await f(u, {headers: {'user-agent': 'Mozilla/5.0 (compatible; NovaAgents/1.0)'}, signal: AbortSignal.timeout(10e3)}); return r.ok ? rss(await r.text()) : []; };
+  return Promise.all([...new Set(arr(temas).map(t => clip(t, 80)).filter(Boolean))].slice(0, 5).map(async tema => {
+    const q = encodeURIComponent(tema), L = (await Promise.allSettled([lee(`https://news.google.com/rss/search?q=${q}+when:7d&hl=es-419&gl=MX&ceid=MX:es-419`), lee(`https://www.bing.com/news/search?q=${q}&format=rss&setlang=es&cc=mx`)])).map((x, i) => (x.value || []).slice(0, 8).map(n => Object.assign(n, i ? {} : {title: n.source && n.title.endsWith(' - ' + n.source) ? n.title.slice(0, -n.source.length - 3) : n.title, d: ''}))), ya = new Set(), items = []; // la descripción de Google solo repite el título
+    for (let i = 0; i < 8; i++) for (const l of L) { const n = l[i], k = n && n.title.toLowerCase().replace(/[^\p{L}\d]/gu, '').slice(0, 45); if (n && !ya.has(k)) { ya.add(k); items.push({title: clip(n.title, 200), link: clip(n.link, 500), date: n.date, source: clip(n.source, 60), d: clip(n.d, 220)}); } }
+    return {tema, items: items.slice(0, 10)};
+  }));
 }
 
 /* ───────── Google Drive: un documento por sesión, en la carpeta «Nova Agents» ───────── */
@@ -107,6 +120,7 @@ export async function salasRoute(req, env, ctx, path, deps) {
     if (op === 'con') return R(await conexiones(env, sa, uid));
     if (op === 'haz' && req.method === 'POST') return R(await haz(env, sa, uid, b));
     if (op === 'lee' && req.method === 'POST') return R({ok: true, paginas: await Promise.all(arr(b.urls).slice(0, 5).map(u => abre(u)))});
+    if (op === 'noticias' && req.method === 'POST') return R({ok: true, temas: await noticias(b.temas)});
     if (op === 'ias') return R({ok: true, ias: await deps.ias(sa, gc)});
     if (srv && op === 'estado') { // solo lo que hace falta para trabajar: la memoria compartida y sus llaves no salen de tu cuenta
       const [s, t, a, pr] = await Promise.all(['sala', 'sala_turnos', 'sala_auto', 'sala_prefs'].map(n => fsGet(sa, D(uid, n)).then(x => x || {}))), S = J(s.s), T = J(t.s), x = S.deleted || {};

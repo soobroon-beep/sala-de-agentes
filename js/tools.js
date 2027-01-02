@@ -5,7 +5,7 @@
    También: validar la estrategia del Estratega, reglas fijas de riesgo y enviar la propuesta a Nova Bot Lab. */
 (function () {
   'use strict';
-  const B = () => window.CCTBotLab, C = () => window.SalaCloud;
+  const B = () => window.CCTBotLab, C = () => window.SalaCloud, O = () => typeof module === 'object' && module.exports ? require('./opciones.js') : window.SalaOpciones;
   const IV = {'15m': 9e5, '1h': 36e5, '4h': 144e5, '1d': 864e5}, WANT = typeof document === 'undefined' ? {'15m': 17500, '1h': 17500, '4h': 6500, '1d': 1500} : {'15m': 3000, '1h': 3000, '4h': 2000, '1d': 1000}; // en el servidor el equipo diseña viendo de 6 meses a 4 años: con un mes de historia casi todo parece bueno
   const cache = new Map(), num = (x, d = 2) => x == null || !Number.isFinite(+x) ? '—' : (+x).toFixed(d), base = s => String(s).replace(/USDT$/, '');
 
@@ -143,7 +143,9 @@ ${r.perSymbol ? 'Por moneda: ' + r.perSymbol.map(p => `${base(p.symbol)} ${p.n} 
   const queryOf = ctx => { const g = String(ctx.inputs.goal || '').split(/\n|RESULTADO DE/)[0]; const w = g.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ\s-]/g, ' ').split(/\s+/).filter(x => x.length > 2 && !STOP.has(x)); return w.slice(0, 7).join(' ') || 'noticias'; };
   const clipT = (s, n) => { s = String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   const ago2 = t => { const h = (Date.now() - t) / 36e5; return !t ? '' : h < 1 ? 'hace minutos' : h < 48 ? `hace ${Math.round(h)} h` : `hace ${Math.round(h / 24)} d`; };
-  async function getJ(u, ms = 12000) { const r = await fetch(u, {signal: AbortSignal.timeout(ms)}); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
+  /* Un tropiezo de internet no tira la sesión: se intenta otra vez antes de rendirse */
+  async function otra(fn) { try { return await fn(); } catch (e) { if (/HTTP 4(?!29|08)/.test(e.message)) throw e; await new Promise(ok => setTimeout(ok, 1200)); return fn(); } }
+  const getJ = (u, ms = 12000) => otra(async () => { const r = await fetch(u, {signal: AbortSignal.timeout(ms)}); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   async function getT(u, ms = 12000) { const r = await fetch(u, {signal: AbortSignal.timeout(ms), headers: SERVER ? {'user-agent': 'Mozilla/5.0 (sala-de-agentes)'} : {}}); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }
   const rssItems = x => [...String(x).matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => { const g = k => { const r = new RegExp(`<${k}[^>]*>([\\s\\S]*?)<\\/${k}>`).exec(m[1]); return r ? r[1].replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() : ''; }; return {title: g('title'), link: g('link'), date: Date.parse(g('pubDate')) || 0, source: g('source')}; });
   async function news(q) {
@@ -154,12 +156,24 @@ ${r.perSymbol ? 'Por moneda: ' + r.perSymbol.map(p => `${base(p.symbol)} ${p.n} 
     for (const f of tries) { try { const it = (await f()).filter(i => i.title); if (it.length) return it.sort((a, b) => b.date - a.date).slice(0, 8); } catch {} }
     return [];
   }
+  /* Noticias de varios temas, cada uno con su propia búsqueda. Las lee tu servidor (worker/salas.mjs); si no contesta, por los caminos de siempre */
+  async function porTemas(T) {
+    const s = window.SalaServidor; let r = null;
+    if (s && (SERVER || (C() && C().user()))) { try { r = ((await s.pide('noticias', {temas: T})).temas || []).filter(x => x && Array.isArray(x.items)); } catch { r = null; } }
+    const por = new Map((r || []).map(x => [x.tema, x.items])); return Promise.all(T.map(async t => { let it = por.get(t) || []; if (!it.length) it = await news(t); const f = it.filter(i => i.date && Date.now() - i.date < 7 * 864e5); return {tema: t, items: (f.length > 1 ? f : it).slice(0, 6)}; }));
+  }
+  const linea = i => `- ${clipT(i.title, 170)}${i.source ? ' (' + clipT(i.source, 40) + ')' : ''}${i.date ? ' · ' + ago2(i.date) : ''}${i.d ? `. ${clipT(i.d, 170)}` : ''}`;
   async function wiki(q) {
     try { const j = await getJ(`https://es.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&format=json&origin=*&srlimit=2`); const out = [];
       for (const s of (j.query && j.query.search) || []) { try { const p = await getJ('https://es.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(s.title.replace(/ /g, '_'))); if (p.extract) out.push({title: s.title, text: clipT(p.extract, 420)}); } catch {} }
       return out; } catch { return []; }
   }
-  async function web(ctx) {
+  async function web(ctx, ag) {
+    const fijos = O().limpiaTemas(((ag && ag.cfg) || {}).temas), goal = String(ctx.inputs.goal || '').split(/\n*RESULTADO DE/)[0], suyo = goal && goal !== String(((ctx.room || {}).auto || {}).goal || ''), T = fijos.length ? O().limpiaTemas((suyo ? O().temas(goal) : []).concat(fijos)) : O().temas(goal);
+    if (fijos.length || T.length > 1 || (T.length && ctx.room && ctx.room.auto && ctx.room.auto.on)) { // un resumen con temas: cada tema se busca por su lado
+      const L = await porTemas(T), n = L.reduce((s, x) => s + x.items.length, 0); if (!n) throw new Error('Las noticias no contestaron');
+      return {text: 'Noticias recientes, leídas en vivo:\n' + L.map(x => `\nTEMA «${x.tema}»:\n${x.items.length ? x.items.slice(0, L.length > 3 ? 4 : 6).map(linea).join('\n') : 'Hoy no hay noticias nuevas de este tema.'}`).join('\n'), summary: `${n} noticias de ${L.length === 1 ? 'un tema' : L.length + ' temas'}`, data: {q: T.join(', '), news: L.flatMap(x => x.items.slice(0, 2)).slice(0, 6).map(i => ({title: clipT(i.title, 120), link: i.link}))}};
+    }
     const q = queryOf(ctx), short = q.split(' ').slice(0, 3).join(' '), words = q.split(' ');
     let [nw, wk] = await Promise.all([news(q), wiki(short)]);
     if (nw.length < 3 && short !== q) { const more = await news(short); const seen = new Set(nw.map(i => i.title)); nw = nw.concat(more.filter(i => !seen.has(i.title))).slice(0, 8); } // pocas noticias: se busca más amplio
@@ -168,6 +182,12 @@ ${r.perSymbol ? 'Por moneda: ' + r.perSymbol.map(p => `${base(p.symbol)} ${p.n} 
     if (!nw.length && !wk.length) throw new Error('Internet no respondió para «' + q + '»');
     const text = `Búsqueda en internet: «${q}».\n` + (nw.length ? 'Noticias recientes:\n' + nw.map(i => `- ${clipT(i.title, 160)}${i.source ? ' (' + clipT(i.source, 40) + ')' : ''}${i.date ? ' · ' + ago2(i.date) : ''}`).join('\n') : 'Sin noticias recientes.') + (wk.length ? '\nWikipedia:\n' + wk.map(w => `- ${w.title}: ${w.text}`).join('\n') : '');
     return {text, summary: `${nw.length} noticias · ${wk.length} de Wikipedia · «${q}»`, data: {q, news: nw.slice(0, 5).map(i => ({title: clipT(i.title, 120), link: i.link}))}};
+  }
+  /* Lo que pasa en tu ciudad. Sin eventos publicados no es una falla: se dice y ya */
+  async function eventos(ctx, ag) {
+    const c = ((ag && ag.cfg && ag.cfg.ciudad) || 'Orizaba').split(',')[0].trim(), N = {[`eventos ${c}`]: 'EVENTOS', [`concierto feria festival ${c}`]: 'CONCIERTOS, FERIAS Y FESTIVALES', [`${c} noticias`]: 'NOTICIAS DE LA CIUDAD'}, L = await porTemas(Object.keys(N)), ya = new Set(); let n = 0;
+    for (const x of L) { x.items = x.items.filter(i => { const k = i.title.toLowerCase().slice(0, 60); return !ya.has(k) && ya.add(k); }).slice(0, 5); n += x.items.length; } if (!n) throw new Error(`Las noticias de ${c} no contestaron`);
+    return {text: `Lo publicado estos días sobre ${c}. Solo es un evento próximo si la nota lo dice o trae una fecha que todavía no pasa.\n` + L.map(x => `\n${N[x.tema]}:\n${x.items.length ? x.items.map(linea).join('\n') : 'Nada nuevo publicado.'}`).join('\n'), summary: `${c} · ${n} publicaciones`, data: {ciudad: c, news: L.flatMap(x => x.items.slice(0, 2)).map(i => ({title: clipT(i.title, 120), link: i.link}))}};
   }
   /* Nova Hub: se lee la copia que la app guarda en tu cuenta (sala_ctx) al conectarla; así también funciona en el servidor */
   async function hubSnap() { const c = C(); if (!c || !c.user()) throw new Error('Inicia sesión para leer Nova Hub'); const d = await c.get('sala_ctx'); if (!d || !d.novahub) throw new Error('Nova Hub no está conectado: conéctalo en Memoria › Conexiones'); return d.novahub; }
@@ -248,7 +268,7 @@ ${r.perSymbol ? 'Por moneda: ' + r.perSymbol.map(p => `${base(p.symbol)} ${p.n} 
     return {text: `Lo último que entregó «${r.name}» (${ago2(r.at)}):\n${String(r.text).replace(/VEREDICTO:.*$/m, '').trim().slice(0, 3500)}`, summary: `${r.name} · ${ago2(r.at)}`, data: {sala: id}};
   }
   /* todas las que puede usar una sala propia */
-  const fuentes = {market, bots, web, novahub, agenda, github, radar, noticias, calendario, pendientes, revision, redes, clima, paginas, ias, sala};
+  const fuentes = {market, bots, web, novahub, agenda, github, radar, noticias, calendario, pendientes, revision, redes, clima, eventos, paginas, ias, sala};
 
   window.SalaTools = {fuentes, web, novahub, agenda, github, queryOf, candles, market, backtest, bots, parseSpec, checks, propose, sendProposal, mandaYa, buildProposal};
 })();

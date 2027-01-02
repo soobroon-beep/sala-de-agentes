@@ -5,10 +5,13 @@ name: Tus salas propias · 24/7
 on:
   schedule: [{cron: '3,33 * * * *'}]
   workflow_dispatch:
+    inputs:
+      ensayo: {description: 'Ensayo: crea salas de prueba con la IA y datos reales, sin tocar tu cuenta', type: boolean, default: false}
+      pedido: {description: 'Ensayo: solo este pedido (el registro es público, nada personal)', type: string, default: ''}
 permissions:
   contents: read
   id-token: write
-concurrency: {group: salas, cancel-in-progress: false}
+concurrency: {group: "${{ inputs.ensayo && 'salas-ensayo' || 'salas' }}", cancel-in-progress: false}
 jobs:
   salas:
     runs-on: ubuntu-latest
@@ -18,6 +21,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - name: Tus salas
+        if: ${{ !inputs.ensayo }}
         run: node server/salas.js
         env:
           GROQ_KEY: ${{ secrets.GROQ_KEY }}
+      - name: Ensayo
+        if: ${{ inputs.ensayo }}
+        run: node server/ensayo-salas.js
+        env:
+          GROQ_KEY: ${{ secrets.GROQ_KEY }}
+          PEDIDO: ${{ inputs.pedido }}

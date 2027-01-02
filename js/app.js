@@ -440,10 +440,18 @@
   /* Entregas de una sala: lo último que te dio el equipo, listo para leer */
   function entregaHTML(room) {
     if (live.running) { const P_ = pasosDe(live.events, true); return `<div class="ent-v"><i class="pz-pts"><u></u><u></u><u></u></i><h2>El equipo está trabajando</h2><p>${P_.length ? esc((room.agents.find(a => a.id === P_[P_.length - 1].de) || {}).name || '') + ' tiene el trabajo ahora.' : 'En un momento verás el primer avance.'}</p><a class="btn" href="#/sala/${encodeURIComponent(room.id)}/~flujo">Ver el flujo</a></div>`; }
-    let ev = live.events, rp = live.replay; if (!ev.length) { const u = lastRunOf(room.id); if (u) { ev = u.events || []; rp = u; } }
-    if (!ev.length) return `<div class="ent-0">${NB.html(room.agents[room.agents.length - 1].icon, 120, {k: 'e0'})}<h2>${room.kind === 'bots' ? 'Aquí llega el bot que diseñen' : 'Aquí llega lo que te entreguen'}</h2><p>${esc(room.desc || 'Encárgales un trabajo y el resultado aparece aquí.')}</p></div>`;
+    const sal0 = saludSala(room); let ev = live.events, rp = live.replay; if (!ev.length) { const u = lastRunOf(room.id); if (u) { ev = u.events || []; rp = u; } }
+    if (!ev.length) return `${sal0}<div class="ent-0">${NB.html(room.agents[room.agents.length - 1].icon, 120, {k: 'e0'})}<h2>${room.kind === 'bots' ? 'Aquí llega el bot que diseñen' : 'Aquí llega lo que te entreguen'}</h2><p>${esc(room.desc || 'Encárgales un trabajo y el resultado aparece aquí.')}</p></div>`;
     const g = live; live = Object.assign({}, live, {events: ev, replay: rp}); const res = resultHTML(); live = g; const m = ev.filter(e => e.type === 'msg').pop(), a = m && room.agents.find(x => x.id === m.agent), sal = ev.filter(e => e.type === 'salida');
-    return `<div class="ent"><header>${a ? av(a, 52) : ''}<div><h2>${esc((rp && rp.title) || (live.inputs && live.inputs.goal && clipS(live.inputs.goal, 90)) || 'Última entrega')}</h2><small>${a ? 'Te lo entrega ' + esc(a.name) + (rp ? ', ' : '') : ''}${rp ? ago(rp.at) : ''}</small></div></header>${res}${sal.map(evHTML).join('')}${m ? `<div class="ent-t txt">${md(m.text)}</div>` : ''}</div>`;
+    return `${sal0}<div class="ent"><header>${a ? av(a, 52) : ''}<div><h2>${esc((rp && rp.title) || (live.inputs && live.inputs.goal && clipS(live.inputs.goal, 90)) || 'Última entrega')}</h2><small>${a ? 'Te lo entrega ' + esc(a.name) + (rp ? ', ' : '') : ''}${rp ? ago(rp.at) : ''}</small></div></header>${res}${sal.map(evHTML).join('')}${m ? `<div class="ent-t txt">${md(m.text)}</div>` : ''}</div>`;
+  }
+  /* Si a una sala tuya le falta algo para trabajar: lo que se arregla solo con un toque y lo que te toca a ti, con su botón */
+  let conT = 0;
+  function saludSala(room) {
+    if (room.builtin || room.server || live.running || live.replay) return ''; const EC = window.SalaEncender, SV = window.SalaServidor, mal = room.agents.some(a => a.luz && (a.luz.st === 'mal' || (a.luz.st !== 'ok' && a.luz.v !== 2)));
+    if (SV && C.user() && Date.now() - conT > 6e4) { conT = Date.now(); SV.conexiones().then(() => paintPanel()).catch(() => {}); }
+    const P_ = SV && (room.salidas || []).length && (!C.user() || SV.con()) ? EC.pasos({sala: room, falta: SV.falta}).pasos : []; if (!mal && !P_.length) return '';
+    return `<section class="falta"><h3>Para que quede completa</h3><ol class="fb-pasos">${mal ? `<li><i>${ic('wand', 15)}</i><span><b>Un agente tuvo un detalle</b><small>Se revisa y se corrige sola. La versión anterior se guarda.</small></span><button type="button" class="btn sm pri" data-a="salaArregla" data-id="${esc(room.id)}">Arreglar</button></li>` : ''}${P_.map(p => `<li><i>${ic('open', 15)}</i><span><b>${esc(p.m)}</b><small>${esc(p.que || '')}</small></span>${p.hace ? `<button type="button" class="btn sm pri" data-a="salaPaso" data-h="${p.hace}">${{login: 'Entrar', push: 'Activar', hub: 'Conectar'}[p.hace]}</button>` : `<a class="btn sm pri" href="${esc(p.ir)}">Abrir</a>`}</li>`).join('')}</ol></section>`;
   }
   /* Ajustes de la sala: si trabaja sola, reglas de la sala y accesos */
   function ajustesSala(room) {
@@ -560,7 +568,7 @@
     const deps = {ai: E.meter(AI.chat, run), tools: Object.assign({}, T.fuentes, {backtest: T.backtest}), parseSpec: T.parseSpec, checks: T.checks, signal: ctrl.signal,
       propose: async ctx => { try { return await T.propose(ctx); } catch (e) { if (e.login) { live.ctx = ctx; return null; } throw e; } }};
     const ctx = await E.runRoom(withMem(room), inputs, deps, {emit});
-    live.ctx = ctx; live.running = false; PZ.composer(); syncBar();
+    live.ctx = ctx; live.running = false; if (ctx.sinAprobar) run.sinAprobar = true; PZ.composer(); syncBar();
     if (ctx.outcome === 'propuesta' && !ctx.proposal && ctx.pending) emit({type: 'note', text: 'Bot aprobado. Inicia sesión para que entre a la Liga.'});
     if (ctx.outcome === 'informe' && (room.salidas || []).length) { // lo que elegiste en «Entrega»
       emit({type: 'note', text: 'El equipo terminó. Ahora se hace lo que elegiste en Entrega.'}); if (live.room.id === room.id) paintPanel();
@@ -622,6 +630,8 @@
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
     if (a === 'login') { e.preventDefault(); try { await C.signIn(); } catch (er) { toast('No se pudo iniciar sesión'); } }
+    else if (a === 'salaArregla') { const r = S.rooms.find(x => x.id === b.dataset.id); if (r) window.SalaFabrica.repara(r); }
+    else if (a === 'salaPaso') { b.disabled = true; try { await window.SalaFabrica.hace(b.dataset.h); await window.SalaServidor.conexiones(true).catch(() => {}); paintPanel(); } catch (er) { b.disabled = false; toast(/^[A-ZÁÉÍÓÚ]/.test(er.message || '') && !/firebase/i.test(er.message) ? er.message : 'No se pudo. Inténtalo otra vez.'); } }
     else if (a === 'rmCoin') b.remove();
     else if (a === 'newSess') { if (live && live.running) return toast('El equipo ya está trabajando'); sessSheet(); }
     else if (a === 'ligaYa') { // sin esperar a la Liga
