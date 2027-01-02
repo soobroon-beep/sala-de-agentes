@@ -69,12 +69,14 @@ export async function groqJSON(key, system, user, o = {}) {
     catch (e2) { throw new Error(e.message + ' · ' + e2.message); }
   }
 }
-async function groqJSON0(key, system, user, {temperature = .5, max = 2500, fetchFn = fetch, maxWaitMs = 60e3, effort = 'low', prefer = ''} = {}) {
+/* maxReq: cuántas veces insiste en total. Cloudflare gratis da 50 conexiones por vuelta: sin tope, con la IA saturada se las acababa y el aviso ya no salía */
+async function groqJSON0(key, system, user, {temperature = .5, max = 2500, fetchFn = fetch, maxWaitMs = 60e3, maxReq = Infinity, effort = 'low', prefer = ''} = {}) {
   if (!key) throw new Error('Falta la llave de la IA (GROQ_KEY)');
-  let list = await groqModels(key, fetchFn); const t0 = Date.now(); let last = '';
+  let list = await groqModels(key, fetchFn); const t0 = Date.now(); let last = '', req = 0;
   if (prefer) { const see = prefer === 'qwen' ? await groqVision(key, fetchFn) : [prefer]; list = [...see.slice(0, 1), ...list.filter(m => !see.includes(m))]; }
   for (const model of list) {
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (++req > maxReq) break;
       const body = {model, temperature, max_tokens: max, messages: [{role: 'system', content: system + (attempt === 2 ? '\nResponde ÚNICAMENTE con el objeto JSON, sin texto antes ni después.' : '')}, {role: 'user', content: user}]};
       if (attempt < 2) body.response_format = {type: 'json_object'};
       if (/gpt-oss/.test(model)) body.reasoning_effort = effort; else if (/qwen/.test(model) && prefer) body.reasoning_effort = 'none';

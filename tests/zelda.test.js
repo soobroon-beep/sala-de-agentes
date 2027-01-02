@@ -102,6 +102,14 @@ test('un día completo: no se calla entre resúmenes, lo pospuesto regresa a su 
     const h = log.slice(0, -1).map(x => +x.slice(0, 2) * 60 + +x.slice(3, 5)); assert.ok(h.every((x, i) => !i || x - h[i - 1] <= 180), 'nunca más de 3 h en silencio durante el día: ' + log.join(' | '));
   } finally { m.fin(); }
 });
+test('con la IA saturada y correos nuevos el resumen sale igual (50 conexiones por vuelta)', async t => {
+  const nueve = Date.parse('2027-01-14T09:00:00-06:00'); reloj(t, nueve - H); const m = await mundo(), base = globalThis.fetch; try {
+    await m.api('start', {}); const In = m.U + 'personal_in', mails = Array.from({length: 12}, (_, i) => ({id: 'abcdef1234' + (10 + i), at: nueve - 2 * H + i, from: 'P' + i, dom: 'x.com', subject: 'Pregunta', snip: 'hola'}));
+    m.store.set(In, Object.assign({}, m.store.get(In), {beat_gmail: nueve - 6e4, gmail: JSON.stringify({items: mails}), mio_a: {id: 'mio_a', t: 'Comprar guantes', due: 0, at: nueve - H}})); let n = 0;
+    globalThis.fetch = async (u, o) => { if (++n > 50) throw new Error('Too many subrequests'); if (String(u).endsWith('/models')) return new Response(JSON.stringify({data: ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'qwen/qwen3-32b', 'llama-3.1-8b-instant'].map(id => ({id}))})); if (String(u).includes('groq.com')) throw new Error('caída'); return base(u, o); };
+    t.mock.timers.setTime(nueve); const d = await m.Z.vuelta(m.env, m.deps); assert.match(m.pushes.at(-1).title, /Buenos días/); assert.ok(d.sent['2027-01-14 09:00']); assert.ok(n <= 35, n + ' conexiones');
+  } finally { globalThis.fetch = base; m.fin(); }
+});
 test('recordar entre resúmenes se puede apagar y si el celular no lo recibe no cuenta como dicho', async t => {
   const Z = await load(), it = [{id: 'mio_x', k: 'mio', t: 'X'}], a = Date.parse('2027-01-14T11:30:00-06:00'), z = {ultimo: a - 3 * H, rep: {}, sent: {}};
   assert.equal(Z.cleanCfg({}).cada, 2); assert.equal(Z.cleanCfg({cada: 0}).cada, 0); assert.equal(Z.cleanCfg({cada: 9}).cada, 2);
