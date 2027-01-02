@@ -18,7 +18,7 @@
   const mxn = n => '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2}), t12 = s => { const [h, m] = s.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'a. m.' : 'p. m.'}`; };
   const P = {ok: 'M5 12.5l4.5 4.5L19 7.5', clock: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', wand: 'M5 19L16 8M14 4v3M12.5 5.5h3M19 10v3M17.5 11.5h3', open: 'M14 5h5v5M19 5l-8 8M10 6H6v12h12v-4', x: 'M6 6l12 12M18 6L6 18', re: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6', back: 'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10'};
   const ic = (k, s = 17) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[k]}"/></svg>`;
-  let S = null, err = '', busy = '', tab = '', sheet = null, code = '', telling = '', shown = false;
+  let S = null, err = '', busy = '', tab = '', sheet = null, code = '', telling = '', shown = false, hazloYa = '';
   try { S = JSON.parse(localStorage.getItem(KEEP) || 'null'); } catch {}
 
   async function api(op, body) {
@@ -105,7 +105,7 @@
   }
   async function load(q) { try { await api('state'); err = ''; } catch (e) { err = e.message; } if (!q || !sheet) paint(); }
   async function doing(k, f) { if (busy) return; busy = k; err = ''; paint(); try { await f(); } catch (e) { if (sheet) { sheet.err = e.message; toast(e.message); } else err = e.message; } busy = ''; paint(); }
-  function render(view, h) { tab = TABS.some(t => t[0] === h[0]) ? h[0] : ''; if (sheet) sheet = null; paint(); C.init().then(() => { paint(); if (C.user()) { load(true); if (window.SalaExito.pushKeep) window.SalaExito.pushKeep(); } }); }
+  function render(view, h) { tab = TABS.some(t => t[0] === h[0]) ? h[0] : ''; if (sheet) sheet = null; if (hazloYa) { const i = items().find(x => x.id === hazloYa); hazloYa = ''; if (i) sheet = {k: 'draft', i}; } paint(); C.init().then(() => { paint(); if (C.user()) { load(true); if (window.SalaExito.pushKeep) window.SalaExito.pushKeep(); } }); }
   async function copy(t) { try { await navigator.clipboard.writeText(t); return true; } catch { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); return ok; } }
   async function setSt(id, s, u) { const i = items().find(x => x.id === id); if (!i) return; const prev = [i.st, i.until]; i.st = s; i.until = u || 0; paint(); try { await api('act', {id, s, u}); } catch (e) { [i.st, i.until] = prev; paint(); toast(e.message); return; }
     if (s !== 'open') toast(s === 'done' ? 'Hecho' : 'Te lo recuerdo después', () => setSt(id, 'open')); }
@@ -142,7 +142,17 @@
   const fuentes = () => { const st = day().st || {}; return `<section class="eq-x"><h3>De dónde leen</h3><ul class="eq-f">${Object.keys(SRC).map(k => `<li class="${st[k] || 'off'}"><i></i><b>${SRC[k]}</b><span>${STX[st[k] || 'off']}</span></li>`).join('')}</ul><a class="btn sm" href="#/zelda/conexiones">Ver conexiones</a></section>`; };
   const equipoMas = () => { if (!C.user() || !S || !S.setup) return ''; const e = equipo(); return fuentes() + `<div class="zd">${e.slice(e.indexOf('<section class="z-bere"'))}</div>`; };
   const contexto = () => { const L = open().filter(i => i.a !== 'sofia').slice(0, 12); return L.length ? `Pendientes abiertos: ${L.map(i => `${by(i.a).name}: ${i.t}`).join('; ')}. (Los de dinero no se te muestran: se ven en Entregas.)` : ''; }; // lo de dinero nunca va a una IA
-  const lista = () => C.user() && S && S.setup ? top().map(i => ({t: i.t, s: by(i.a).name + ', ' + by(i.a).role.toLowerCase(), h: '#/zelda'})) : [];
-  window.SalaDia = {lista, avisos: () => C.user() && S && S.setup ? open().length : 0, equipoMas, contexto, accion: () => C.user() && S && S.setup ? `<button type="button" class="btn sm" data-z="run" ${busy === 'run' ? 'disabled' : ''}>${ic('re', 15)}<span>${busy === 'run' ? 'Revisando…' : 'Revisar ahora'}</span></button>` : '',
+  /* ── resolver desde el inicio y «Por revisar» (js/revisar.js) ── */
+  const bt = (a, t, o) => `<button type="button" class="btn sm ${(o || {}).p ? 'pri' : ''}" data-pe="${a}" ${(o || {}).x ? `data-x="${esc(o.x)}"` : ''} ${(o || {}).ya ? 'data-seguro="1"' : ''}>${t}</button>`;
+  const guarda = () => { try { localStorage.setItem(KEEP, JSON.stringify(S)); } catch {} }, duda = i => /^¿Reconoces/.test(i.t);
+  const lista = () => { if (!C.user() || !S || !S.setup) return []; const T = top(), ids = new Set(T.map(i => i.id)); return T.concat(open().filter(i => !ids.has(i.id))).map(i => { const a = by(i.a); return {k: i.id, t: i.t, s: `${a.name}, ${a.role.toLowerCase()}${i.back ? '. Lo habías pospuesto' : ''}`, icon: a.icon, c: a.color, ac: duda(i) ? [['done', 'Sí, fui yo', 'ok'], ['no', 'No fui yo', 'x']] : [['done', i.no ? 'Ya lo reporté' : 'Hecho', 'ok'], ['abre', 'Después', 'clock']]}; }); };
+  const ver = id => { const i = items().find(x => x.id === id); if (!i) return ''; const fuera = i.url && !/^#/.test(i.url); return `${i.n ? `<p>${esc(i.n)}</p>` : ''}<div class="pe-g"><small>Recordármelo después</small><div>${laters().map(([t, u]) => bt('snooze', t, {x: u})).join('')}</div></div>${i.do === 'reply' || i.do === 'plan' || i.url ? `<div class="pe-b">${i.do === 'reply' || i.do === 'plan' ? bt('hazlo', i.do === 'plan' ? 'Que Zelda arme el plan' : 'Que Zelda lo escriba') : ''}${i.url ? `<a class="btn sm" href="${esc(i.url)}" ${fuera ? 'target="_blank" rel="noopener"' : ''}>Abrir</a>` : ''}</div>` : ''}`; };
+  async function resuelve(id, a, x) {
+    const i = items().find(q => q.id === id); if (!i) throw new Error('Ese pendiente ya no está'); if (a === 'hazlo') { hazloYa = id; location.hash = '#/zelda'; return {ir: 1}; }
+    const s = a === 'no' ? 'no' : a, u = a === 'snooze' ? +x : 0, antes = [i.st, i.until], pon = async (st, un, mando) => { await api('act', {id, s: mando, u: un}); const q = items().find(z => z.id === id); if (q) { q.st = st; q.until = un; } guarda(); if (mando === 'no' || antes.no) await api('state').catch(() => {}); }; antes.no = s === 'no';
+    await pon(s === 'no' ? 'open' : s, u, s); return {msg: s === 'done' ? (duda(i) ? 'Anotado: fuiste tú' : 'Hecho') : s === 'no' ? 'Lo dejé hasta arriba: repórtalo a tu banco' : 'Te lo recuerdo después', vuelve: s === 'no', undo: () => pon('open', 0, 'open')};
+  }
+  let freA = 0; const fresca = async () => { await C.init(); if (!C.user() || Date.now() - freA < 25e3) return; freA = Date.now(); await api('state'); };
+  window.SalaDia = {lista, ver, resuelve, fresca, avisos: () => C.user() && S && S.setup ? open().length : 0, equipoMas, contexto, accion: () => C.user() && S && S.setup ? `<button type="button" class="btn sm" data-z="run" ${busy === 'run' ? 'disabled' : ''}>${ic('re', 15)}<span>${busy === 'run' ? 'Revisando…' : 'Revisar ahora'}</span></button>` : '',
     async anota(text) { const r = await api('add', {text}); paint(); return r.added ? (r.added === 1 ? 'Anotado. Ya está en tus pendientes.' : `Anoté ${r.added} pendientes.`) : 'No encontré nada por hacer en lo que escribiste.'; }, team: AG, render, refugio, resumen: () => S && S.setup ? (open().length ? `${open().length} ${open().length === 1 ? 'cosa pendiente' : 'cosas pendientes'} ahora` : 'Estás al corriente') : ''};
 })();

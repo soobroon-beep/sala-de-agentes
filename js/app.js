@@ -67,7 +67,7 @@
   /* ───────── Cuenta ───────── */
   function paintAcct() {
     const u = C.user(), b = $('#acct');
-    b.innerHTML = u ? (u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc((u.displayName || u.email || '?')[0])}</span>`) : '<svg class="acct-ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.6 4.5-5 8-5s6.4 1.4 8 5"/></svg><span class="acct-in">Iniciar sesión</span>';
+    b.innerHTML = u ? (u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer"><span class="acct-n">${esc(u.displayName || u.email || 'Tu cuenta')}</span>` : `<span>${esc((u.displayName || u.email || '?')[0])}</span>`) : '<svg class="acct-ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.6 4.5-5 8-5s6.4 1.4 8 5"/></svg><span class="acct-in">Iniciar sesión</span>';
     b.title = u ? `${u.displayName || u.email} · tocar para cerrar sesión` : 'Inicia sesión con Google (la misma cuenta de VORTEX)';
   }
   $('#acct').onclick = async () => { try { if (C.user()) { if (confirm('¿Cerrar sesión?')) await C.signOut(); } else await C.signIn(); } catch (e) { toast('No se pudo iniciar sesión: ' + (e.code || e.message)); } };
@@ -113,16 +113,16 @@
     return out;
   }
   /* Lo que espera algo de ti, de todas las salas */
-  const porRevisar = () => [['zelda', 'SalaDia'], ['nahual', 'SalaNahual'], ['vortex', 'SalaVortex'], ['exito', 'SalaExito']].map(([k, m]) => ({k, r: (spaces().find(x => x.r.id === (k === 'vortex' ? 'vortexredes' : k)) || {}).r, L: window[m] && window[m].lista ? window[m].lista() : []})).concat([{k: 'rev', r: R.REVISION, L: appIssues().filter(i => !i.tuyo).slice(0, 6).map(i => ({t: i.kind.label + ' en ' + i.groupName, s: (SEV[i.sev] || SEV.media)[0], h: '#/sala/' + R.REVISION.id}))}]).filter(x => x.r && x.L.length);
-  const filaPend = (x, k) => `<a class="pr-i" href="${esc(x.h)}"><span><b>${esc(clipS(x.t, 90))}</b><small>${esc(x.s)}</small></span>${PZ.ic('flecha', 17)}</a>`;
+  const porRevisar = () => [['zelda', 'SalaDia'], ['nahual', 'SalaNahual'], ['vortex', 'SalaVortex'], ['exito', 'SalaExito']].map(([k, m]) => ({k, m: window[m], r: (spaces().find(x => x.r.id === (k === 'vortex' ? 'vortexredes' : k)) || {}).r, L: window[m] && window[m].lista ? window[m].lista() : []})).concat([{k: 'rev', r: R.REVISION, L: appIssues().filter(i => !i.tuyo).slice(0, 6).map(i => ({t: i.kind.label + ' en ' + i.groupName, s: (SEV[i.sev] || SEV.media)[0], h: '#/sala/' + R.REVISION.id}))}]).filter(x => x.r && x.L.length);
+  const frasePend = np => { const sp = spaces(), solos = sp.filter(x => x.badge[1]).length; return np ? `Hay ${np === 1 ? 'una cosa que espera' : np + ' cosas que esperan'} algo de ti.` : `${solos} de tus ${sp.length} equipos trabajan solos en este momento.`; };
   function home() {
-    paintNav(); const sp = spaces(), solos = sp.filter(x => x.badge[1]).length, pr = porRevisar(), np = pr.reduce((n, g) => n + g.L.length, 0), h = new Date().getHours(), sal = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+    paintNav(); const sp = spaces(), h = new Date().getHours(), sal = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
     view.innerHTML = `<section class="home">
       <div class="hi"><div class="hi-bg" aria-hidden="true"><i style="background-image:url(refugio/cielo.webp?v=2)"></i><i style="background-image:url(refugio/monte.webp?v=2)"></i><img src="refugio/cuarto.webp?v=2" alt="" loading="eager"></div>
         <div class="hi-f"><zelda-bot view="full" k="inicio" play style="width:var(--hs);height:var(--hs)"></zelda-bot></div>
-        <div class="hi-t"><h1>${sal}, Víctor</h1><p>${np ? `Hay ${np === 1 ? 'una cosa que espera' : np + ' cosas que esperan'} algo de ti.` : `${solos} de tus ${sp.length} equipos trabajan solos en este momento.`}</p>
+        <div class="hi-t"><h1>${sal}, Víctor</h1><p id="hiN">${frasePend(PE.total())}</p>
           <form class="hi-in" id="hiAsk"><input name="t" autocomplete="off" maxlength="300" placeholder="Quiero una sala que…" aria-label="Dile a Zelda qué sala quieres"><button class="btn pri" type="submit" aria-label="Crear con Zelda"><span>Crear sala</span>${ic('send', 19)}</button></form></div></div>
-      ${pr.length ? `<div class="sec-h"><h2>Por revisar</h2><a href="#/pendientes">Ver todo</a></div><div class="pr-g">${pr.slice(0, 4).map(g => `<article style="--c:${g.r.color}"><header>${av(g.r, 40)}<b>${esc(g.r.name)}</b><i>${g.L.length}</i></header>${g.L.slice(0, 2).map(filaPend).join('')}</article>`).join('')}</div>` : ''}
+      <div id="peIn" class="pe" data-modo="inicio" data-cel="${innerWidth <= 640 ? 1 : ''}">${PE.html('inicio')}</div>
       <div class="sec-h sec-s"><h2>Tus salas</h2><a href="#/editor/nueva">${ic('plus', 15)}Armar una paso a paso</a></div>
       <div class="crews">${sp.map(({r, href, badge, lr, sub, n}) => { const o = lr && (OUT[lr.outcome] || [lr.outcome || '', '']); return `<a class="crew-c" href="${href}" style="--c:${r.color}">
           <span class="badge ${badge[1] ? 'live' : ''}">${badge[1] ? '<i class="ld"></i>' : ''}${badge[1] ? '<span class="bg-s">Sola, </span>' : ''}${esc(badge[1] ? badge[0] : 'Cuando la pides')}</span>${n ? `<span class="cc-n" aria-label="${n} por ver">${n}</span>` : ''}
@@ -132,9 +132,9 @@
         <a class="crew-c crew-new" href="#/editor/nueva"><i>${ic('plus', 26)}</i><b>Nueva sala</b></a></div></section>`;
   }
   function pendientes() {
-    const pr = porRevisar(); paintNav();
-    view.innerHTML = `<section class="hist pend"><div class="pg-h"><h1>Por revisar</h1><p>${pr.length ? 'Lo que espera algo de ti, de todas tus salas.' : ''}</p></div>${pr.length ? `<div class="pr-g uno">${pr.map(g => `<article style="--c:${g.r.color}"><header>${av(g.r, 46)}<b>${esc(g.r.name)}</b><i>${g.L.length}</i></header>${g.L.map(filaPend).join('')}</article>`).join('')}</div>` : `<div class="pend-0">${NB.html('prisma', 120, {k: 'p0', mood: 'happy'})}<h2>Estás al corriente</h2><p>Cuando una sala necesite algo de ti, aparece aquí.</p></div>`}</section>`;
+    paintNav(); view.innerHTML = `<section class="hist pend"><div class="pg-h"><h1>Por revisar</h1><p>Lo que espera algo de ti. Resuélvelo aquí mismo; toca cualquiera para verlo completo.</p></div><div class="pe" data-modo="todo">${PE.html('todo')}</div></section>`; PE.fresca();
   }
+  const PE = window.SalaRevisar; PE.init({grupos: porRevisar, cara: r => `<img src="${r.zelda ? 'zelda/zelda-full.webp' : NB.img(cara(r))}" alt="">`, cambio: () => { paintNav(); const p = $('#hiN'); if (p) p.textContent = frasePend(PE.total()); if (/^#?\/?$/.test(location.hash)) for (const x of spaces()) { const c = $(`.crew-c[href="${x.href}"] .cc-n`); if (c) { c.textContent = x.n || ''; c.hidden = !x.n; } } }});
 
   function autoStrip() { // Taller automático: crea y prueba bots solo, cada 3 h, aunque no abras la app
     const c = autoCfg(), a = SRV.auto, st = a && a.status || {};
@@ -673,7 +673,7 @@
     else if (h[0] === 'revision') { revision(null); pullServer(); }
     else if (h[0] === 'memoria') memHome();
     else if (h[0] === 'editor') ED.abrir(h[1] || 'nueva', h[2]);
-    else { home(); pullServer(); }
+    else { home(); PE.fresca(); pullServer(); }
     paintNav(); clearInterval(navT); navT = setInterval(() => { if (!document.hidden) paintNav(); }, 5000);
   }
   PZ.init({view, cara: k => { const x = spaces().find(x => x.r.id === (k === 'vortex' ? 'vortexredes' : k)); return x && (x.r.zelda ? 'zelda' : cara(x.r)); }, datos: () => S, guarda: save, md});
