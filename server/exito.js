@@ -425,7 +425,7 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
         p.trail = trail;
         if (st.carrusel && p.kind !== 'reel') p.kind = 'post';
         const dir = fs.mkdtempSync(path.join(TMP, id.slice(0, 20) + '-'));
-        const clips = []; for (const [k, f] of piece.files.entries()) { const ext = (String(f.name || '').match(/\.[a-z0-9]+$/i) || [isVid(f) ? '.mp4' : '.jpg'])[0]; clips.push(Object.assign({}, f, {file: await driveGet(f.driveId, path.join(dir, k + ext))})); }
+        const clips = []; for (const [k, f] of piece.files.entries()) { const ext = (String(f.name || '').match(/\.[a-z0-9]+$/i) || [isVid(f) ? '.mp4' : '.jpg'])[0]; clips.push(Object.assign({}, f, {k0: f.name + '|' + f.size, file: await driveGet(f.driveId, path.join(dir, k + ext))})); }
         for (const [k, cl] of clips.entries()) { // todo a formatos que cualquier editor lee
           try { if (isVid(cl)) { cl.file = normVideo(cl.file, path.join(dir, `n${k}.mp4`)); cl.type = 'video/mp4'; cl.name = `clip${k + 1}.mp4`; } else if (isImg(cl) && !/\.jpe?g$/i.test(cl.file)) { cl.file = normPhoto(cl.file, path.join(dir, `n${k}.jpg`)); cl.type = 'image/jpeg'; cl.name = `foto${k + 1}.jpg`; } }
           catch (e) { log(`  no pude leer «${clip(cl.name, 40)}»: se omite`); cl.bad = true; }
@@ -497,6 +497,7 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
           media.push({type: 'video', voz, musica: renderInfo ? !!renderInfo.trae : false, url: await putMedia(`${id}-v${tag}.mp4`, out, 'video/mp4'), secs: Math.round(durOf(out)), thumb: await putMedia(`${id}-t${tag}.jpg`, th, 'image/jpeg'), cover: cover ? await putMedia(`${id}-c${tag}.jpg`, cover, 'image/jpeg') : '', coverAt, coverMode});
           p._mel = mel; p._dur = durOf(out);
         } else {
+          if (pr && pr.foto && pr.foto.tipo) { try { const im = clips.filter(isImg), ed = require('./fotos').juego(im.map(x => ({file: x.file, k: x.k0 || x.name + '|' + x.size})), pr.foto, log); im.forEach((x, k) => { x.file = ed[k]; }); log('  fotos con su edición (' + pr.foto.tipo + ')'); } catch (e) { log('  fotos sin editar: ' + clip(e.message, 100)); } } // las mismas que ve en el Taller
           for (const [k, cl] of clips.entries()) {
             if (isImg(cl)) { const o = igPhoto(cl.file, path.join(dir, `p${k}.jpg`)); media.push({type: 'image', url: await putMedia(`${id}-p${k}-${Date.now().toString(36)}.jpg`, o, 'image/jpeg')}); }
             else { const o = igVideo(cl.file, path.join(dir, `v${k}.mp4`)); media.push({type: 'video', url: await putMedia(`${id}-v${k}-${Date.now().toString(36)}.mp4`, o, 'video/mp4')}); }

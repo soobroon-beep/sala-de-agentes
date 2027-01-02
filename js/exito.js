@@ -141,6 +141,7 @@
     if (!hay || upl !== u) return; guardaLista(); suave(paint); if (!u.busy && (hasDrive() || (fijo() && await deServidor()))) send(u.pid);
   }
   function reanuda() { // al abrir el Taller, aunque no entres al proyecto
+    if (GU && loaded) { const q = projs().find(p => p.foto && p.foto.tipo && Date.now() - (p.at || 0) < 30 * 864e5 && (p.foto.n || 0) < fotosDe(p).length); if (q) FOT.anda(q.id); }
     if (upl || !loaded) return; const p = projs().find(p => { const b = borr(p.id); return b && b.files && b.files.some(x => !x.id); }); if (p) rescata(p.id);
   }
   let notas = new Set(), notaT = 0, histT = 0, histPid = '';
@@ -464,7 +465,7 @@
   { const old = document.getElementById('exito-css'); if (old) old.remove(); const el = document.createElement('style'); el.id = 'exito-css'; el.textContent = CSS; document.head.appendChild(el); }
   /* ───────── El guía (solo dentro de INKBOT, guia.js): el gato dice qué toca y cada pantalla enseña una cosa a la vez ───────── */
   const GU = INK && INK.guiaHTML && INK.elige && INK.mas ? INK : null, ir = h => `data-a="exIr" data-h="#/exito/${h}"`, plu = (n, a, b) => n + ' ' + (n === 1 ? a : b);
-  const PQ = [['¿Cuál es la historia?', 'dónde fue y por qué lo eligió'], ['¿Qué debe decir la voz?', 'vacío: el equipo lo escribe'], ['¿Cuánto dura?', 'o que se ajuste sola']];
+  const PQ = [['¿Cuál es la historia?', 'dónde fue y por qué lo eligió'], ['¿Qué debe decir la voz?', 'vacío: el equipo lo escribe'], ['¿Cuánto dura?', 'o que se ajuste sola'], ['¿Es a color o en tinta negra?', 'así edito tus fotos']];
   let pasoQ = 0;
   function dice() {
     if (!C || !C.user()) return {t: 'Entra con tu cuenta', s: 'Es una sola vez'};
@@ -474,11 +475,13 @@
       const p = projById(sub2); if (!p || p.deleted) return {t: 'Ese proyecto ya no existe'};
       const u = upl && upl.pid === sub2 ? upl : null, tot = PQ.length + 2, pc = ps.filter(x => x.s.projectId === sub2), r = pc.filter(needsYou).length;
       if (pasoN === 1) return {t: PQ[pasoQ][0], s: `Pregunta ${pasoQ + 1} de ${tot} · ${PQ[pasoQ][1]}`, p: (pasoQ + 1) / tot};
-      if (pasoN === 2) return u && u.busy ? {t: 'Estoy subiendo tus archivos', s: 'Por ahora no hagas nada. En un momento te digo qué sigue', modo: 'piensa', p: 4 / tot} : u && u.files.some(falta) ? {t: 'Ya casi. Súbelos', s: 'Son ' + plu(u.files.filter(falta).length, 'archivo', 'archivos'), p: 4 / tot} : u && u.files.some(f => f.ghost) ? {t: 'Me falta un poco', s: 'El celular soltó algunos archivos, elígelos otra vez', p: 4 / tot} : u && u.files.some(sinD) ? {t: 'Ya subieron. ¿Qué se ve en cada uno?', s: 'Escríbelo con calma, se guarda solo', p: 4 / tot} : u && u.files.length ? {t: 'Ya tengo todo', s: 'Toca «Ya describí todo» y el equipo empieza', p: 1} : {t: 'Sube tus videos y fotos', s: `Pregunta 4 de ${tot} · en el orden en que pasó`, p: 4 / tot};
+      if (pasoN === 2) return u && u.busy ? {t: 'Estoy subiendo tus archivos', s: 'Por ahora no hagas nada. En un momento te digo qué sigue', modo: 'piensa', p: (tot - 1) / tot} : u && u.files.some(falta) ? {t: 'Ya casi. Súbelos', s: 'Son ' + plu(u.files.filter(falta).length, 'archivo', 'archivos'), p: (tot - 1) / tot} : u && u.files.some(f => f.ghost) ? {t: 'Me falta un poco', s: 'El celular soltó algunos archivos, elígelos otra vez', p: (tot - 1) / tot} : u && u.files.some(sinD) ? {t: 'Ya subieron. ¿Qué se ve en cada uno?', s: 'Escríbelo con calma, se guarda solo', p: (tot - 1) / tot} : u && u.files.length ? {t: 'Ya tengo todo', s: 'Toca «Ya describí todo» y el equipo empieza', p: 1} : {t: 'Sube tus videos y fotos', s: `Pregunta ${tot - 1} de ${tot} · en el orden en que pasó`, p: (tot - 1) / tot};
+      if (pasoN === 3) { const d = datoFot(p), t = p.foto || {}; return !t.tipo ? {t: PQ[3][0], s: d.n === 1 ? 'Así edito tu foto' : `Así edito tus ${d.n} fotos, todas iguales`, p: 5 / (tot + 1)} : d.va ? {t: 'Estoy editando tus fotos', s: d.ok ? `Van ${d.ok} de ${d.n}, todas con la misma edición` : 'Veo la luz de todas para que salgan iguales', modo: 'piensa', p: (d.ok + .3) / d.n} : d.fin ? (t.baja || 0) >= (t.lista || 1) ? {t: 'Ya las tienes en tu celular', s: 'Solo falta publicarlas', p: 1} : {t: d.ok === 1 ? 'Tu foto está lista' : 'Tus fotos están listas', s: 'Tócalas para verlas en grande y elige si llevan la luz de fondo', p: 1, modo: 'listo'} : {t: 'No pude abrir tus fotos', s: 'Intenta otra vez', p: 5 / (tot + 1)}; }
       return r ? {t: r === 1 ? 'Tu video está listo' : 'Tienes ' + r + ' listos', s: 'Míralo y dime sí o no', p: 1, modo: 'listo'} : pc.some(x => x.s.status === 'publicado') || pc.some(isProg) ? {t: 'Todo en orden', s: 'Ya dijiste que sí, sale solo', p: 1} : {t: 'El equipo está trabajando', s: 'Te aviso en cuanto quede', p: 1};
     }
+    const fl = fotosListas()[0];
     return {
-      '': rev.length ? {t: rev.length === 1 ? 'Tienes un video por revisar' : 'Tienes ' + rev.length + ' videos por revisar', s: 'Solo dime sí o no'} : tu ? {t: tu === 1 ? 'Un cliente te espera' : tu + ' clientes te esperan', s: 'Sofi ya les preguntó todo'} : prog[0] ? {t: 'Todo va bien', s: 'Lo siguiente sale ' + when(prog[0].s.when), p: 1} : {t: 'Sube un tatuaje', s: 'El equipo lo edita y tú solo apruebas'},
+      '': fl ? {t: fl.foto.n === 1 ? 'Tu foto está lista' : 'Tus fotos están listas', s: fl.name + ', lista' + (fl.foto.n === 1 ? '' : 's') + ' para guardar'} : rev.length ? {t: rev.length === 1 ? 'Tienes un video por revisar' : 'Tienes ' + rev.length + ' videos por revisar', s: 'Solo dime sí o no'} : tu ? {t: tu === 1 ? 'Un cliente te espera' : tu + ' clientes te esperan', s: 'Sofi ya les preguntó todo'} : prog[0] ? {t: 'Todo va bien', s: 'Lo siguiente sale ' + when(prog[0].s.when), p: 1} : {t: 'Sube un tatuaje', s: 'El equipo lo edita y tú solo apruebas'},
       proyectos: {t: projs().length ? '¿Qué tatuaje trabajamos?' : '¿Qué tatuaje es el primero?', s: projs().length ? 'Abre uno o empieza otro' : 'Ponle nombre y seguimos'},
       revisar: rev.length ? {t: '¿Te gusta este?', s: rev.length === 1 ? 'Si dices sí, se publica a la mejor hora' : `Tienes ${rev.length} por revisar, van uno por uno`} : {t: 'Nada por revisar', s: prog.length ? plu(prog.length, 'video programado', 'videos programados') : 'Te aviso cuando haya algo listo', p: 1},
       semana: prog[0] ? {t: 'Esto es lo que sigue', s: plu(prog.length, 'publicación programada', 'publicaciones programadas')} : {t: 'No hay nada programado', s: 'Dile que sí a un video y aparece aquí'},
@@ -518,6 +521,7 @@
     const nRev = ps.filter(needsYou).length, tu = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length;
     if (GU) {
       const eq = g => `<ul class="x-trail">${TEAM.filter(a => a.g === g).map(a => `<li>${av(a, 64)}<div><b>${a.name} · ${a.role}</b><span class="x-m">${a.what}</span></div></li>`).join('')}</ul>`, op = [];
+      fotosListas().slice(0, 2).forEach(f => op.push({ic: 'foto', t: f.foto.n === 1 ? 'Guardar tu foto' : 'Guardar tus fotos', s: f.name, n: f.foto.n, at: ir('proyectos/' + f.id + '/fotos')}));
       if (nRev) op.push({ic: 'ok', t: 'Revisar', s: 'Dime sí o no', n: nRev, at: ir('revisar')});
       op.push({ic: 'subir', t: 'Subir un tatuaje', s: 'Clips y fotos, uno por proyecto', at: ir('proyectos')}); if (!nRev) op.push({ic: 'cal', t: 'Ver lo programado', s: next ? when(next.s.when) : 'Todavía nada', at: ir('semana')});
       op.push({ic: 'chat', t: 'Mis clientes', s: tu ? 'Te toca contestar' : 'Sofi los atiende', n: tu, at: ir('clientes')}); if (nRev) op.push({ic: 'cal', t: 'Ver lo programado', s: next ? when(next.s.when) : 'Todavía nada', at: ir('semana')});
@@ -553,7 +557,7 @@
   function vProyectos() {
     const ps = projs().sort((a, b) => (b.at || 0) - (a.at || 0));
     const line = p => { const pc = pieces().filter(x => x.s.projectId === p.id), rev = pc.filter(needsYou).length, pub = pc.filter(x => x.s.status === 'publicado').length, wk = pc.filter(x => ['nuevo', 'editando'].includes(x.s.status)).length, nf = (p.files || []).filter(f => !f.deleted).length;
-      return `<a class="ex-proj" href="#/exito/proyectos/${p.id}"><span class="ex-pe">${firma(p)}</span><div><b>${esc(p.name)}</b><small>${[nf ? nf + (nf === 1 ? ' archivo' : ' archivos') : 'Sin material', wk ? 'editando…' : '', pub ? pub + (pub === 1 ? ' publicado' : ' publicados') : ''].filter(Boolean).join(' · ')}</small>${rev ? `<small><em>${rev} por revisar</em></small>` : ''}</div><span>›</span></a>`; };
+      return `<a class="ex-proj" href="#/exito/proyectos/${p.id}"><span class="ex-pe">${firma(p)}</span><div><b>${esc(p.name)}</b><small>${[nf ? nf + (nf === 1 ? ' archivo' : ' archivos') : 'Sin material', wk ? 'editando…' : '', pub ? pub + (pub === 1 ? ' publicado' : ' publicados') : ''].filter(Boolean).join(' · ')}</small>${rev ? `<small><em>${rev} por revisar</em></small>` : ''}${fotosListas().includes(p) ? `<small><em>${p.foto.n === 1 ? '1 foto lista' : p.foto.n + ' fotos listas'}</em></small>` : ''}</div><span>›</span></a>`; };
     const nv = borr('nuevo') || {}, form = `<label class="x-f"><span>Nombre</span><input class="in" data-a="exPName" placeholder="Ej. Koi en antebrazo" value="${esc(nv.n || '')}"></label>
       <label class="x-f"><span>¿Cuál es la historia?</span><small>Dónde fue, quién es el cliente y por qué eligió ese tatuaje.</small><textarea class="in" rows="4" data-a="exPAbout" placeholder="${EJ_H}">${esc(nv.t || '')}</textarea></label>
       <label class="x-f"><span>¿Qué quieres que narre la voz?</span><small>De qué va el video y qué datos debe decir.</small><textarea class="in" rows="4" data-a="exPNarra" placeholder="${EJ_N}">${esc(nv.v || '')}</textarea></label>
@@ -642,9 +646,10 @@
   }
   function proyectoPasos(p, u, files, pc, left, ghosts, vid, hb) {
     const id = p.id, about = hb ? hb.t : p.about || '', nb = borr(HN(id)), narra = nb ? nb.t : p.narra || '', rev = pc.filter(needsYou).length, subio = files.length > 0 && !u.busy && !left && !ghosts, mk = u.busy ? '' : makingCard(p);
-    if (pasoP !== id) { pasoP = id; pasoDe = 0; pasoQ = 0; pasoN = u.files.length ? 2 : rev || files.length ? 3 : about.trim() && narra.trim() ? 2 : 1; bjDe = null; bjA = abreBj(u); }
-    const ok = {1: !!(about.trim() || narra.trim()), 2: subio && !u.files.length, 3: false}, n = pasoN;
-    const paso = (k, t, res, body) => `<section class="paso ${k === n ? 'on listo' : ok[k] ? 'ok' : 'wait'}" data-k="${k}"><button type="button" class="paso-h" data-a="exPaso" data-n="${k}" aria-expanded="${k === n}">${INK.sello(k)}<span><b>${t}</b><em>${res}</em></span>${INK.ic('editar', 's')}</button><div class="paso-c"><div class="paso-in"><div class="paso-pad">${k === n ? body : ''}</div></div></div></section>`;
+    if (pasoP !== id) { pasoP = id; pasoDe = 0; pasoQ = 0; FOT.anda(id); pasoN = u.files.length ? 2 : p.files && p.files.some(esFoto) && (!(p.foto && p.foto.tipo) && !pc.length || fotosListas().includes(p)) ? 3 : rev || files.length ? 4 : about.trim() && narra.trim() ? 2 : 1; bjDe = null; bjA = abreBj(u); }
+    const df = datoFot(p), conF = df.n > 0; if (pasoN === 3 && !conF) pasoN = 4;
+    const ok = {1: !!(about.trim() || narra.trim()), 2: subio && !u.files.length, 3: df.fin, 4: false}, n = pasoN;
+    const paso = (k, t, res, body) => `<section class="paso ${k === n ? 'on listo' : ok[k] ? 'ok' : 'wait'}" data-k="${k}"><button type="button" class="paso-h" data-a="exPaso" data-n="${k}" aria-expanded="${k === n}">${INK.sello(k === 4 && !conF ? 3 : k)}<span><b>${t}</b><em>${res}</em></span>${INK.ic('editar', 's')}</button><div class="paso-c"><div class="paso-in"><div class="paso-pad">${k === n ? body : ''}</div></div></div></section>`;
     const fila = (f, i) => `<div class="ex-file"><div class="x-th">${MIN.html(f.file)}<span data-bn="${i}"${f.done ? ' data-ok="1"' : ''}>${f.done ? '✅' : i + 1}</span></div>
         <div><b>${esc(f.file.name)}</b><small data-bs="${i}">${(f.file.size / 1048576).toFixed(1)} MB${f.done ? ' · subido' : f.ghost ? ' · falta subirlo' : ''}</small></div><button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button>
         <div class="x-wide">${f.ghost ? `<button class="btn pri" data-a="exFalta" data-i="${i}" data-t="${vid(f) ? 'video' : 'image'}" data-pid="${id}">Subir ${vid(f) ? 'este video' : 'esta foto'}</button>` : ''}<div class="ex-bar"><i data-bi="${i}" style="width:${Math.round((f.done ? 1 : f.p || 0) * 100)}%"></i></div><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué se ve? Ej. plantilla, sombras" value="${esc(f.note || '')}">
@@ -652,8 +657,8 @@
     /* lo que ya habías subido antes también sale en su bandeja, para verlo y describirlo aunque agregues más */
     const ya = yaSub(u, files), hayDe = t => ya.some(f => tipo(f) === t) || u.files.some(f => tipo(f.file) === t), hay = hayDe('video') || hayDe('image');
     const filaYa = f => `<div class="ex-file"><div class="x-th">${MIN.html(f)}<span data-ok="1">✅</span></div><div><b>${esc(f.name)}</b><small>${f.ref ? 'Viral de referencia' : 'Subido'}</small></div><div class="x-wide"><input class="in" data-mn="${esc(f.driveId)}" aria-label="Qué se ve" placeholder="¿Qué se ve? Ej. plantilla, sombras" value="${esc(notaDe(f))}"></div></div>`;
-    const q1 = !GU ? '' : `<div class="q">${pasoQ === 0 ? `<textarea class="in" rows="6" data-pa="${id}" aria-label="La historia" placeholder="${EJ_H}">${esc(about)}</textarea>` : pasoQ === 1 ? `<textarea class="in" rows="6" data-pn="${id}" aria-label="Lo que dice la voz" placeholder="${EJ_N}">${esc(narra)}</textarea>` : `<div class="x-chips x-dura">${DURA.map(([n, t]) => `<button data-a="exSecs" data-id="${id}" data-n="${n}" class="${(+p.secs || 0) === n ? 'on' : ''}" aria-pressed="${(+p.secs || 0) === n}">${t}</button>`).join('')}</div>`}</div>
-      <div class="x-pie">${pasoQ ? `<button class="btn" data-a="exQ" data-n="${pasoQ - 1}" aria-label="Atrás">${GU.ic('atras')}</button>` : ''}<button class="btn pri" ${pasoQ < PQ.length - 1 ? `data-a="exQ" data-n="${pasoQ + 1}"` : 'data-a="exPaso" data-n="2"'}>Continuar</button></div>`;
+    const q1 = !GU ? '' : `<div class="q">${pasoQ === 0 ? `<textarea class="in" rows="6" data-pa="${id}" aria-label="La historia" placeholder="${EJ_H}">${esc(about)}</textarea>` : pasoQ === 1 ? `<textarea class="in" rows="6" data-pn="${id}" aria-label="Lo que dice la voz" placeholder="${EJ_N}">${esc(narra)}</textarea>` : pasoQ === 3 ? eligeTipo(p) : `<div class="x-chips x-dura">${DURA.map(([n, t]) => `<button data-a="exSecs" data-id="${id}" data-n="${n}" class="${(+p.secs || 0) === n ? 'on' : ''}" aria-pressed="${(+p.secs || 0) === n}">${t}</button>`).join('')}</div>`}</div>
+      <div class="x-pie">${pasoQ ? `<button class="btn" data-a="exQ" data-n="${pasoQ - 1}" aria-label="Atrás">${GU.ic('atras')}</button>` : ''}<button class="btn ${pasoQ === 3 && !(p.foto && p.foto.tipo) ? 'quiet' : 'pri'}" ${pasoQ < PQ.length - 1 ? `data-a="exQ" data-n="${pasoQ + 1}"` : 'data-a="exPaso" data-n="2"'}>${pasoQ === 3 && !(p.foto && p.foto.tipo) ? 'Lo elijo después' : 'Continuar'}</button></div>`;
     return `${GU ? '' : `<div class="x-ph x-solo-ph"><button class="ex-pe" data-a="exPEmoji" data-id="${id}" aria-label="Cambiar color">${firma(p)}</button><div><h3 class="x-t">${esc(p.name)}</h3>${GU && !files.length ? '' : `<p class="x-m">${files.length} ${files.length === 1 ? 'archivo' : 'archivos'}, ${pc.length} ${pc.length === 1 ? 'pieza' : 'piezas'}</p>`}</div></div>`}
       <div class="pasos">${paso(1, 'Historia y narración', esc((narra.trim() || about.trim()).slice(0, 90)) || GU ? '' : 'De qué va el video y qué dice la voz', GU ? q1 : `<label class="x-f"><span>¿Cuál es la historia?</span><small>Dónde fue, quién es el cliente y por qué eligió ese tatuaje.</small><textarea class="in" rows="4" data-pa="${id}" placeholder="${EJ_H}">${esc(about)}</textarea></label>${cNarra(p, nb)}<button class="btn pri" data-a="exPaso" data-n="2">Continuar</button>`)}
       ${paso(2, 'Sube y describe', u.busy ? 'Subiendo…' : files.length ? files.length + (files.length === 1 ? ' archivo subido' : ' archivos subidos') : 'Videos y fotos del tatuaje', `${GU ? '' : '<p class="x-m">Súbelos en el orden en que pasó: juntos cuentan la historia.</p>'}
@@ -663,18 +668,138 @@
           ${!u.busy && ghosts ? `<button class="btn ${left ? '' : 'pri'}" data-a="exFalta" data-t="${u.files.some(f => f.ghost && vid(f)) ? 'video' : 'image'}" data-pid="${id}">Forzar subida: elegir ${u.files.filter(f => f.ghost).length === 1 ? 'el que falta' : 'los que faltan'}</button>` : ''}
           ${!u.busy && left ? `<button class="btn pri" data-a="exSend" data-pid="${id}">${hasDrive() || fijo() ? (u.err ? 'Forzar subida: ' : '🚀 Subir ') : '🔑 Dar permiso de Drive y subir '}${left} ${left === 1 ? 'archivo' : 'archivos'}</button>` : ''}` : ''}
         ${hay ? `<div class="bjs">${['video', 'image'].map(t => hayDe(t) ? bandeja(t, u, ya, u.files.map((f, i) => tipo(f.file) === t ? fila(f, i) : '').join('') + ya.filter(f => tipo(f) === t).map(filaYa).join('')) : '').join('')}</div>` : ''}
-        ${u.files.length && !u.busy && !left && !ghosts ? `<button class="btn pri" data-a="exClr">✓ Ya describí todo</button>` : !u.files.length && files.length ? '<button class="btn" data-a="exPaso" data-n="3">Ver mi contenido</button>' : ''}`)}
-      ${paso(3, 'Tu contenido', rev ? rev + ' por revisar' : pc.length ? pc.length + (pc.length === 1 ? ' pieza' : ' piezas') : 'El equipo lo arma y tú dices sí', `${mk}${pc.length ? sortP(pc).map(x => piece(x.id)).join('') : mk ? '' : `<p class="x-m">${files.length ? 'Todavía no hay nada listo.' : 'Aquí salen tus Reels y publicaciones cuando subas material.'}</p>`}
+        ${u.files.length && !u.busy && !left && !ghosts ? `<button class="btn pri" data-a="exClr">✓ Ya describí todo</button>` : !u.files.length && files.length ? `<button class="btn" data-a="exPaso" data-n="${conF ? 3 : 4}">${conF ? 'Ver mis fotos' : 'Ver mi contenido'}</button>` : ''}
+        ${GU && conF && p.foto && p.foto.tipo ? `<p class="ft-nota" role="status">${INK.ic(df.fin ? 'ok' : df.va ? 'cargando' : 'foto', df.va ? 'gira' : '')}<span>${df.va ? `Edito tus fotos mientras tanto, van ${df.ok} de ${df.n}` : df.fin ? (df.ok === 1 ? 'Tu foto ya está editada' : `Tus ${df.ok} fotos ya están editadas`) : 'Tus fotos esperan'}</span></p>` : ''}`)}
+      ${conF && GU ? paso(3, 'Tus fotos', df.va ? `Van ${df.ok} de ${df.n}` : df.fin ? (df.ok === 1 ? '1 editada' : df.ok + ' editadas') : 'Las edito todas iguales', vFotos(p)) : ''}
+      ${paso(4, 'Tu contenido', rev ? rev + ' por revisar' : pc.length ? pc.length + (pc.length === 1 ? ' pieza' : ' piezas') : 'El equipo lo arma y tú dices sí', `${GU && conF && !df.fin ? GU.elige([{ic: 'foto', t: df.va ? 'Ver mis fotos' : 'Editar mis fotos', s: df.va ? `Van ${df.ok} de ${df.n}` : 'Todas con la misma edición', at: 'data-a="exPaso" data-n="3"'}]) : ''}${mk}${pc.length ? sortP(pc).map(x => piece(x.id)).join('') : mk ? '' : `<p class="x-m">${files.length ? 'Todavía no hay nada listo.' : 'Aquí salen tus Reels y publicaciones cuando subas material.'}</p>`}
         ${files.length ? `<button class="btn" data-a="exMore" data-id="${id}">✨ Crear más con este material</button>` : ''}`)}</div>
       ${files.length ? `<div class="x-solo">${fold('mat', '🗂️', 'Material subido', files.length, `<p class="x-m">El orden de la historia. Muévelo con las flechas y escribe qué es cada uno; se guarda solo.</p><ul class="x-mat">${files.map((f, i) => `<li><span>${f.ref ? '🔥' : /^video/.test(f.type) ? '🎬' : '🖼️'}</span><div>${esc(f.name)}${f.ref ? '<small>Viral de referencia</small>' : ''}<input class="in" data-mn="${esc(f.driveId)}" placeholder="¿Qué se ve?" value="${esc((borr('n:' + f.driveId) || {t: f.note || ''}).t)}"></div><button class="ib" data-a="exMove" data-d="-1" data-pid="${id}" data-id="${esc(f.driveId)}" aria-label="Subir" ${i ? '' : 'disabled'}>↑</button><button class="ib" data-a="exMove" data-d="1" data-pid="${id}" data-id="${esc(f.driveId)}" aria-label="Bajar" ${i < files.length - 1 ? '' : 'disabled'}>↓</button></li>`).join('')}</ul>`)}</div>` : ''}
       <button class="btn quiet" data-a="exPDel" data-id="${id}">🗑️ Borrar proyecto</button>`;
+  }
+  /* ───────── Fotos del tatuaje (solo dentro de INKBOT) ─────────
+     Él dice si es a color o en tinta negra y TODAS las fotos del proyecto se editan con la misma receta (js/fotos-motor.js: ajustes
+     fotográficos reales, sin IA generativa). Trabaja en este celular, en segundo plano, mientras los archivos suben; el resultado a resolución
+     original se guarda aquí mismo. Cada foto sale con y sin el destello rojo del fondo y él elige en cada una.
+     En el proyecto solo queda p.foto = {tipo, F, med, luz (todas), luces {foto: 1|0}, lista, baja, n}: con eso cualquier aparato (y el
+     servidor, para el carrusel) saca exactamente la misma edición. */
+  const FV = 1, FUERZA = [[.7, 'Suave'], [1, 'Normal'], [1.3, 'Fuerte']]; // FV = VER de fotos-motor.js
+  const esFoto = f => !f.deleted && !f.ref && tipo(f) === 'image', conLuz = (t, k) => t.luces && t.luces[k] != null ? !!t.luces[k] : t.luz == null ? t.tipo === 'negro' : !!t.luz; // sin elegir: en tinta negra sí, a color no
+  function fotosDe(p) { // las del proyecto en su orden y, al final, las que todavía suben
+    const v = new Set(), o = [], mete = (f, id) => { const k = MIN.k(f); if (!v.has(k)) { v.add(k); o.push({k, name: f.name, size: f.size, type: f.type, id}); } };
+    (p.files || []).filter(esFoto).forEach(f => mete(f, f.driveId)); if (upl && upl.pid === p.id) upl.files.filter(f => tipo(f.file) === 'image').forEach(f => mete(f.file, '')); return o;
+  }
+  const FOT = {
+    r: {}, on: '', otra: false, ws: [], esp: new Map(), n: 0, src: null, p: null, recien: new Set(), fs: new Map(), // fs: lo que acaba de elegir, hasta que queda editado
+    db() { return this.p = this.p || new Promise((ok, ko) => { const r = indexedDB.open('exito-fotos', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => ok(r.result); r.onerror = () => { this.p = null; ko(r.error); }; }); },
+    async tx(modo, fn) { const d = await this.db(); return new Promise((ok, ko) => { const t = d.transaction('f', modo), q = fn(t.objectStore('f')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => ko(t.error); }); },
+    id: (pid, k) => pid + '|' + k,
+    ver: t => [FV, t.tipo, t.F || 1, t.med ? t.med.id : 0].join('/'),
+    st(p, x) { const r = this.r[this.id(p.id, x.k)], v = p.foto ? this.ver(p.foto) : ''; return r && r.v === v ? r : r && r.ga ? {st: 'fila', ga: r.ga} : {st: 'fila'}; },
+    async guia(p) { const L = fotosDe(p); return {L, ok: L.filter(x => this.st(p, x).st === 'listo'), mal: L.filter(x => this.st(p, x).st === 'mal')}; },
+    /* Workers: dos o tres a la vez, según el celular; se apagan al terminar */
+    async arranca() {
+      if (this.ws.length) return; if (!this.src) { const r = await fetch(BASE + 'js/fotos-motor.js?v=' + FV); if (!r.ok) throw new Error('motor'); this.src = URL.createObjectURL(new Blob([await r.text()], {type: 'text/javascript'})); }
+      const n = (navigator.deviceMemory || 4) >= 8 && (navigator.hardwareConcurrency || 4) >= 8 ? 3 : (navigator.deviceMemory || 4) >= 4 ? 2 : 1;
+      for (let i = 0; i < n; i++) { const w = new Worker(this.src); w.onmessage = e => { const j = this.esp.get(e.data.id); if (!j) return; if (e.data.p != null) return j.av && j.av(e.data.p); this.esp.delete(e.data.id); w.libre = true; e.data.error ? j.ko(new Error(e.data.error)) : j.ok(e.data); }; w.onerror = () => { [...this.esp].filter(([, j]) => j.w === w).forEach(([id, j]) => { this.esp.delete(id); j.ko(new Error('motor')); }); w.libre = true; }; w.libre = true; this.ws.push(w); }
+    },
+    apaga() { this.ws.forEach(w => w.terminate()); this.ws = []; },
+    pide(m, av) { const w = this.ws.find(x => x.libre), id = ++this.n; w.libre = false; return new Promise((ok, ko) => { this.esp.set(id, {ok, ko, av, w}); w.postMessage(Object.assign({id}, m)); }); },
+    async todos(L, fn) { let i = 0; await Promise.all(this.ws.map(async () => { while (i < L.length) { const n = i++; await fn(L[n], n); } })); },
+    /* el original: el que acaba de elegir, la copia que se guarda mientras sube, el que ya se editó antes o el de su Drive (por el servidor) */
+    async original(p, x) {
+      const f = this.fs.get(this.id(p.id, x.k)); if (f) try { await f.slice(0, 1).arrayBuffer(); return f; } catch {}
+      const g = await this.tx('readonly', o => o.get(this.id(p.id, x.k))).catch(() => null); if (g && g.orig) return g.orig;
+      const c = await COP.lee(p.id, {file: x}); if (c) return c; const q = ((projById(p.id) || {}).files || []).find(y => !y.deleted && MIN.k(y) === x.k), id = q && q.driveId; if (!id) throw new Error('SUBE'); // pudo terminar de subir mientras tanto
+      const r = await fetch(W + '/foto/' + id, {headers: {authorization: 'Bearer ' + await fbAuth().currentUser.getIdToken()}}); if (!r.ok) throw new Error('RED'); return r.blob();
+    },
+    pon(p, x, o) { const k = this.id(p.id, x.k), a = this.r[k]; if (a && o.st === 'listo') ['g', 'gL', 'ver', 'verL', 'antes'].forEach(q => a[q] && URL.revokeObjectURL(a[q])); const r = this.r[k] = Object.assign({}, a && a.ga ? {ga: a.ga} : {}, o); ['g', 'gL', 'ga', 'ver', 'verL', 'antes'].forEach(q => { if (r[q] && typeof r[q] !== 'string') r[q] = URL.createObjectURL(r[q]); }); return r; },
+    avance(p, x, n) { const el = $(`.ft[data-k="${CSS_(x.k)}"]`, view); if (el && sub2 === p.id) el.style.setProperty('--p', n.toFixed(3)); },
+    /* Edita lo que falte de un proyecto. Se puede llamar cuantas veces sea: si ya está trabajando, al terminar vuelve a revisar */
+    async anda(pid) {
+      const p0 = projById(pid); if (!GU || !p0 || p0.deleted || !p0.foto || !p0.foto.tipo || !window.OffscreenCanvas || !window.indexedDB) return;
+      if (this.on) { this.otra = this.otra && this.otra !== pid ? this.otra : pid; return; } this.on = pid; let hechas = 0;
+      try {
+        for (let vuelta = 0; vuelta < 6; vuelta++) {
+          const p = projById(pid); if (!p || p.deleted) break; let v = this.ver(p.foto); const L = fotosDe(p);
+          for (const x of L) if (this.st(p, x).st !== 'listo') { const g = await this.tx('readonly', o => o.get(this.id(pid, x.k))).catch(() => null); if (g && g.v === v) this.pon(p, x, {st: 'listo', v, g: g.g, gL: g.gL, ga: g.ga, ver: g.ver, verL: g.verL, antes: g.antes, W: g.W, H: g.H}); }
+          const pend = L.filter(x => this.st(p, x).st === 'fila'); if (!pend.length) break; suave(paint); await this.arranca();
+          if (!p.foto.med) { // la receta sale de todas juntas
+            const ds = []; await this.todos(pend, async x => { try { const r = await this.pide({op: 'mide', blob: await this.original(p, x)}); ds.push(r.datos); this.pon(p, x, {st: 'fila', ga: r.ga}); } catch (e) { this.pon(p, x, {st: 'mal', v, err: e.message}); } });
+            if (!ds.length) break; const m = (await this.pide({op: 'resume', ds})).med, q = projById(pid); if (!q || q.deleted) break; if (!q.foto.med) { m.id = uid(); q.foto.med = m; save().catch(() => {}); } p.foto = q.foto; v = this.ver(q.foto); L.forEach(x => { const r = this.r[this.id(pid, x.k)]; if (r && r.st === 'mal') r.v = v; }); suave(paint);
+          }
+          const med = p.foto.med, o = {tipo: p.foto.tipo, fuerza: p.foto.F || 1}, q = pend.filter(x => this.st(p, x).st === 'fila');
+          await this.todos(q, async x => {
+            if (this.ver(projById(pid).foto) !== v) return; // cambió los ajustes: se empieza otra vez con los nuevos
+            try {
+              this.pon(p, x, {st: 'edita', v}); const b = await this.original(p, x), r = await this.pide({op: 'edita', blob: b, med, o, sem: L.indexOf(x)}, n => this.avance(p, x, n)); if (this.ver(projById(pid).foto) !== v) return;
+              const orig = new Blob([await b.arrayBuffer()], {type: b.type || x.type}), rec = {v, g: r.g, gL: r.gL, ga: r.ga, ver: r.ver, verL: r.verL, antes: r.antes, W: r.W, H: r.H, full: r.full, fullL: r.fullL, orig, at: Date.now()};
+              let guardo = true; await this.tx('readwrite', s => s.put(rec, this.id(pid, x.k))).catch(() => { guardo = false; }); hechas++; this.recien.add(x.k); this.fs.delete(this.id(pid, x.k));
+              this.pon(p, x, {st: 'listo', v, g: r.g, gL: r.gL, ga: r.ga, ver: r.ver, verL: r.verL, antes: r.antes, W: r.W, H: r.H, full: guardo ? null : r.full, fullL: guardo ? null : r.fullL});
+            } catch (e) { this.pon(p, x, {st: 'mal', v, err: e.message}); console.warn('[Fotos]', e.message); }
+            suave(paint);
+          });
+        }
+      } catch (e) { console.warn('[Fotos]', e && e.message); const p = projById(pid); if (p) fotosDe(p).filter(x => this.st(p, x).st !== 'listo').forEach(x => this.pon(p, x, {st: 'mal', v: this.ver(p.foto), err: 'RED'})); }
+      this.apaga(); this.on = ''; const p = projById(pid);
+      if (p && hechas) { const L = fotosDe(p), n = L.filter(x => this.st(p, x).st === 'listo').length; if (n) { Object.assign(p.foto, {lista: Date.now(), n}); save().catch(() => {}); if (n === L.length) this.avisa(p, n); this.limpia(); } }
+      suave(paint); setTimeout(() => this.recien.clear(), 1200); const o = this.otra; this.otra = false; if (o) this.anda(o);
+    },
+    avisa(p, n) {
+      const t = n === 1 ? 'Tu foto está lista' : `Tus ${n} fotos están listas`, aqui = location.hash.startsWith('#/exito') && sub2 === p.id && pasoN === 3;
+      if (document.hidden && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification(t, {body: `«${p.name}», todas con la misma edición. Toca para guardarlas.`, tag: 'exito-fotos', icon: 'icon-192.png', data: {url: `./#/exito/proyectos/${p.id}/fotos`}})).catch(() => {}); else if (!aqui) toast('✅ ' + t);
+    },
+    /* en el celular se quedan las fotos de los 4 tatuajes más recientes; las demás se vuelven a sacar solas si abre ese proyecto */
+    async limpia() { try { const ks = await this.tx('readonly', o => o.getAllKeys()), vivos = projs().filter(p => p.foto).sort((a, b) => (b.foto.lista || 0) - (a.foto.lista || 0)).slice(0, 4).map(p => p.id), fuera = ks.filter(k => !vivos.includes(String(k).split('|')[0])); if (fuera.length) await this.tx('readwrite', o => { fuera.forEach(k => o.delete(k)); }); } catch {} },
+    async full(p, x) { const r = this.st(p, x), q = conLuz(p.foto, x.k) ? 'fullL' : 'full'; if (r[q]) return r[q]; const g = await this.tx('readonly', o => o.get(this.id(p.id, x.k))); if (!g || !g[q]) throw new Error('Esa foto ya no está en este celular. Vuelve a entrar al proyecto y se edita otra vez.'); return g[q]; },
+    nombre(p, x) { const s = p.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'tatuaje'; return `${s}-${String(fotosDe(p).findIndex(y => y.k === x.k) + 1).padStart(2, '0')}-v.sobrontt.jpg`; },
+    async guarda(p, L) { for (const [i, x] of L.entries()) { const u = URL.createObjectURL(await this.full(p, x)), l = document.createElement('a'); l.href = u; l.download = this.nombre(p, x); document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4); if (i < L.length - 1) await sleep(450); } },
+    /* con o sin destello: una foto (k) o todas. Se ve al instante porque las dos versiones ya están hechas */
+    luz(p, k, si) { p.foto = Object.assign({}, p.foto, k ? {luces: Object.assign({}, p.foto.luces, {[k]: si ? 1 : 0})} : {luz: si, luces: {}}); if ((p.foto.baja || 0) >= (p.foto.lista || 1)) p.foto.lista = Date.now(); save().catch(() => {});
+      $$('.ft.listo', view).forEach(e => { const on = conLuz(p.foto, e.dataset.k), b = $('.ft-foco', e); e.classList.toggle('luz', on); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); const L = fotosDe(p).map(x => conLuz(p.foto, x.k)); $$('[data-a="exFtLuces"]', view).forEach(b => { const on = L.every(y => y === (b.dataset.v === '1')); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); },
+    cambia(p, o) { p.foto = Object.assign({}, p.foto, o); save().catch(() => {}); this.anda(p.id); }
+  };
+  const fotosListas = () => GU ? projs().filter(p => p.foto && p.foto.n && (p.foto.lista || 0) > (p.foto.baja || 0)) : [];
+  function datoFot(p) { const L = fotosDe(p), s = L.map(x => FOT.st(p, x).st), ok = s.filter(x => x === 'listo').length, mal = s.filter(x => x === 'mal').length; return {L, n: L.length, ok, mal, va: !!(p.foto && p.foto.tipo) && ok + mal < L.length, fin: !!L.length && ok > 0 && ok + mal === L.length}; }
+  const eligeTipo = (p, n) => `<div class="ft-tipos">${[['color', 'A color', 'Pigmentos vivos y piel sin rojo'], ['negro', 'Tinta negra', 'Negros profundos y líneas nítidas']].map(([k, t, s]) => `<button type="button" class="ft-tipo ${k}${p.foto && p.foto.tipo === k ? ' on' : ''}" data-a="exFtTipo" data-id="${p.id}" data-t="${k}" aria-pressed="${!!(p.foto && p.foto.tipo === k)}"><span class="ft-tin" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>${t}</b><small>${s}</small></button>`).join('')}</div>`;
+  function vFotos(p) {
+    const d = datoFot(p), t = p.foto || {}; if (!t.tipo) return eligeTipo(p);
+    const tile = (x, i) => { const r = FOT.st(p, x), ya = r.st === 'listo', on = ya && conLuz(t, x.k), o = r.ga ? `<img class="ft-o" src="${r.ga}" alt="">` : `<span class="ft-o">${MIN.html(x)}</span>`;
+      return `<div class="ft ${r.st}${on ? ' luz' : ''}${FOT.recien.has(x.k) ? ' recien' : ''}" data-k="${esc(x.k)}"><button type="button" class="ft-b" data-a="exFtVer" data-id="${p.id}" data-k="${esc(x.k)}" ${ya ? '' : 'disabled'} aria-label="Foto ${i + 1}${ya ? ', verla en grande' : r.st === 'mal' ? ', no se pudo abrir' : ', editando'}">${o}${ya ? `<img class="ft-e" src="${r.g}" alt=""><img class="ft-e ft-l" src="${r.gL}" alt="">` : r.ga && r.st === 'edita' ? `<img class="ft-r" src="${r.ga}" alt="">` : ''}<i class="ft-luz"></i></button>${ya ? `<button type="button" class="ft-foco${on ? ' on' : ''}" data-a="exFtFoco" data-id="${p.id}" data-k="${esc(x.k)}" aria-pressed="${on}" aria-label="Luz de fondo en la foto ${i + 1}">${INK.ic('sol')}</button>` : r.st === 'mal' ? `<span class="ft-mal">${INK.ic('alerta')}</span>` : ''}</div>`; };
+    const mal = d.L.filter(x => FOT.st(p, x).st === 'mal'), fmt = mal.filter(x => FOT.st(p, x).err === 'FORMATO').length, baja = d.fin && (t.baja || 0) >= (t.lista || 1), ch = (c, v, n, on) => `<button data-a="exFtAj" data-id="${p.id}" data-c="${c}" data-v="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${n}</button>`;
+    return `<div class="ft-red n${d.n < 5 ? 2 : 3}">${d.L.map(tile).join('')}</div>
+      ${d.fin ? `<div class="ft-luces"><span>Luz de fondo</span><div>${[[1, 'Con luz'], [0, 'Sin luz']].map(([v, n]) => { const on = d.L.every(x => conLuz(t, x.k) === !!v); return `<button type="button" data-a="exFtLuces" data-id="${p.id}" data-v="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${n}</button>`; }).join('')}</div></div>` : ''}
+      ${mal.length && !d.va ? `<div class="ex-alert" role="status">${INK.ic('alerta')}${fmt ? `${fmt === 1 ? 'Una foto viene' : fmt + ' fotos vienen'} en un formato que el celular no abre. Súbela${fmt === 1 ? '' : 's'} en JPG.` : `${mal.length === 1 ? 'Una foto no se pudo' : mal.length + ' fotos no se pudieron'} traer. Revisa tu internet.`}</div><button class="btn" data-a="exFtOtra" data-id="${p.id}">Intentar otra vez</button>` : ''}
+      ${d.va ? '<button class="btn quiet" data-a="exPaso" data-n="4">Seguir mientras se editan</button>' : ''}
+      ${d.fin ? `${baja ? `<button class="btn pri" data-a="exPaso" data-n="4">Continuar</button><button class="btn quiet" data-a="exFtTodas" data-id="${p.id}">📥 Guardarlas otra vez</button>` : `<button class="btn pri" data-a="exFtTodas" data-id="${p.id}">📥 ${d.ok === 1 ? 'Guardar la foto' : `Guardar las ${d.ok} fotos`}</button>`}` : ''}
+      ${d.ok || mal.length ? GU.mas('ex-ft', 'Ajustar la edición', t.tipo === 'negro' ? 'Tinta negra' : 'A color', `<h4 class="x-sec">El tatuaje es</h4><div class="x-chips">${ch('tipo', 'color', 'A color', t.tipo === 'color')}${ch('tipo', 'negro', 'Tinta negra', t.tipo === 'negro')}</div><h4 class="x-sec">Qué tan fuerte</h4><div class="x-chips">${FUERZA.map(([v, n]) => ch('F', v, n, (t.F || 1) === v)).join('')}</div>
+        <p class="x-m">Se aplica igual a todas las fotos.</p>`) : ''}`;
+  }
+  /* Foto en grande: a la izquierda la editada y a la derecha la original. La línea se queda donde la deja, también al pasar a otra foto */
+  let corte = .5;
+  function visor(p, k) {
+    const L = () => fotosDe(p).filter(x => FOT.st(p, x).st === 'listo'); let i = Math.max(0, L().findIndex(x => x.k === k)), vivo = true;
+    const el = document.createElement('div'); el.className = 'ft-vis s-exito'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Antes y después');
+    const puede = (() => { try { return !!navigator.canShare && navigator.canShare({files: [new File(['a'], 'a.jpg', {type: 'image/jpeg'})]}); } catch { return false; } })();
+    el.innerHTML = `<div class="ft-sup"><button type="button" class="ib" data-v="x" aria-label="Cerrar">${INK.ic('x')}</button><b></b><span></span></div><div class="ft-caja"><div class="ft-marco"><img class="a" alt="Foto original"><img class="e" alt="Foto editada"><img class="e l" alt=""><i class="ft-lin"><em>${INK.ic('desliza')}</em></i><small class="l">Editada</small><small class="r">Original</small></div></div>
+      <div class="ft-pie"><div class="ft-luces"><span>Luz de fondo</span><div><button type="button" data-v="l1">Con luz</button><button type="button" data-v="l0">Sin luz</button></div></div><div class="ft-inf"><button type="button" class="btn" data-v="-1" aria-label="Anterior">${INK.ic('atras')}</button><button type="button" class="btn pri" data-v="g">${INK.ic('bajar')}Guardar</button>${puede ? `<button type="button" class="btn" data-v="c" aria-label="Compartir">${INK.ic('compartir')}</button>` : ''}<button type="button" class="btn" data-v="1" aria-label="Siguiente">${INK.ic('sig')}</button></div></div>`;
+    const m = $('.ft-marco', el), pon = c => { corte = Math.max(0, Math.min(1, c)); m.style.setProperty('--c', (corte * 100).toFixed(2) + '%'); m.classList.toggle('sin-l', corte < .2); m.classList.toggle('sin-r', corte > .8); };
+    const mide = () => { const r = FOT.st(p, L()[i]), c = $('.ft-caja', el), e = Math.min(c.clientWidth / r.W, c.clientHeight / r.H); m.style.width = Math.floor(r.W * e) + 'px'; m.style.height = Math.floor(r.H * e) + 'px'; };
+    const foco = () => { const on = conLuz(projById(p.id).foto, L()[i].k); m.classList.toggle('luz', on); $$('[data-v="l1"],[data-v="l0"]', el).forEach(b => { const x = (b.dataset.v === 'l1') === on; b.classList.toggle('on', x); b.setAttribute('aria-pressed', x); }); };
+    const pinta = () => { const l = L(), r = FOT.st(p, l[i]); foco(); $('.a', m).src = r.antes; $('.e', m).src = r.ver; $('.e.l', m).src = r.verL; $('.ft-sup b', el).textContent = `${i + 1} de ${l.length}`; $$('[data-v="-1"],[data-v="1"]', el).forEach(b => { b.disabled = l.length < 2; }); mide(); };
+    const quita = () => { if (!vivo) return; vivo = false; removeEventListener('popstate', quita); removeEventListener('resize', mide); document.removeEventListener('keydown', tecla); el.remove(); }, cierra = () => { if (vivo) history.back(); };
+    const ve = n => { const t = L().length; i = (i + n + t) % t; pinta(); m.classList.remove('va', 'viene'); void m.offsetWidth; m.classList.add(n > 0 ? 'va' : 'viene'); }, tecla = e => { if (e.key === 'Escape') cierra(); else if (e.key === 'ArrowRight') ve(1); else if (e.key === 'ArrowLeft') ve(-1); };
+    let toca = false; const arr = e => { const r = m.getBoundingClientRect(); pon((e.clientX - r.left) / r.width); };
+    m.addEventListener('pointerdown', e => { toca = true; try { m.setPointerCapture(e.pointerId); } catch {} arr(e); }); m.addEventListener('pointermove', e => { if (toca) arr(e); }); ['pointerup', 'pointercancel'].forEach(t => m.addEventListener(t, () => { toca = false; }));
+    el.addEventListener('click', async e => { const b = e.target.closest('[data-v]'); if (!b) return; const v = b.dataset.v, x = L()[i]; if (v === 'x') return cierra(); if (v === '1' || v === '-1') return ve(+v); if (v === 'l1' || v === 'l0') { INK.toque(); FOT.luz(projById(p.id), x.k, v === 'l1'); return foco(); }
+      try { if (v === 'g') { await FOT.guarda(projById(p.id), [x]); toast('✅ Guardada en tu celular'); } else { const f = new File([await FOT.full(projById(p.id), x)], FOT.nombre(p, x), {type: 'image/jpeg'}); await navigator.share({files: [f]}); } } catch (err) { if (err.name !== 'AbortError') toast('⚠ ' + err.message); } });
+    (document.getElementById('exito-app') || document.body).appendChild(el); history.pushState({ft: 1}, ''); addEventListener('popstate', quita); addEventListener('resize', mide); document.addEventListener('keydown', tecla); pon(corte); pinta(); $('[data-v="x"]', el).focus();
   }
   function vePaso(n) { if (n === pasoN) return; pasoDe = pasoN; pasoN = n; paint(); }
   /* la pantalla se redibuja completa: se pinta un instante como estaba y se suelta la animación (el que cierra se recoge y se sella) */
   function animaPasos() {
     const de = pasoDe; if (!de) return; pasoDe = 0; const a = $(`.paso[data-k="${de}"]`, view), b = $(`.paso[data-k="${pasoN}"]`, view); if (!a || !b) return;
     b.classList.remove('on', 'listo'); b.classList.add('wait'); void b.offsetHeight; b.classList.remove('wait'); b.classList.add('on', 'abre');
-    if (a.classList.contains('ok') && pasoN > de) { a.classList.add('sella'); INK.toque(); } setTimeout(() => b.classList.add('listo'), 520); INK.sube(b, pasoN > de ? a : null);
+    if (a.classList.contains('ok') && pasoN > de) { a.classList.add('sella'); INK.toque(); } setTimeout(() => b.classList.add('listo'), 520); if (pasoN === 3) setTimeout(() => { const c = view.parentNode; if (pasoN === 3 && c.scrollTo) c.scrollTo({top: 0, behavior: 'smooth'}); }, 620); INK.sube(b, pasoN > de ? a : null);
   }
 
   /* El video con la música que él eligió (dec.mus). Solo vale para la versión del video a la que se la puso: si se rehace, vuelve sin música. */
@@ -880,9 +1005,9 @@
     view.innerHTML = dib(shell(body())); if (back) back(); const cs = $$('.x-cta', view); if (paint.lleno !== here) cs.forEach(el => el.classList.add('entra')); paint.lleno = cs.length ? here : ''; late(); if (GU && sub === 'ajustes') pliega(); if (INK) { animaPasos(); animaBj(); MIN.llena(); }
   }
   async function render(el, parts) {
-    view = el; sub = ((parts || [])[0] || '').split('?')[0]; sub2 = ((parts || [])[1] || '').split('?')[0]; paint();
+    view = el; sub = ((parts || [])[0] || '').split('?')[0]; sub2 = ((parts || [])[1] || '').split('?')[0]; const aFotos = GU && sub2 && (parts || [])[2] === 'fotos'; if (aFotos && loaded) { pasoP = sub2; pasoN = 3; pasoDe = 0; FOT.anda(sub2); } paint();
     clearInterval(timer); timer = setInterval(() => { if (!location.hash.startsWith('#/exito')) return clearInterval(timer); if (upl && (upl.busy || upl.files.some(falta))) return; if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.closest('.ex')) return; if ($$('.ex video').some(v => !v.paused)) return; load(true).then(() => suave(paint)); }, 60e3);
-    if (C) { await C.init(); await load(); suave(paint); reanuda(); if (C.user()) pushKeep(); }
+    if (C) { await C.init(); const ya = loaded; await load(); if (aFotos && !ya) { pasoP = sub2; pasoN = 3; pasoDe = 0; FOT.anda(sub2); } suave(paint); reanuda(); if (C.user()) pushKeep(); }
   }
 
   /* Al decir que sí: la tarjeta se sella, se encoge y queda como un renglón en «Ya programados» */
@@ -914,7 +1039,7 @@
         if (f.done && f.saved) { const r = savedRec(f); if (r) { r.deleted = Date.now(); await save(); } }
         if (!f.done) COP.borra(upl.pid, f); URL.revokeObjectURL(f.url); upl.files.splice(i, 1); guardaLista(); if (!upl.files.length && !upl.busy) upl = null; paint();
       }
-      else if (a === 'exClr') { if (upl && !upl.busy) { await guardaNotas(); borrSet(upl.pid, null); upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; if (INK) return vePaso(3); } paint(); }
+      else if (a === 'exClr') { if (upl && !upl.busy) { await guardaNotas(); borrSet(upl.pid, null); upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; if (INK) { const q = projById(sub2); return vePaso(GU && q && fotosDe(q).length ? 3 : 4); } } paint(); }
       else if (a === 'exPick') pick(b.dataset.pid, b.dataset.t);
       else if (a === 'exBj') { if (INK) INK.toque(); abreCierra(bjA === b.dataset.t ? '' : b.dataset.t); }
       else if (a === 'exFalta') { const f = b.dataset.i != null && upl && upl.files[+b.dataset.i]; pick(b.dataset.pid, b.dataset.t, f || 'falta'); }
@@ -926,6 +1051,13 @@
       else if (a === 'exPaso') { const n = +b.dataset.n; if (n !== pasoN) { if (pasoN === 1) await guardaHistoria().catch(() => {}); if (n === 1) pasoQ = 0; vePaso(n); } }
       else if (a === 'exIr') location.hash = b.dataset.h;
       else if (a === 'exQ') { await guardaHistoria().catch(() => {}); const n = +b.dataset.n, de = pasoQ; pasoQ = n; if (INK) INK.toque(); paint(); const q = $('.paso.on .q', view); if (q) q.classList.add(n > de ? 'q-va' : 'q-viene'); }
+      else if (a === 'exFtTipo') { const p = projById(id); if (INK) INK.toque(); $$('.ft-tipo', view).forEach(x => x.classList.toggle('on', x === b)); FOT.cambia(p, {tipo: b.dataset.t}); await sleep(260); if (pasoN === 1) { await guardaHistoria().catch(() => {}); vePaso(2); } else paint(); }
+      else if (a === 'exFtAj') { const p = projById(id), c = b.dataset.c, v = c === 'F' ? +b.dataset.v : b.dataset.v; if (p.foto[c] === v) return; if (INK) INK.toque(); FOT.cambia(p, c === 'tipo' ? {tipo: v, luz: null, luces: {}} : {[c]: v}); paint(); }
+      else if (a === 'exFtFoco') { const p = projById(id); if (INK) INK.toque(); FOT.luz(p, b.dataset.k, !conLuz(p.foto, b.dataset.k)); }
+      else if (a === 'exFtLuces') { if (INK) INK.toque(); FOT.luz(projById(id), '', b.dataset.v === '1'); }
+      else if (a === 'exFtVer') visor(projById(id), b.dataset.k);
+      else if (a === 'exFtOtra') { const p = projById(id); fotosDe(p).forEach(x => { const k = FOT.id(id, x.k); if (FOT.r[k] && FOT.r[k].st === 'mal') delete FOT.r[k]; }); FOT.anda(id); paint(); }
+      else if (a === 'exFtTodas') { const p = projById(id), L = fotosDe(p).filter(x => FOT.st(p, x).st === 'listo'); b.disabled = true; try { await FOT.guarda(p, L); } catch (e) { b.disabled = false; throw e; } p.foto.baja = Date.now(); save().catch(() => {}); if (INK) INK.toque(); paint(); toast(L.length === 1 ? '✅ Guardada en tu celular' : `✅ ${L.length} fotos guardadas en tu celular`); }
       else if (a === 'exForce') { if (upl && upl.busy) { upl.note = 'Forzando la subida…'; forzar(); paintUp(); } }
       else if (a === 'exPNew') {
         const n = ($('[data-a="exPName"]').value || '').trim(); if (!n) return toast('Ponle nombre al proyecto');
@@ -1036,7 +1168,7 @@
     if (no) toast(no === 1 ? 'Un video no coincide con los que faltan: usa el botón de cada video' : `${no} no coinciden con los que faltan: usa el botón de cada video`);
     if (ya) toast(ya === 1 ? 'Ese archivo ya está en la lista' : `${ya} archivos ya están en la lista`); upl.err = ''; guardaLista();
     if (GU) { bjDe = bjA; bjA = tipo(list[list.length - 1]); } // lo que acabas de elegir se abre y lo otro se minimiza, sin dejar de subir
-    paint();
+    paint(); const im = list.filter(f => tipo(f) === 'image'); im.forEach(f => { const k = FOT.id(pid, MIN.k(f)); FOT.fs.set(k, f); if (FOT.r[k] && FOT.r[k].st === 'mal') delete FOT.r[k]; }); if (im.length) FOT.anda(pid); // las fotos se editan aquí mientras suben
     // arranca sola: si ya hay permiso de Drive sube de una vez; si no, el botón de permiso queda a la vista
     if (upl.busy) return; if (hasDrive() || fijo()) send(pid); else { const b = $('[data-a="exSend"]'); if (b) b.scrollIntoView({behavior: 'smooth', block: 'center'}); }
   }
