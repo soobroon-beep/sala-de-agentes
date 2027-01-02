@@ -353,8 +353,10 @@ export function pestana(st, nombre = PESTANA) {
   const c = Object.assign({}, st, obj(t.cfg)), snap = {}; for (const k of DIBUJA) if (c[k] !== undefined) snap[k] = sinLlaves(c[k]); snap.chartStyle = sinLlaves(obj(st.chartStyle)); snap.ctype = t.c || 'candles';
   snap.pine = (Array.isArray(c.pine) ? c.pine : []).filter(x => x && x.sid && x.on !== false && !x.hide && x.sid !== 'cat:nova-atlas').map(sinLlaves); return {snap, tf: '4h', luz: !!st.light}; // siempre 4 horas (él lo eligió), aunque deje la pestaña en otra cosa
 }
+/* sin esa pestaña el gráfico del día no sale, pero el mapa de liquidaciones no la necesita: solo usa tus colores y cómo tienes el mapa */
+export const soloColores = st => ({snap: {chartStyle: sinLlaves(obj(obj(st).chartStyle)), stdParams: {liqmap: sinLlaves(obj(obj(obj(st).stdParams).liqmap))}}, tf: '4h', luz: !!obj(st).light});
 async function leeGrafico(sa, uid) {
-  const d = await fsGet(sa, `users/${uid}/data/cct_mobile`) || {}, st = J(d.stateZ ? await abreZ(d.stateZ) : d.state), tab = pestana(st); if (!tab) return {error: `No encontré tu pestaña ${PESTANA} en VORTEX`};
+  const d = await fsGet(sa, `users/${uid}/data/cct_mobile`) || {}, st = J(d.stateZ ? await abreZ(d.stateZ) : d.state), tab = pestana(st); if (!tab) return {error: `No encontré tu pestaña ${PESTANA} en VORTEX`, tab: soloColores(st)};
   const pro = {}, sids = tab.snap.pine.map(x => String(x.sid)); for (const s of sids) { const id = (/^cat:([\w-]{3,40})$/.exec(s) || [])[1]; if (id) { const x = await fsGet(sa, 'pro/' + id).catch(() => null); if (x && x.code) pro[id] = x.code; } }
   let mios = []; if (sids.some(s => !/^(cat|free|oss):/.test(s))) { const x = await fsGet(sa, `users/${uid}/data/scripts`) || {}, t = String(x.items || ''), L = J(/^gz1:/.test(t) ? await abreZ(t.slice(4)) : t || '[]'); mios = (Array.isArray(L) ? L : []).filter(q => q && sids.includes(q.id)); }
   return {ok: true, tab, pro, mios};

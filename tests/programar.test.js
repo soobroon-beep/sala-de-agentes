@@ -27,6 +27,13 @@ function vuelta({items, dec, dec2, falla}) {
   execFileSync(process.execPath, ['-r', path.join(dir, 'm.js'), path.join(__dirname, '../server/exito.js')], {env: {PATH: process.env.PATH, HOME: process.env.HOME, ACTIONS_ID_TOKEN_REQUEST_URL: 'http://oidc/?x=1', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'x'}, stdio: 'pipe', timeout: 60e3});
   return JSON.parse(fs.readFileSync(out, 'utf8'));
 }
+test('desde Edita y Publica solo se arma lo que él pidió, con lo que eligió', () => {
+  const {pedidos} = require('../server/exito.js'), f = (n, t) => ({driveId: 'd' + n, name: n, size: 1, type: t}), A = Date.now(), pr = {files: [f('a.mp4', 'video/mp4'), f('b.jpg', 'image/jpeg'), f('c.jpg', 'image/jpeg'), Object.assign(f('v.mp4', 'video/mp4'), {ref: true})]};
+  assert.deepEqual(pedidos(pr, {}, A), {listos: [], hechos: []}); // subió, pero no ha pedido nada
+  pr.pides = [{id: '1', at: A, kind: 'reel', ks: ['a.mp4|1', 'c.jpg|1']}, {id: '2', at: A, kind: 'carrusel', ks: ['b.jpg|1', 'c.jpg|1']}, {id: '3', at: A, kind: 'reel', ks: ['a.mp4|1', 'z.mp4|9']}];
+  const r = pedidos(pr, {}, A); assert.deepEqual(r.listos.map(x => [x.kind, x.files.map(y => y.name)]), [['reel', ['a.mp4', 'c.jpg']], ['carrusel', ['b.jpg', 'c.jpg']]]); assert.deepEqual(r.hechos, ['1', '2']); // el 3 espera a que termine de subir
+  assert.deepEqual(pedidos(pr, {pidio: ['1', '2']}, A).listos, []); assert.deepEqual(pedidos(pr, {pidio: ['1', '2']}, A + 7 * 36e5).listos[0].files.map(y => y.name), ['a.mp4']);
+});
 const reel = (url, status, when) => ({status, when, created: 1, readyAt: 2, projectId: 'p1', kind: 'reel', files: [{driveId: 'a'}, {driveId: 'b'}], plan: {kind: 'reel', hook: 'Título', caption: 'c', hashtags: ['#x'], trail: []}, media: [{type: 'video', url, cover: 'https://x/c.jpg', secs: 50}]});
 const YA = () => Date.now() - 1000, LUEGO = () => Date.now() + 5 * 3600e3;
 test('cambiar la versión programada: sale la nueva y la vieja regresa a Revisar', () => {

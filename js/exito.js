@@ -6,7 +6,7 @@
    Tus fotos y videos van a TU Google Drive (carpeta «Agentes del Éxito», compartida solo con el servidor de la Sala). */
 (function () {
   'use strict';
-  /* Funciona en la Sala y también DENTRO DE INKBOT («Taller de Éxito»): InkBot define window.SalaExitoEnv con su propia
+  /* Funciona en la Sala y también DENTRO DE INKBOT («Edita y Publica», antes Taller de Éxito): InkBot define window.SalaExitoEnv con su propia
      conexión a tu cuenta (cloud), cómo sacar el token (auth), la dirección de los íconos (base) y su propio estilo. */
   const ENV = window.SalaExitoEnv || {};
   const C = ENV.cloud || window.SalaCloud, W = 'https://sala-exito.soobroon.workers.dev', TZ = 'America/Mexico_City', BASE = ENV.base || '';
@@ -182,7 +182,7 @@
     }).filter(f => f && (!old || f.ghost)); // pasado un día ya solo se recuerda lo que faltó subir
     if (anotado) save().catch(() => {});
     if (!files.length) return;
-    upl = {files, pid: id}; files.filter(f => f.done).forEach(f => notas.add(f)); guardaNotas().catch(() => {}); if (files.some(f => f.ghost)) recupera(upl);
+    upl = {files, pid: id}; files.filter(f => f.done).forEach(f => notas.add(f)); guardaNotas().catch(() => {}); if (GU && files.every(f => f.done)) setTimeout(() => suelta(upl), 0); if (files.some(f => f.ghost)) recupera(upl);
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) { guardaNotas().catch(() => {}); guardaHistoria().catch(() => {}); guardaMat().catch(() => {}); } });
   /* Mientras escribes no se redibuja la pantalla (se cerraba el teclado): espera a que salgas del cuadro */
@@ -312,7 +312,7 @@
   /* ───────── pantallas ───────── */
   const GROUPS = [
     {k: 'equipo', n: 'Equipo', i: '👥', tabs: [['', 'Cómo funciona']]},
-    {k: 'videos', n: 'Videos', i: '🎬', tabs: [['proyectos', 'Proyectos'], ['revisar', 'Revisar'], ['semana', 'Programado'], ['analista', 'Resultados']]},
+    {k: 'videos', n: INK ? 'Tatuajes' : 'Videos', i: INK ? '🖼️' : '🎬', tabs: [['proyectos', INK ? 'Todos' : 'Proyectos'], ['revisar', 'Revisar'], ['semana', 'Programado'], ['analista', 'Resultados']]},
     {k: 'clientes', n: 'Clientes', i: '💬', tabs: [['clientes', 'Pláticas'], ['ajustes', 'Ajustes']]}
   ];
   /* ───────── Aspecto ─────────
@@ -465,30 +465,33 @@
   { const old = document.getElementById('exito-css'); if (old) old.remove(); const el = document.createElement('style'); el.id = 'exito-css'; el.textContent = CSS; document.head.appendChild(el); }
   /* ───────── El guía (solo dentro de INKBOT, guia.js): el gato dice qué toca y cada pantalla enseña una cosa a la vez ───────── */
   const GU = INK && INK.guiaHTML && INK.elige && INK.mas ? INK : null, ir = h => `data-a="exIr" data-h="#/exito/${h}"`, plu = (n, a, b) => n + ' ' + (n === 1 ? a : b);
-  const PQ = [['¿Cuál es la historia?', 'dónde fue y por qué lo eligió'], ['¿Qué debe decir la voz?', 'vacío: el equipo lo escribe'], ['¿Cuánto dura?', 'o que se ajuste sola'], ['¿Es a color o en tinta negra?', 'así edito tus fotos']];
-  let pasoQ = 0;
   function dice() {
     if (!C || !C.user()) return {t: 'Entra con tu cuenta', s: 'Es una sola vez'};
     if (!loaded) return {t: 'Buscando a tu equipo', modo: 'piensa'};
     const ps = pieces(), rev = ps.filter(needsYou), tu = convs().filter(c => STAGE[c.stage] && STAGE[c.stage][1] === 'tu').length, prog = ps.filter(isProg).sort((a, b) => a.s.when - b.s.when);
     if (sub === 'proyectos' && sub2) {
       const p = projById(sub2); if (!p || p.deleted) return {t: 'Ese proyecto ya no existe'};
-      const u = upl && upl.pid === sub2 ? upl : null, tot = PQ.length + 2, pc = ps.filter(x => x.s.projectId === sub2), r = pc.filter(needsYou).length;
-      if (pasoN === 1) return {t: PQ[pasoQ][0], s: `Pregunta ${pasoQ + 1} de ${tot} · ${PQ[pasoQ][1]}`, p: (pasoQ + 1) / tot};
-      if (pasoN === 2) return u && u.busy ? {t: 'Estoy subiendo tus archivos', s: 'Por ahora no hagas nada. En un momento te digo qué sigue', modo: 'piensa', p: (tot - 1) / tot} : u && u.files.some(falta) ? {t: 'Ya casi. Súbelos', s: 'Son ' + plu(u.files.filter(falta).length, 'archivo', 'archivos'), p: (tot - 1) / tot} : u && u.files.some(f => f.ghost) ? {t: 'Me falta un poco', s: 'El celular soltó algunos archivos, elígelos otra vez', p: (tot - 1) / tot} : u && u.files.some(sinD) ? {t: 'Ya subieron. ¿Qué se ve en cada uno?', s: 'Escríbelo con calma, se guarda solo', p: (tot - 1) / tot} : u && u.files.length ? {t: 'Ya tengo todo', s: 'Toca «Ya describí todo» y el equipo empieza', p: 1} : {t: 'Sube tus videos y fotos', s: `Pregunta ${tot - 1} de ${tot} · en el orden en que pasó`, p: (tot - 1) / tot};
-      if (pasoN === 3) { const d = datoFot(p), t = p.foto || {}; return !t.tipo ? {t: PQ[3][0], s: d.n === 1 ? 'Así edito tu foto' : `Así edito tus ${d.n} fotos, todas iguales`, p: 5 / (tot + 1)} : d.va ? {t: 'Estoy editando tus fotos', s: d.ok ? `Van ${d.ok} de ${d.n}, todas con la misma edición` : 'Veo la luz de todas para que salgan iguales', modo: 'piensa', p: (d.ok + .3) / d.n} : d.fin ? (t.baja || 0) >= (t.lista || 1) ? {t: 'Ya las tienes en tu celular', s: 'Solo falta publicarlas', p: 1} : {t: d.ok === 1 ? 'Tu foto está lista' : 'Tus fotos están listas', s: 'Tócalas para verlas en grande y elige si llevan la luz de fondo', p: 1, modo: 'listo'} : {t: 'No pude abrir tus fotos', s: 'Intenta otra vez', p: 5 / (tot + 1)}; }
-      return r ? {t: r === 1 ? 'Tu video está listo' : 'Tienes ' + r + ' listos', s: 'Míralo y dime sí o no', p: 1, modo: 'listo'} : pc.some(x => x.s.status === 'publicado') || pc.some(isProg) ? {t: 'Todo en orden', s: 'Ya dijiste que sí, sale solo', p: 1} : {t: 'El equipo está trabajando', s: 'Te aviso en cuanto quede', p: 1};
+      const u = upl && upl.pid === sub2 ? upl : null, pc = ps.filter(x => x.s.projectId === sub2), r = pc.filter(needsYou).length, d = datoFot(p), t = p.foto || {};
+      if (pregTipo(p, pc)) return {t: d.n === 1 ? '¿Tu foto es a color o en tinta negra?' : '¿Tus fotos son a color o en tinta negra?', s: d.n === 1 ? 'Así la edito' : `Así edito las ${d.n}, todas iguales`, p: .5};
+      if (sub3 === 'fotos' && d.n) return d.va ? {t: 'Estoy editando tus fotos', s: d.ok ? `Van ${d.ok} de ${d.n}, todas con la misma edición` : 'Veo la luz de todas para que salgan iguales', modo: 'piensa', p: (d.ok + .3) / d.n} : d.fin ? (t.baja || 0) >= (t.lista || 1) ? {t: 'Ya las tienes en tu celular', s: 'Si quieres, también las publico', p: 1} : {t: d.ok === 1 ? 'Tu foto está lista' : 'Tus fotos están listas', s: 'Tócalas para verlas en grande y elige si llevan la luz de fondo', p: 1, modo: 'listo'} : {t: 'No pude abrir tus fotos', s: 'Intenta otra vez', p: .5};
+      if (sub3 === 'video' && mats(p).some(esVid)) { const n = enVideo(p).length; return {t: VQ[sub4][0], s: sub4 === 0 && n > MAXV ? `Van ${n}, caben ${MAXV}` : `Paso ${sub4 + 1} de ${VQ.length} · ${VQ[sub4][1]}`, p: (sub4 + 1) / VQ.length}; }
+      if (sub3 === 'contenido' || r) return r ? {t: r === 1 ? 'Tienes algo listo' : 'Tienes ' + r + ' listos', s: 'Míralo y dime sí o no', p: 1, modo: 'listo'} : {t: 'Esto es lo que se ha hecho', s: p.name, p: 1};
+      if (u && u.busy) return {t: 'Estoy subiendo tus archivos', s: 'Tú sigue, yo me encargo', modo: 'piensa', p: pct(u.files.filter(f => !f.ghost))};
+      if (u && u.files.some(f => !f.done)) return u.files.some(falta) ? {t: 'Ya casi. Súbelos', s: 'Son ' + plu(u.files.filter(falta).length, 'archivo', 'archivos'), p: .5} : {t: 'Me falta un poco', s: 'El celular soltó algunos archivos, elígelos otra vez', p: .5};
+      if (!mats(p).length) return {t: 'Sube sus fotos y videos', s: 'Todo lo de este tatuaje, junto'};
+      return making(p) ? {t: 'El equipo está trabajando', s: 'Te aviso en cuanto quede', p: 1} : fotosListas().includes(p) ? {t: t.n === 1 ? 'Tu foto está lista' : 'Tus fotos están listas', s: 'Entra, míralas y guárdalas', p: 1, modo: 'listo'} : {t: '¿Qué hacemos con este tatuaje?', s: 'Elige una'};
     }
+    if (sub === 'nuevo') return {t: 'Elige tus fotos y videos', s: 'Todo lo del mismo tatuaje, junto'};
     const fl = fotosListas()[0];
     return {
-      '': fl ? {t: fl.foto.n === 1 ? 'Tu foto está lista' : 'Tus fotos están listas', s: fl.name + ', lista' + (fl.foto.n === 1 ? '' : 's') + ' para guardar'} : rev.length ? {t: rev.length === 1 ? 'Tienes un video por revisar' : 'Tienes ' + rev.length + ' videos por revisar', s: 'Solo dime sí o no'} : tu ? {t: tu === 1 ? 'Un cliente te espera' : tu + ' clientes te esperan', s: 'Sofi ya les preguntó todo'} : prog[0] ? {t: 'Todo va bien', s: 'Lo siguiente sale ' + when(prog[0].s.when), p: 1} : {t: 'Sube un tatuaje', s: 'El equipo lo edita y tú solo apruebas'},
-      proyectos: {t: projs().length ? '¿Qué tatuaje trabajamos?' : '¿Qué tatuaje es el primero?', s: projs().length ? 'Abre uno o empieza otro' : 'Ponle nombre y seguimos'},
+      '': fl ? {t: fl.foto.n === 1 ? 'Tu foto está lista' : 'Tus fotos están listas', s: fl.name + ', lista' + (fl.foto.n === 1 ? '' : 's') + ' para guardar'} : rev.length ? {t: rev.length === 1 ? 'Tienes un video por revisar' : 'Tienes ' + rev.length + ' videos por revisar', s: 'Solo dime sí o no'} : tu ? {t: tu === 1 ? 'Un cliente te espera' : tu + ' clientes te esperan', s: 'Sofi ya les preguntó todo'} : prog[0] ? {t: 'Todo va bien', s: 'Lo siguiente sale ' + when(prog[0].s.when), p: 1} : {t: '¿Qué hacemos hoy?', s: 'Sube un tatuaje y yo lo edito'},
+      proyectos: {t: projs().length ? '¿Qué tatuaje trabajamos?' : 'Sube tu primer tatuaje', s: projs().length ? 'Abre uno o sube otro' : 'Edito tus fotos y armo tus videos'},
       revisar: rev.length ? {t: '¿Te gusta este?', s: rev.length === 1 ? 'Si dices sí, se publica a la mejor hora' : `Tienes ${rev.length} por revisar, van uno por uno`} : {t: 'Nada por revisar', s: prog.length ? plu(prog.length, 'video programado', 'videos programados') : 'Te aviso cuando haya algo listo', p: 1},
       semana: prog[0] ? {t: 'Esto es lo que sigue', s: plu(prog.length, 'publicación programada', 'publicaciones programadas')} : {t: 'No hay nada programado', s: 'Dile que sí a un video y aparece aquí'},
       analista: {t: 'Esto fue lo que más gustó', s: 'El equipo aprende de aquí'},
       clientes: tu ? {t: tu === 1 ? 'Un cliente te espera' : tu + ' clientes te esperan', s: 'Abre el chat y contéstale'} : {t: 'Nadie te espera', s: 'Sofi está atendiendo'},
       ajustes: {t: '¿Qué quieres cambiar?', s: 'Todo se guarda solo'}
-    }[sub] || {t: 'Tu Taller de Éxito'};
+    }[sub] || {t: '¿Qué hacemos hoy?'};
   }
   const foco0 = () => sub === 'proyectos' && sub2 ? `<a class="btn sm x-regresa" href="#/exito/proyectos">‹ Todos los proyectos</a>` : '';
   function shell(body) {
@@ -496,10 +499,10 @@
     const g = GROUPS.find(x => x.tabs.some(t => t[0] === (sub === 'subir' ? 'proyectos' : sub))) || GROUPS[0];
     const badge = k => k === 'revisar' && nRev ? ` <i>${nRev}</i>` : k === 'semana' && nProg ? ` <i>${nProg}</i>` : k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
     const gBadge = x => x.k === 'videos' && nRev ? ` <i>${nRev}</i>` : x.k === 'clientes' && nCli ? ` <i>${nCli}</i>` : '';
-    const foco = GU && sub === 'proyectos' && sub2, pj = foco && projById(sub2);
     if (view && view.id === 'pzP') return `<section class="ex pz-in-">${foco0()}${body}</section>`; // en Nova Agents el encabezado y las pestañas los pone el panel
-    return `<section class="ex${GU && paint.igual ? ' igual' : ''}"><div class="room-bar"><a class="ib" href="${foco ? '#/exito/proyectos' : ENV.home || '#/'}" aria-label="Volver">‹</a><div><h1>${foco && pj ? esc(pj.name) : ENV.title || 'Agentes del Éxito'}</h1><small>Tu equipo de Instagram y TikTok · ${D.cfg.on === false ? 'en pausa' : 'activo'}</small></div>${foco && pj ? `<button class="ex-pe" data-a="exPEmoji" data-id="${pj.id}" aria-label="Cambiar color">${firma(pj)}</button>` : ''}</div>${GU ? `<div class="${foco ? 'g-paso' : ''}">${GU.guiaHTML('exito', dice())}</div>` : ''}
-      ${foco || (GU && !sub) ? body : `<nav class="ex-seg">${GROUPS.map(x => `<a href="#/exito${x.tabs[0][0] ? '/' + x.tabs[0][0] : ''}" class="${x === g ? 'on' : ''}"><span>${x.i}</span>${x.n}${gBadge(x)}</a>`).join('')}</nav>
+    const foco = GU && (sub === 'nuevo' || (sub === 'proyectos' && sub2)), pj = foco && sub2 && projById(sub2), atr = !foco ? ENV.home || '#/' : sub === 'nuevo' ? '#/exito' : sub3 === 'video' && sub4 ? ruta(sub2, 'video/' + (sub4 - 1)) : sub3 ? ruta(sub2) : '#/exito/proyectos';
+    return `<section class="ex${GU && paint.igual ? ' igual' : ''}"><div class="room-bar"><a class="ib" href="${atr}" ${foco ? 'data-a="exAtras"' : ''} aria-label="Volver">‹</a><div><h1>${pj ? esc(pj.name) : sub === 'nuevo' ? 'Tatuaje nuevo' : ENV.title || 'Agentes del Éxito'}</h1><small>Tu equipo de Instagram y TikTok · ${D.cfg.on === false ? 'en pausa' : 'activo'}</small></div>${pj ? `<button class="ib nm-b" data-a="exNom" data-id="${pj.id}" aria-label="Cambiar el nombre">${INK.ic('editar')}</button>` : ''}</div>${GU ? `<div class="${foco ? 'g-paso' : ''}">${GU.guiaHTML('exito', dice())}</div>` : ''}
+      ${foco ? `<div class="ex-pan">${body}</div>` : GU && !sub ? body : `<nav class="ex-seg">${GROUPS.map(x => `<a href="#/exito${x.tabs[0][0] ? '/' + x.tabs[0][0] : ''}" class="${x === g ? 'on' : ''}"><span>${x.i}</span>${x.n}${gBadge(x)}</a>`).join('')}</nav>
       ${g.tabs.length > 1 ? `<nav class="ex-sub">${g.tabs.map(([k, n]) => `<a href="#/exito${k ? '/' + k : ''}" class="${sub === k || (k === 'proyectos' && sub === 'subir') ? 'on' : ''}">${n}${badge(k)}</a>`).join('')}</nav>` : ''}${body}`}</section>`;
   }
   function needLogin() { return `<div class="x-card x-empty"><p>Inicia sesión con tu cuenta de Google para usar a tus Agentes del Éxito.</p><button class="btn pri" data-a="exLogin">Iniciar sesión con Google</button></div>`; }
@@ -512,7 +515,7 @@
     const c = D.cfg, ig = (INFO && INFO.ig && INFO.ig.connected) || (SRV.ig && SRV.ig.connected), push = ENV.noPush ? INFO && INFO.push > 0 : pushOk();
     const rows = [[ig, 'Instagram conectado', 'ajustes'], [!!c.deposit, 'Datos de depósito para Sofi', 'ajustes'], [push, ENV.noPush ? 'Avisos activados (en la Sala de agentes)' : 'Avisos en este celular', 'ajustes'], [projs().length > 0, 'Tu primer proyecto con material', 'proyectos']];
     const left = rows.filter(r => !r[0]); if (!left.length) return '';
-    if (GU) { const DI = {'Instagram conectado': ['Conecta tu Instagram', 'Para publicar y atender clientes'], 'Datos de depósito para Sofi': ['Pon tus datos de depósito', 'Sofi los manda cuando te los piden'], 'Avisos en este celular': ['Activa los avisos', 'Te digo cuando haya algo listo'], 'Tu primer proyecto con material': ['Sube tu primer tatuaje', 'Con 4 o 5 clips basta']}, x = DI[left[0][1]] || [left[0][1], ''];
+    if (GU) { const DI = {'Instagram conectado': ['Conecta tu Instagram', 'Para publicar y atender clientes'], 'Datos de depósito para Sofi': ['Pon tus datos de depósito', 'Sofi los manda cuando te los piden'], 'Avisos en este celular': ['Activa los avisos', 'Te digo cuando haya algo listo'], 'Tu primer proyecto con material': ['Sube tu primer tatuaje', 'Fotos, videos o los dos']}, x = DI[left[0][1]] || [left[0][1], ''];
       return `<div class="es-toca"><span class="el-i">${GU.ic('ajustes')}</span><div class="t"><b>${x[0]}</b><small>${x[1]}${left.length > 1 ? ` · te faltan ${left.length}` : ''}</small></div><button class="btn pri" ${ir(left[0][2])}>Hacerlo ahora</button></div>`; }
     return `<div class="x-card x-todo"><h3 class="x-t">Te falta${left.length > 1 ? 'n' : ''} ${left.length} paso${left.length > 1 ? 's' : ''}</h3>${left.map(([, t, k]) => `<a href="#/exito/${k}"><span>⬜</span><span>${t}</span><span>›</span></a>`).join('')}</div>`;
   }
@@ -523,7 +526,7 @@
       const eq = g => `<ul class="x-trail">${TEAM.filter(a => a.g === g).map(a => `<li>${av(a, 64)}<div><b>${a.name} · ${a.role}</b><span class="x-m">${a.what}</span></div></li>`).join('')}</ul>`, op = [];
       fotosListas().slice(0, 2).forEach(f => op.push({ic: 'foto', t: f.foto.n === 1 ? 'Guardar tu foto' : 'Guardar tus fotos', s: f.name, n: f.foto.n, at: ir('proyectos/' + f.id + '/fotos')}));
       if (nRev) op.push({ic: 'ok', t: 'Revisar', s: 'Dime sí o no', n: nRev, at: ir('revisar')});
-      op.push({ic: 'subir', t: 'Subir un tatuaje', s: 'Clips y fotos, uno por proyecto', at: ir('proyectos')}); if (!nRev) op.push({ic: 'cal', t: 'Ver lo programado', s: next ? when(next.s.when) : 'Todavía nada', at: ir('semana')});
+      op.push({ic: 'subir', t: 'Subir un tatuaje', s: 'Fotos y videos, todo junto', at: ir('nuevo')}); if (projs().length) op.push({ic: 'carpetas', t: 'Mis tatuajes', s: plu(projs().length, 'tatuaje', 'tatuajes'), at: ir('proyectos')}); if (!nRev) op.push({ic: 'cal', t: 'Ver lo programado', s: next ? when(next.s.when) : 'Todavía nada', at: ir('semana')});
       op.push({ic: 'chat', t: 'Mis clientes', s: tu ? 'Te toca contestar' : 'Sofi los atiende', n: tu, at: ir('clientes')}); if (nRev) op.push({ic: 'cal', t: 'Ver lo programado', s: next ? when(next.s.when) : 'Todavía nada', at: ir('semana')});
       op.push({ic: 'grafica', t: 'Cómo nos fue', s: plu(pub.length, 'publicado', 'publicados'), at: ir('analista')});
       return `${nRev || tu ? '' : checklist()}${GU.elige(op, 'uno')}${nRev || tu ? checklist() : ''}${GU.mas('ex-eq', 'Conoce a tu equipo', TEAM.length + ' agentes', `<h4 class="x-sec">Hacen tus videos</h4>${eq('v')}<h4 class="x-sec">Aprenden y vigilan</h4>${eq('a')}<h4 class="x-sec">Atiende a tus clientes</h4>${eq('c')}<p class="x-m">Última revisión: ${ago(SRV.at)}</p>`)}`;
@@ -557,14 +560,13 @@
   function vProyectos() {
     const ps = projs().sort((a, b) => (b.at || 0) - (a.at || 0));
     const line = p => { const pc = pieces().filter(x => x.s.projectId === p.id), rev = pc.filter(needsYou).length, pub = pc.filter(x => x.s.status === 'publicado').length, wk = pc.filter(x => ['nuevo', 'editando'].includes(x.s.status)).length, nf = (p.files || []).filter(f => !f.deleted).length;
-      return `<a class="ex-proj" href="#/exito/proyectos/${p.id}"><span class="ex-pe">${firma(p)}</span><div><b>${esc(p.name)}</b><small>${[nf ? nf + (nf === 1 ? ' archivo' : ' archivos') : 'Sin material', wk ? 'editando…' : '', pub ? pub + (pub === 1 ? ' publicado' : ' publicados') : ''].filter(Boolean).join(' · ')}</small>${rev ? `<small><em>${rev} por revisar</em></small>` : ''}${fotosListas().includes(p) ? `<small><em>${p.foto.n === 1 ? '1 foto lista' : p.foto.n + ' fotos listas'}</em></small>` : ''}</div><span>›</span></a>`; };
+      return `<a class="ex-proj" href="#/exito/proyectos/${p.id}"><span class="ex-pe">${firma(p)}${GU && nf ? MIN.html((p.files || []).filter(f => !f.deleted).sort((a, b) => esVid(a) - esVid(b))[0]) : ''}</span><div><b>${esc(p.name)}</b><small>${[nf ? nf + (nf === 1 ? ' archivo' : ' archivos') : 'Sin material', wk ? 'editando…' : '', pub ? pub + (pub === 1 ? ' publicado' : ' publicados') : ''].filter(Boolean).join(' · ')}</small>${rev ? `<small><em>${rev} por revisar</em></small>` : ''}${fotosListas().includes(p) ? `<small><em>${p.foto.n === 1 ? '1 foto lista' : p.foto.n + ' fotos listas'}</em></small>` : ''}</div><span>›</span></a>`; };
     const nv = borr('nuevo') || {}, form = `<label class="x-f"><span>Nombre</span><input class="in" data-a="exPName" placeholder="Ej. Koi en antebrazo" value="${esc(nv.n || '')}"></label>
       <label class="x-f"><span>¿Cuál es la historia?</span><small>Dónde fue, quién es el cliente y por qué eligió ese tatuaje.</small><textarea class="in" rows="4" data-a="exPAbout" placeholder="${EJ_H}">${esc(nv.t || '')}</textarea></label>
       <label class="x-f"><span>¿Qué quieres que narre la voz?</span><small>De qué va el video y qué datos debe decir.</small><textarea class="in" rows="4" data-a="exPNarra" placeholder="${EJ_N}">${esc(nv.v || '')}</textarea></label>
       <button class="btn pri" data-a="exPNew">Crear proyecto</button>`;
     if (GU) {
-      const corto = `<input class="in" data-a="exPName" aria-label="Nombre del proyecto" placeholder="Ej. Koi en antebrazo" value="${esc(nv.n || '')}"><textarea hidden data-a="exPAbout">${esc(nv.t || '')}</textarea><textarea hidden data-a="exPNarra">${esc(nv.v || '')}</textarea><button class="btn pri" data-a="exPNew" style="margin-top:10px">Empezar</button>`;
-      return ps.length ? `<div class="x-solo">${fold('nuevo', '➕', 'Empezar otro tatuaje', '', corto)}</div>${ps.map(line).join('')}` : `<div class="x-card">${corto}</div>`;
+      return GU.elige([{ic: 'subir', t: ps.length ? 'Subir otro tatuaje' : 'Subir un tatuaje', s: 'Fotos y videos, todo junto', at: ir('nuevo')}], 'uno') + `<div class="ex-projs">${ps.map(line).join('')}</div>`;
     }
     return ps.length ? `<div class="x-solo">${fold('nuevo', '➕', 'Nuevo proyecto', '', form)}</div><h3 class="x-h">Mis proyectos</h3>${ps.map(line).join('')}`
       : `<div class="x-card"><h3 class="x-t">Crea tu primer proyecto</h3><p class="x-m">Uno por tatuaje, cliente o tema. El material de cada uno no se revuelve con otro.</p>${form}</div>`;
@@ -578,13 +580,13 @@
     const fs = u.files.filter(f => !f.ghost), bytes = fs.reduce((a, f) => a + f.file.size, 0) || 1, up = fs.reduce((a, f) => a + f.file.size * (f.done ? 1 : f.p || 0), 0);
     return `⬆️ Subiendo ${Math.min(n, d + 1)} de ${n} · <b>${Math.floor(up / bytes * 100)}%</b><br><small class="x-m">${navigator.onLine === false ? 'Sin internet: sigue sola en cuanto vuelva la señal.' : trabada() ? 'No avanza. Toca «Forzar subida» y sigue desde donde se quedó.' : u.note ? esc(u.note) : 'Puedes salir de la app o bloquear el celular: si Android la pausa, sigue sola desde donde se quedó al volver a abrirla.'}</small>`;
   }
-  function paintUp() { if (!upl) return; if (GU) pintaBj(); const el = $('.ex-upst'); if (el) el.innerHTML = dib(upStatus(upl)); const fz = $('[data-a="exForce"]'); if (fz) { fz.classList.toggle('pri', trabada()); if (GU) fz.classList.toggle('quiet', !trabada()); } upl.files.forEach((f, i) => { const b = $(`.ex-bar i[data-bi="${i}"]`); if (b) b.style.width = Math.round((f.done ? 1 : f.p || 0) * 100) + '%'; const n = f.done && $(`[data-bn="${i}"]`); if (n && !n.dataset.ok) { n.dataset.ok = 1; n.innerHTML = dib('✅'); const m = $(`[data-bs="${i}"]`); if (m) m.textContent = (f.file.size / 1048576).toFixed(1) + ' MB · subido'; } }); }
+  function paintUp() { if (!upl) return; if (GU) pintaUp(); const el = $('.ex-upst'); if (el) el.innerHTML = dib(upStatus(upl)); const fz = $('[data-a="exForce"]'); if (fz) { fz.classList.toggle('pri', trabada()); if (GU) fz.hidden = !trabada(); } upl.files.forEach((f, i) => { const b = $(`.ex-bar i[data-bi="${i}"]`); if (b) b.style.width = Math.round((f.done ? 1 : f.p || 0) * 100) + '%'; const n = f.done && $(`[data-bn="${i}"]`); if (n && !n.dataset.ok) { n.dataset.ok = 1; n.innerHTML = dib('✅'); const m = $(`[data-bs="${i}"]`); if (m) m.textContent = (f.file.size / 1048576).toFixed(1) + ' MB · subido'; } }); }
   function vProyecto(id) {
+    if (GU) return vTatuaje(id);
     const p = projById(id); if (!p || p.deleted) return '<p class="x-card">Ese proyecto ya no existe. <a href="#/exito/proyectos">Ver proyectos</a></p>';
     rescata(id); const hb = borr(HK(id));
     const u = upl && upl.pid === id ? upl : {files: [], pid: id}, files = (p.files || []).filter(f => !f.deleted), pc = pieces().filter(x => x.s.projectId === id);
     const left = u.files.filter(falta).length, ghosts = u.files.some(f => f.ghost), vid = f => esVid(f.file);
-    if (INK) return proyectoPasos(p, u, files, pc, left, ghosts, vid, hb);
     return `<div class="x-card"><div class="x-ph"><button class="ex-pe" data-a="exPEmoji" data-id="${id}" aria-label="Cambiar ícono">${firma(p)}</button><div><h3 class="x-t">${esc(p.name)}</h3><p class="x-m">${files.length} ${files.length === 1 ? 'archivo' : 'archivos'} · ${pc.length} ${pc.length === 1 ? 'pieza' : 'piezas'}</p></div></div>
       <label class="x-f"><span>¿Cuál es la historia?</span><small>Dónde fue, quién es el cliente y por qué eligió ese tatuaje.</small><textarea class="in" rows="4" data-pa="${id}" placeholder="${EJ_H}">${esc(hb ? hb.t : p.about || '')}</textarea></label>${cNarra(p, borr(HN(id)))}</div>
       <div class="x-card"><h3 class="x-t">Subir material</h3><p class="x-m">Súbelos en el orden en que pasó. Todo se usa en un solo Reel que cuenta la historia.</p>
@@ -605,77 +607,86 @@
       <button class="btn quiet" data-a="exPDel" data-id="${id}">🗑️ Borrar proyecto</button>`;
   }
 
-/* Dentro de INKBOT el proyecto va por pasos: contar la historia → subir y describir → tu contenido. Lo terminado se sella y se recoge. */
-  let pasoP = '', pasoN = 0, pasoDe = 0;
-  /* ── Bandejas: videos y fotos van aparte. Al elegir de un tipo, el otro se minimiza y sigue subiendo; se toca para abrirlo y describir ── */
-  let bjA = '', bjDe = null; // la abierta ahora · la que estaba abierta antes de redibujar (para animar)
-  const notaDe = f => (borr('n:' + f.driveId) || {t: f.note || ''}).t, sinD = f => !f.ghost && !f.ref && !(f.note || '').trim();
-  const yaSub = (u, files) => files.filter(f => !u.files.some(x => x.saved && x.saved.driveId === f.driveId));
-  const abreBj = u => { const g = u.files.find(f => f.ghost), s = u.files.filter(sinD); return g ? tipo(g.file) : !s.length ? '' : s.some(f => tipo(f.file) === bjA) ? bjA : tipo(s[0].file); };
+/* ───────── Dentro de INKBOT: un proyecto = un tatuaje ─────────
+     Se sube todo junto (fotos y videos). Las fotos se editan solas; el video solo se hace si él lo pide, y solo entonces se pregunta qué sale,
+     qué se ve, la historia, la voz y la duración. Cada pantalla tiene su dirección, así el «atrás» del celular baja un nivel a la vez:
+     #/exito/nuevo · #/exito/proyectos/<id> (qué hacer) · …/fotos · …/video/0…4 · …/contenido
+     Lo que pide queda en p.pides = [{id, at, kind: 'reel'|'carrusel', ks: ['nombre|tamaño']}] y p.flujo = 2: el servidor ya no arma nada que no pidió. */
+  let sub3 = '', sub4 = 0, despues = '', fuera = {}; // despues: «lo elijo después» en color o negro · fuera: lo que quitó del video
+  const ruta = (id, x) => '#/exito/proyectos/' + id + (x ? '/' + x : ''), a_ = h => `data-a="exIr" data-h="${h}"`;
+  const VQ = [['¿Qué sale en el video?', 'toca para quitar o poner'], ['¿Qué se ve en cada uno?', 'con pocas palabras basta'], ['¿Cuál es la historia?', 'dónde fue y por qué lo eligió'], ['¿Qué debe decir la voz?', 'vacío, el equipo lo escribe'], ['¿Cuánto dura?', 'o que se ajuste sola']];
+  /* todo el material en su orden: lo que ya subió y lo que va subiendo */
+  function mats(p) {
+    const v = new Set(), o = [], u = upl && upl.pid === p.id ? upl.files : []; (p.files || []).filter(f => !f.deleted).forEach(f => { const k = MIN.k(f); if (v.has(k)) return; v.add(k); const q = u.find(x => MIN.k(x.file) === k); o.push({k, name: f.name, size: f.size, type: f.type, id: f.driveId, ref: !!f.ref, note: q ? q.note || '' : notaDe(f)}); });
+    u.forEach(x => { const k = MIN.k(x.file); if (!v.has(k)) { v.add(k); o.push({k, name: x.file.name, size: x.file.size, type: x.file.type, id: '', ref: !!x.ref, note: x.note || '', falta: true}); } }); return o;
+  }
+  const enVideo = p => mats(p).filter(x => !x.ref && !(fuera[p.id] || new Set()).has(x.k)), MAXV = 16;
+  const notaDe = f => (borr('n:' + f.driveId) || {t: f.note || ''}).t;
   const pct = fs => { const b = fs.reduce((a, f) => a + f.file.size, 0); return b ? fs.reduce((a, f) => a + f.file.size * (f.done ? 1 : f.p || 0), 0) / b : 0; };
-  function datoBj(t, u, ya) {
-    const fs = u.files.filter(f => tipo(f.file) === t), g = fs.filter(f => f.ghost).length, vivos = fs.filter(f => !f.ghost), sube = vivos.some(falta), p = sube ? pct(vivos) : 1;
-    const sin = vivos.filter(sinD).length + ya.filter(f => tipo(f) === t && !f.ref && !notaDe(f).trim()).length;
-    return {p, ok: !sube && !g, s: sube ? (u.busy ? `Subiendo, ${Math.floor(p * 100)}%` : 'Por subir') : g ? 'Falta subir ' + g : sin ? 'Falta describir ' + sin : 'Subido y descrito'};
-  }
-  const ARO = 2 * Math.PI * 15;
-  function bandeja(t, u, ya, filas) {
-    const a = ya.filter(f => tipo(f) === t).concat(u.files.map(f => f.file).filter(f => tipo(f) === t)), d = datoBj(t, u, ya), on = bjA === t;
-    return `<section class="bj${on ? ' on' : ''}${d.ok ? ' ok' : ''}" data-bj="${t}"><button type="button" class="bj-h" data-a="exBj" data-t="${t}" aria-expanded="${on}"><span class="bj-m" aria-hidden="true">${a.slice(-3).map(f => MIN.html(f)).join('')}</span><span class="bj-t"><b>${t === 'video' ? plu(a.length, 'video', 'videos') : plu(a.length, 'foto', 'fotos')}</b><small>${d.s}</small></span><span class="bj-a" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="a" cx="18" cy="18" r="15" style="stroke-dasharray:${ARO.toFixed(1)};stroke-dashoffset:${(ARO * (1 - d.p)).toFixed(1)}"/></svg>${INK.ic('ok')}</span>${INK.ic('abajo', 's')}</button>
-      <div class="bj-c"><div class="bj-in"><div class="ex-files">${filas}</div></div></div></section>`;
-  }
-  function abreCierra(t) { bjA = t; $$('.bj', view).forEach(b => { const on = b.dataset.bj === t; b.classList.toggle('on', on); $('.bj-h', b).setAttribute('aria-expanded', on); }); }
-  /* al redibujar: se pinta un instante como estaba y se suelta, para que se vea cómo una se minimiza y la otra se abre */
-  function animaBj() {
-    const de = bjDe, a = bjA; bjDe = null; if (de === null || de === a) return; const bs = $$('.bj', view); if (!bs.length) return;
-    bs.forEach(b => b.classList.add('quieta')); abreCierra(de); void view.offsetHeight; bs.forEach(b => b.classList.remove('quieta')); abreCierra(a);
-    const c = de && $(`.bj[data-bj="${de}"]`, view); if (c) c.classList.add('cierra');
-  }
   /* La subida en grande: tus archivos vuelan a la nube; al terminar se sella y se recoge */
   const notaUp = u => navigator.onLine === false ? 'Sin internet. Sigue sola en cuanto vuelva la señal.' : trabada() ? 'No avanza. Toca «Forzar subida» y sigue desde donde se quedó.' : u.note ? esc(u.note) : 'Puedes salir de la app: si Android la pausa, sigue sola al volver.';
   function datoUp(u) { const fs = u.files.filter(f => !f.ghost), d = fs.filter(f => f.done).length, p = pct(fs); return {t: d === fs.length ? 'Ya subieron todos' : `Subiendo ${Math.min(fs.length, d + 1)} de ${fs.length}`, p: Math.floor(p * 100) + '%', w: p}; }
   function subeHTML(u) {
-    const fin = !u.busy && Date.now() - (u.finAt || 0) < 1500; if (!GU || (!u.busy && !fin)) return ''; const d = datoUp(u), v = u.files.filter(f => !f.ghost), q = v.filter(falta), c = (q.length ? q : v).slice(0, 3);
+    const fin = !u.busy && Date.now() - (u.finAt || 0) < 1500; if (!u.busy && !fin) return ''; const d = datoUp(u), v = u.files.filter(f => !f.ghost), q = v.filter(falta), c = (q.length ? q : v).slice(0, 3);
     return `<div class="x-sub${fin ? ' fin' : ''}"><div class="x-sub-in"><div class="x-vuelo n${c.length}" aria-hidden="true">${c.map((f, i) => `<span style="--i:${i}">${MIN.html(f.file)}</span>`).join('')}<svg class="x-nube" viewBox="0 0 120 70"><path d="M28 62a18 18 0 0 1-3-35.700 24 24 0 0 1 45-9.300 19 19 0 0 1 27 17A14.500 14.500 0 0 1 94 62z"/><path class="r" d="M34 50a9 9 0 1 1 9-9 5 5 0 0 1-9 2M62 47a11 11 0 1 1 11-11 6 6 0 0 1-11 2M82 52a7 7 0 1 1 7-7"/><path class="v" d="M44 40l12 12 24-26"/></svg></div>
       <div class="x-sub-t"><b data-su="t">${d.t}</b><strong data-su="p">${d.p}</strong></div><div class="x-sub-b"><i data-su="b" style="transform:scaleX(${d.w.toFixed(3)})"></i></div><small data-su="n">${dib(notaUp(u))}</small></div></div>`;
   }
-  function pintaBj() {
-    const p = projById(upl.pid), c = $('.x-sub', view); if (!p || sub2 !== upl.pid) return; const d = datoUp(upl), pon = (k, v) => { const e = c && $(`[data-su="${k}"]`, c); if (e && e.innerHTML !== v) e.innerHTML = v; };
-    if (c) { pon('t', d.t); pon('p', d.p); pon('n', dib(notaUp(upl))); $('[data-su="b"]', c).style.transform = `scaleX(${d.w.toFixed(3)})`; }
-    const ya = yaSub(upl, (p.files || []).filter(f => !f.deleted)); $$('.bj', view).forEach(b => { const x = datoBj(b.dataset.bj, upl, ya); $('.bj-t small', b).textContent = x.s; $('.bj-a .a', b).style.strokeDashoffset = (ARO * (1 - x.p)).toFixed(1); b.classList.toggle('ok', x.ok); });
+  /* chica: un renglón, para las pantallas donde está haciendo otra cosa */
+  const subeMini = u => u.busy ? `<p class="ft-nota" role="status">${INK.ic('cargando', 'gira')}<span data-su="m">${datoUp(u).t}, ${datoUp(u).p}</span></p>` : '';
+  function pintaUp() {
+    if (sub2 !== upl.pid) return; const d = datoUp(upl), pon = (k, v) => { const e = $(`[data-su="${k}"]`, view); if (e && e.innerHTML !== v) e.innerHTML = v; }, b = $('[data-su="b"]', view);
+    pon('t', d.t); pon('p', d.p); pon('n', dib(notaUp(upl))); pon('m', d.t + ', ' + d.p); if (b) b.style.transform = `scaleX(${d.w.toFixed(3)})`;
   }
-  function proyectoPasos(p, u, files, pc, left, ghosts, vid, hb) {
-    const id = p.id, about = hb ? hb.t : p.about || '', nb = borr(HN(id)), narra = nb ? nb.t : p.narra || '', rev = pc.filter(needsYou).length, subio = files.length > 0 && !u.busy && !left && !ghosts, mk = u.busy ? '' : makingCard(p);
-    if (pasoP !== id) { pasoP = id; pasoDe = 0; pasoQ = 0; FOT.anda(id); pasoN = u.files.length ? 2 : p.files && p.files.some(esFoto) && (!(p.foto && p.foto.tipo) && !pc.length || fotosListas().includes(p)) ? 3 : rev || files.length ? 4 : about.trim() && narra.trim() ? 2 : 1; bjDe = null; bjA = abreBj(u); }
-    const df = datoFot(p), conF = df.n > 0; if (pasoN === 3 && !conF) pasoN = 4;
-    const ok = {1: !!(about.trim() || narra.trim()), 2: subio && !u.files.length, 3: df.fin, 4: false}, n = pasoN;
-    const paso = (k, t, res, body) => `<section class="paso ${k === n ? 'on listo' : ok[k] ? 'ok' : 'wait'}" data-k="${k}"><button type="button" class="paso-h" data-a="exPaso" data-n="${k}" aria-expanded="${k === n}">${INK.sello(k === 4 && !conF ? 3 : k)}<span><b>${t}</b><em>${res}</em></span>${INK.ic('editar', 's')}</button><div class="paso-c"><div class="paso-in"><div class="paso-pad">${k === n ? body : ''}</div></div></div></section>`;
-    const fila = (f, i) => `<div class="ex-file"><div class="x-th">${MIN.html(f.file)}<span data-bn="${i}"${f.done ? ' data-ok="1"' : ''}>${f.done ? '✅' : i + 1}</span></div>
-        <div><b>${esc(f.file.name)}</b><small data-bs="${i}">${(f.file.size / 1048576).toFixed(1)} MB${f.done ? ' · subido' : f.ghost ? ' · falta subirlo' : ''}</small></div><button class="ib" data-a="exRm" data-i="${i}" aria-label="Quitar">✕</button>
-        <div class="x-wide">${f.ghost ? `<button class="btn pri" data-a="exFalta" data-i="${i}" data-t="${vid(f) ? 'video' : 'image'}" data-pid="${id}">Subir ${vid(f) ? 'este video' : 'esta foto'}</button>` : ''}<div class="ex-bar"><i data-bi="${i}" style="width:${Math.round((f.done ? 1 : f.p || 0) * 100)}%"></i></div><input class="in" data-a="exNote" data-i="${i}" placeholder="¿Qué se ve? Ej. plantilla, sombras" value="${esc(f.note || '')}">
-        ${vid(f) ? `<label class="x-sw"><span>Es un Reel viral de otra cuenta<small>No se publica, solo copiamos su ritmo</small></span><input type="checkbox" data-a="exRefCk" data-i="${i}" ${f.ref ? 'checked' : ''}></label>` : ''}</div></div>`;
-    /* lo que ya habías subido antes también sale en su bandeja, para verlo y describirlo aunque agregues más */
-    const ya = yaSub(u, files), hayDe = t => ya.some(f => tipo(f) === t) || u.files.some(f => tipo(f.file) === t), hay = hayDe('video') || hayDe('image');
-    const filaYa = f => `<div class="ex-file"><div class="x-th">${MIN.html(f)}<span data-ok="1">✅</span></div><div><b>${esc(f.name)}</b><small>${f.ref ? 'Viral de referencia' : 'Subido'}</small></div><div class="x-wide"><input class="in" data-mn="${esc(f.driveId)}" aria-label="Qué se ve" placeholder="¿Qué se ve? Ej. plantilla, sombras" value="${esc(notaDe(f))}"></div></div>`;
-    const q1 = !GU ? '' : `<div class="q">${pasoQ === 0 ? `<textarea class="in" rows="6" data-pa="${id}" aria-label="La historia" placeholder="${EJ_H}">${esc(about)}</textarea>` : pasoQ === 1 ? `<textarea class="in" rows="6" data-pn="${id}" aria-label="Lo que dice la voz" placeholder="${EJ_N}">${esc(narra)}</textarea>` : pasoQ === 3 ? eligeTipo(p) : `<div class="x-chips x-dura">${DURA.map(([n, t]) => `<button data-a="exSecs" data-id="${id}" data-n="${n}" class="${(+p.secs || 0) === n ? 'on' : ''}" aria-pressed="${(+p.secs || 0) === n}">${t}</button>`).join('')}</div>`}</div>
-      <div class="x-pie">${pasoQ ? `<button class="btn" data-a="exQ" data-n="${pasoQ - 1}" aria-label="Atrás">${GU.ic('atras')}</button>` : ''}<button class="btn ${pasoQ === 3 && !(p.foto && p.foto.tipo) ? 'quiet' : 'pri'}" ${pasoQ < PQ.length - 1 ? `data-a="exQ" data-n="${pasoQ + 1}"` : 'data-a="exPaso" data-n="2"'}>${pasoQ === 3 && !(p.foto && p.foto.tipo) ? 'Lo elijo después' : 'Continuar'}</button></div>`;
-    return `${GU ? '' : `<div class="x-ph x-solo-ph"><button class="ex-pe" data-a="exPEmoji" data-id="${id}" aria-label="Cambiar color">${firma(p)}</button><div><h3 class="x-t">${esc(p.name)}</h3>${GU && !files.length ? '' : `<p class="x-m">${files.length} ${files.length === 1 ? 'archivo' : 'archivos'}, ${pc.length} ${pc.length === 1 ? 'pieza' : 'piezas'}</p>`}</div></div>`}
-      <div class="pasos">${paso(1, 'Historia y narración', esc((narra.trim() || about.trim()).slice(0, 90)) || GU ? '' : 'De qué va el video y qué dice la voz', GU ? q1 : `<label class="x-f"><span>¿Cuál es la historia?</span><small>Dónde fue, quién es el cliente y por qué eligió ese tatuaje.</small><textarea class="in" rows="4" data-pa="${id}" placeholder="${EJ_H}">${esc(about)}</textarea></label>${cNarra(p, nb)}<button class="btn pri" data-a="exPaso" data-n="2">Continuar</button>`)}
-      ${paso(2, 'Sube y describe', u.busy ? 'Subiendo…' : files.length ? files.length + (files.length === 1 ? ' archivo subido' : ' archivos subidos') : 'Videos y fotos del tatuaje', `${GU ? '' : '<p class="x-m">Súbelos en el orden en que pasó: juntos cuentan la historia.</p>'}
-        <div class="x-two${hay ? ' x-otros' : ''}">${[['video', '🎬', 'Videos', 'Más videos'], ['image', '📷', 'Fotos', 'Más fotos']].map(([t, e, l, m]) => `<button class="btn x-sube" data-a="exPick" data-t="${t}" data-pid="${id}">${e}<b>${hayDe(t) ? m : l}</b></button>`).join('')}</div>
-        ${u.files.length ? `${subeHTML(u)}${!u.busy && (u.err || ghosts || left) ? `<div class="ex-upst ex-alert" role="status">${upStatus(u)}</div>` : ''}
-          ${u.busy ? `<button class="btn ${trabada() ? 'pri' : 'quiet'}" data-a="exForce">Forzar subida</button>` : ''}
-          ${!u.busy && ghosts ? `<button class="btn ${left ? '' : 'pri'}" data-a="exFalta" data-t="${u.files.some(f => f.ghost && vid(f)) ? 'video' : 'image'}" data-pid="${id}">Forzar subida: elegir ${u.files.filter(f => f.ghost).length === 1 ? 'el que falta' : 'los que faltan'}</button>` : ''}
-          ${!u.busy && left ? `<button class="btn pri" data-a="exSend" data-pid="${id}">${hasDrive() || fijo() ? (u.err ? 'Forzar subida: ' : '🚀 Subir ') : '🔑 Dar permiso de Drive y subir '}${left} ${left === 1 ? 'archivo' : 'archivos'}</button>` : ''}` : ''}
-        ${hay ? `<div class="bjs">${['video', 'image'].map(t => hayDe(t) ? bandeja(t, u, ya, u.files.map((f, i) => tipo(f.file) === t ? fila(f, i) : '').join('') + ya.filter(f => tipo(f) === t).map(filaYa).join('')) : '').join('')}</div>` : ''}
-        ${u.files.length && !u.busy && !left && !ghosts ? `<button class="btn pri" data-a="exClr">✓ Ya describí todo</button>` : !u.files.length && files.length ? `<button class="btn" data-a="exPaso" data-n="${conF ? 3 : 4}">${conF ? 'Ver mis fotos' : 'Ver mi contenido'}</button>` : ''}
-        ${GU && conF && p.foto && p.foto.tipo ? `<p class="ft-nota" role="status">${INK.ic(df.fin ? 'ok' : df.va ? 'cargando' : 'foto', df.va ? 'gira' : '')}<span>${df.va ? `Edito tus fotos mientras tanto, van ${df.ok} de ${df.n}` : df.fin ? (df.ok === 1 ? 'Tu foto ya está editada' : `Tus ${df.ok} fotos ya están editadas`) : 'Tus fotos esperan'}</span></p>` : ''}`)}
-      ${conF && GU ? paso(3, 'Tus fotos', df.va ? `Van ${df.ok} de ${df.n}` : df.fin ? (df.ok === 1 ? '1 editada' : df.ok + ' editadas') : 'Las edito todas iguales', vFotos(p)) : ''}
-      ${paso(4, 'Tu contenido', rev ? rev + ' por revisar' : pc.length ? pc.length + (pc.length === 1 ? ' pieza' : ' piezas') : 'El equipo lo arma y tú dices sí', `${GU && conF && !df.fin ? GU.elige([{ic: 'foto', t: df.va ? 'Ver mis fotos' : 'Editar mis fotos', s: df.va ? `Van ${df.ok} de ${df.n}` : 'Todas con la misma edición', at: 'data-a="exPaso" data-n="3"'}]) : ''}${mk}${pc.length ? sortP(pc).map(x => piece(x.id)).join('') : mk ? '' : `<p class="x-m">${files.length ? 'Todavía no hay nada listo.' : 'Aquí salen tus Reels y publicaciones cuando subas material.'}</p>`}
-        ${files.length ? `<button class="btn" data-a="exMore" data-id="${id}">✨ Crear más con este material</button>` : ''}`)}</div>
-      ${files.length ? `<div class="x-solo">${fold('mat', '🗂️', 'Material subido', files.length, `<p class="x-m">El orden de la historia. Muévelo con las flechas y escribe qué es cada uno; se guarda solo.</p><ul class="x-mat">${files.map((f, i) => `<li><span>${f.ref ? '🔥' : /^video/.test(f.type) ? '🎬' : '🖼️'}</span><div>${esc(f.name)}${f.ref ? '<small>Viral de referencia</small>' : ''}<input class="in" data-mn="${esc(f.driveId)}" placeholder="¿Qué se ve?" value="${esc((borr('n:' + f.driveId) || {t: f.note || ''}).t)}"></div><button class="ib" data-a="exMove" data-d="-1" data-pid="${id}" data-id="${esc(f.driveId)}" aria-label="Subir" ${i ? '' : 'disabled'}>↑</button><button class="ib" data-a="exMove" data-d="1" data-pid="${id}" data-id="${esc(f.driveId)}" aria-label="Bajar" ${i < files.length - 1 ? '' : 'disabled'}>↓</button></li>`).join('')}</ul>`)}</div>` : ''}
-      <button class="btn quiet" data-a="exPDel" data-id="${id}">🗑️ Borrar proyecto</button>`;
+  /* terminó de subir: la lista ya no hace falta, todo vive en el proyecto */
+  async function suelta(u) { if (!u || upl !== u || u.busy || u.files.some(f => !f.done)) return; await guardaNotas().catch(() => {}); if (upl !== u || u.busy || u.files.some(f => !f.done)) return; borrSet(u.pid, null); u.files.forEach(f => f.url && URL.revokeObjectURL(f.url)); upl = null; suave(paint); }
+  const problema = (u, id) => { // lo que necesita que él haga algo
+    if (u.busy) return `<button class="btn pri" data-a="exForce" ${trabada() ? '' : 'hidden'}>Forzar subida</button>`; // solo si se trabó
+    const g = u.files.filter(f => f.ghost), l = u.files.filter(falta).length; if (!u.err && !g.length && !l) return '';
+    return `<div class="ex-upst ex-alert" role="status">${upStatus(u)}</div>${g.length ? `<button class="btn ${l ? '' : 'pri'}" data-a="exFalta" data-t="${g.some(f => esVid(f.file)) ? g.some(f => !esVid(f.file)) ? 'todo' : 'video' : 'image'}" data-pid="${id}">Elegir ${g.length === 1 ? 'el que falta' : 'los que faltan'}</button>` : ''}${l ? `<button class="btn pri" data-a="exSend" data-pid="${id}">${hasDrive() || fijo() ? (u.err ? 'Forzar subida: ' : '🚀 Subir ') : '🔑 Dar permiso de Drive y subir '}${l} ${l === 1 ? 'archivo' : 'archivos'}</button>` : ''}`;
+  };
+  function vNuevo() {
+    return `<div class="nv"><button type="button" class="nv-b" data-a="exPick" data-t="todo" data-pid=""><span class="nv-i" aria-hidden="true"><i>${INK.ic('foto')}</i><i>${INK.ic('video')}</i></span><b>Elegir fotos y videos</b></button><div class="nv-s"><button type="button" class="btn quiet" data-a="exPick" data-t="image" data-pid="">Solo fotos</button><button type="button" class="btn quiet" data-a="exPick" data-t="video" data-pid="">Solo videos</button></div></div>`;
   }
+  const renglon = (p, x, i, n, orden) => `<div class="vd"><span class="x-th">${MIN.html(x)}</span><div><input class="in" data-nk="${esc(x.k)}" data-pid="${p.id}" aria-label="Qué se ve en el ${i + 1}" placeholder="${esVid(x) ? 'Ej. aquí estoy sombreando' : 'Ej. el resultado'}" value="${esc(x.note)}">${orden ? `<div class="vd-o">${x.ref ? '<small>Ritmo de referencia</small>' : `<small>${x.falta ? 'Subiendo' : esVid(x) ? 'Video' : 'Foto'}</small>`}<button class="ib" data-a="exMove" data-d="-1" data-pid="${p.id}" data-id="${esc(x.id)}" aria-label="Subir" ${i && x.id ? '' : 'disabled'}>↑</button><button class="ib" data-a="exMove" data-d="1" data-pid="${p.id}" data-id="${esc(x.id)}" aria-label="Bajar" ${i < n - 1 && x.id ? '' : 'disabled'}>↓</button><button class="ib" data-a="exQuita" data-pid="${p.id}" data-k="${esc(x.k)}" aria-label="Quitar">✕</button></div>` : ''}</div></div>`;
+  function vVideo(p) {
+    const q = sub4, M = mats(p), E = enVideo(p), hb = borr(HK(p.id)), nb = borr(HN(p.id)); let h = '';
+    if (q === 0) h = `<div class="vs">${M.filter(x => !x.ref).map(x => { const n = E.findIndex(y => y.k === x.k), on = n >= 0; return `<button type="button" class="vs-b${on ? ' on' : ''}" data-a="exSel" data-id="${p.id}" data-k="${esc(x.k)}" aria-pressed="${on}" aria-label="${esVid(x) ? 'Video' : 'Foto'} ${esc(x.note || x.name)}">${MIN.html(x)}${esVid(x) ? `<span class="vs-v" aria-hidden="true">${INK.ic('play')}</span>` : ''}<i>${on ? n + 1 : ''}</i></button>`; }).join('')}</div>`;
+    else if (q === 1) h = `<div class="vds">${E.map((x, i) => renglon(p, x, i, E.length)).join('')}</div>${M.filter(esVid).length > 1 ? GU.mas('ex-ref', 'Copiar el ritmo de un Reel viral', M.filter(x => x.ref).length || '', `<p class="x-m">Si subiste un Reel de otra cuenta, márcalo. No sale en tu video, solo se copia su ritmo.</p>${M.filter(esVid).map(x => `<label class="x-sw"><span>${esc(x.note || x.name)}</span><input type="checkbox" data-a="exRefK" data-pid="${p.id}" data-k="${esc(x.k)}" ${x.ref ? 'checked' : ''}></label>`).join('')}`) : ''}`;
+    else if (q === 2) h = `<textarea class="in" rows="6" data-pa="${p.id}" aria-label="La historia" placeholder="${EJ_H}">${esc(hb ? hb.t : p.about || '')}</textarea>`;
+    else if (q === 3) h = `<textarea class="in" rows="6" data-pn="${p.id}" aria-label="Lo que dice la voz" placeholder="${EJ_N}">${esc(nb ? nb.t : p.narra || '')}</textarea>`;
+    else h = `<div class="x-chips x-dura">${DURA.map(([n, t]) => `<button data-a="exSecs" data-id="${p.id}" data-n="${n}" class="${(+p.secs || 0) === n ? 'on' : ''}" aria-pressed="${(+p.secs || 0) === n}">${t}</button>`).join('')}</div>`;
+    return `<div class="x-card">${h}<div class="x-pie">${q ? `<button class="btn" data-a="exVa" data-id="${p.id}" data-n="${q - 1}" aria-label="Atrás">${GU.ic('atras')}</button>` : ''}<button class="btn pri" ${q < VQ.length - 1 ? `data-a="exVa" data-id="${p.id}" data-n="${q + 1}">Continuar` : `data-a="exCrea" data-id="${p.id}">Crear mi video`}</button></div></div>`;
+  }
+  /* «¿Qué hacemos con este tatuaje?»: solo sale lo que se puede hacer, y lo más urgente va primero */
+  function vQue(p, pc) {
+    const df = datoFot(p), t = p.foto || {}, M = mats(p), nv = M.filter(x => esVid(x) && !x.ref).length, rev = pc.filter(needsYou).length, mk = makingCard(p), lista = fotosListas().includes(p), u = upl && upl.pid === p.id ? upl : null, op = [];
+    if (rev) op.push({o: 0, ic: 'ok', t: rev === 1 ? 'Revisar lo que está listo' : `Revisar ${rev} que están listos`, s: 'Dime sí o no', n: rev, at: a_(ruta(p.id, 'contenido'))});
+    if (df.n) op.push({o: lista ? 1 : t.tipo && df.va ? 2 : t.baja ? 4 : 2, ic: 'foto', t: df.n === 1 ? 'Tu foto' : `Tus ${df.n} fotos`, s: !t.tipo ? 'Editarlas todas iguales' : df.va ? `Editando, van ${df.ok} de ${df.n}` : lista ? 'Ya editadas, listas para guardar' : df.ok ? 'Ya las guardaste' : 'Editarlas', at: a_(ruta(p.id, 'fotos'))});
+    if (nv) op.push({o: 3, ic: 'video', t: pc.some(x => esReel(x.s)) || (p.pides || []).some(x => x.kind === 'reel') ? 'Hacer otro video' : 'Hacer un video', s: `Con ${nv === 1 ? 'tu video' : `tus ${nv} videos`}${df.n ? ' y tus fotos' : ''}, tú eliges`, at: a_(ruta(p.id, 'video'))});
+    if (pc.length && !rev) op.push({o: 5, ic: 'carpetas', t: 'Lo que ya se hizo', s: plu(pc.length, 'publicación', 'publicaciones'), at: a_(ruta(p.id, 'contenido'))});
+    op.sort((a, b) => a.o - b.o); op.push({ic: 'mas', t: M.length ? 'Agregar fotos o videos' : 'Subir fotos y videos', s: 'Del mismo tatuaje', at: `data-a="exPick" data-t="todo" data-pid="${p.id}"`});
+    return `${u ? subeHTML(u) + problema(u, p.id) : ''}${mk}${GU.elige(op, op[0].o <= (mk ? 1 : 3) || !M.length ? 'uno' : '')}${M.length ? GU.mas('mat', 'Material subido', M.length, `<p class="x-m">El orden es el de la historia.</p><div class="vds">${M.map((x, i) => renglon(p, x, i, M.length, true)).join('')}</div>`) : ''}<button class="btn quiet" data-a="exPDel" data-id="${p.id}">🗑️ Borrar este tatuaje</button>`;
+  }
+  const faltaTipo = p => { const d = datoFot(p); return d.n > 0 && !(p.foto && p.foto.tipo); };
+  const pregTipo = (p, pc) => sub3 === 'fotos' ? faltaTipo(p) : !sub3 && faltaTipo(p) && !pc.length && despues !== p.id; // solo si hay fotos; en un proyecto viejo, al entrar a ellas
+  function vTatuaje(id) {
+    const p = projById(id); if (!p || p.deleted) return '<p class="x-card">Ese tatuaje ya no existe.</p>'; rescata(id); if (vTatuaje.id !== id) { vTatuaje.id = id; FOT.anda(id); }
+    const pc = pieces().filter(x => x.s.projectId === id), u = upl && upl.pid === id ? upl : null; let h;
+    if (pregTipo(p, pc)) h = `<div class="x-card">${eligeTipo(p)}</div>${sub3 ? '' : `<button class="btn quiet" data-a="exDespues" data-id="${id}">Lo elijo después</button>`}${u ? subeMini(u) + (u.busy ? '' : problema(u, id)) : ''}`;
+    else if (sub3 === 'fotos' && datoFot(p).n) h = `<div class="x-card">${vFotos(p)}</div>${u ? subeMini(u) + (u.busy ? '' : problema(u, id)) : ''}`;
+    else if (sub3 === 'video' && mats(p).some(esVid)) h = vVideo(p) + (u ? subeMini(u) : '');
+    else if (sub3 === 'contenido') h = `${makingCard(p)}${pc.length ? sortP(pc).map(x => piece(x.id)).join('') : empty('Todavía no hay nada hecho.')}`;
+    else h = vQue(p, pc);
+    return h;
+  }
+  /* hacia adelante entra por la derecha; hacia atrás, por la izquierda */
+  const nivel = () => sub === 'nuevo' ? 1 : sub === 'proyectos' && sub2 ? sub3 ? 3 + (sub3 === 'video' ? sub4 : 0) : 2 : 0;
+  async function pideNombre(p) {
+    const el = document.createElement('div'); el.className = 'ex-preg ink'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Nombre del tatuaje');
+    el.innerHTML = `<form><h3>¿Cómo se llama este tatuaje?</h3><input class="nm" maxlength="60" autocomplete="off" value="${esc0(p.name)}" aria-label="Nombre"><button type="submit" class="pri">Guardar</button><button type="button" data-v="">Volver</button></form>`; document.body.appendChild(el); const i = $('.nm', el); i.focus(); i.select();
+    return new Promise(ok => { const fin = v => { document.removeEventListener('keydown', k); el.remove(); ok(v); }, k = e => { if (e.key === 'Escape') fin(''); }; document.addEventListener('keydown', k); el.addEventListener('submit', e => { e.preventDefault(); fin(i.value.trim()); }); el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-v]')) fin(''); }); });
+  }
+
   /* ───────── Fotos del tatuaje (solo dentro de INKBOT) ─────────
      Él dice si es a color o en tinta negra y TODAS las fotos del proyecto se editan con la misma receta (js/fotos-motor.js: ajustes
      fotográficos reales, sin IA generativa). Trabaja en este celular, en segundo plano, mientras los archivos suben; el resultado a resolución
@@ -745,7 +756,7 @@
       suave(paint); setTimeout(() => this.recien.clear(), 1200); const o = this.otra; this.otra = false; if (o) this.anda(o);
     },
     avisa(p, n) {
-      const t = n === 1 ? 'Tu foto está lista' : `Tus ${n} fotos están listas`, aqui = location.hash.startsWith('#/exito') && sub2 === p.id && pasoN === 3;
+      const t = n === 1 ? 'Tu foto está lista' : `Tus ${n} fotos están listas`, aqui = location.hash.startsWith('#/exito') && sub2 === p.id && sub3 === 'fotos';
       if (document.hidden && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification(t, {body: `«${p.name}», todas con la misma edición. Toca para guardarlas.`, tag: 'exito-fotos', icon: 'icon-192.png', data: {url: `./#/exito/proyectos/${p.id}/fotos`}})).catch(() => {}); else if (!aqui) toast('✅ ' + t);
     },
     /* en el celular se quedan las fotos de los 4 tatuajes más recientes; las demás se vuelven a sacar solas si abre ese proyecto */
@@ -765,12 +776,12 @@
     const d = datoFot(p), t = p.foto || {}; if (!t.tipo) return eligeTipo(p);
     const tile = (x, i) => { const r = FOT.st(p, x), ya = r.st === 'listo', on = ya && conLuz(t, x.k), o = r.ga ? `<img class="ft-o" src="${r.ga}" alt="">` : `<span class="ft-o">${MIN.html(x)}</span>`;
       return `<div class="ft ${r.st}${on ? ' luz' : ''}${FOT.recien.has(x.k) ? ' recien' : ''}" data-k="${esc(x.k)}"><button type="button" class="ft-b" data-a="exFtVer" data-id="${p.id}" data-k="${esc(x.k)}" ${ya ? '' : 'disabled'} aria-label="Foto ${i + 1}${ya ? ', verla en grande' : r.st === 'mal' ? ', no se pudo abrir' : ', editando'}">${o}${ya ? `<img class="ft-e" src="${r.g}" alt=""><img class="ft-e ft-l" src="${r.gL}" alt="">` : r.ga && r.st === 'edita' ? `<img class="ft-r" src="${r.ga}" alt="">` : ''}<i class="ft-luz"></i></button>${ya ? `<button type="button" class="ft-foco${on ? ' on' : ''}" data-a="exFtFoco" data-id="${p.id}" data-k="${esc(x.k)}" aria-pressed="${on}" aria-label="Luz de fondo en la foto ${i + 1}">${INK.ic('sol')}</button>` : r.st === 'mal' ? `<span class="ft-mal">${INK.ic('alerta')}</span>` : ''}</div>`; };
-    const mal = d.L.filter(x => FOT.st(p, x).st === 'mal'), fmt = mal.filter(x => FOT.st(p, x).err === 'FORMATO').length, baja = d.fin && (t.baja || 0) >= (t.lista || 1), ch = (c, v, n, on) => `<button data-a="exFtAj" data-id="${p.id}" data-c="${c}" data-v="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${n}</button>`;
+    const mal = d.L.filter(x => FOT.st(p, x).st === 'mal'), fmt = mal.filter(x => FOT.st(p, x).err === 'FORMATO').length, baja = d.fin && (t.baja || 0) >= (t.lista || 1), pub = (p.pides || []).some(x => x.kind === 'carrusel'), ch = (c, v, n, on) => `<button data-a="exFtAj" data-id="${p.id}" data-c="${c}" data-v="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${n}</button>`;
     return `<div class="ft-red n${d.n < 5 ? 2 : 3}">${d.L.map(tile).join('')}</div>
       ${d.fin ? `<div class="ft-luces"><span>Luz de fondo</span><div>${[[1, 'Con luz'], [0, 'Sin luz']].map(([v, n]) => { const on = d.L.every(x => conLuz(t, x.k) === !!v); return `<button type="button" data-a="exFtLuces" data-id="${p.id}" data-v="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${n}</button>`; }).join('')}</div></div>` : ''}
       ${mal.length && !d.va ? `<div class="ex-alert" role="status">${INK.ic('alerta')}${fmt ? `${fmt === 1 ? 'Una foto viene' : fmt + ' fotos vienen'} en un formato que el celular no abre. Súbela${fmt === 1 ? '' : 's'} en JPG.` : `${mal.length === 1 ? 'Una foto no se pudo' : mal.length + ' fotos no se pudieron'} traer. Revisa tu internet.`}</div><button class="btn" data-a="exFtOtra" data-id="${p.id}">Intentar otra vez</button>` : ''}
-      ${d.va ? '<button class="btn quiet" data-a="exPaso" data-n="4">Seguir mientras se editan</button>' : ''}
-      ${d.fin ? `${baja ? `<button class="btn pri" data-a="exPaso" data-n="4">Continuar</button><button class="btn quiet" data-a="exFtTodas" data-id="${p.id}">📥 Guardarlas otra vez</button>` : `<button class="btn pri" data-a="exFtTodas" data-id="${p.id}">📥 ${d.ok === 1 ? 'Guardar la foto' : `Guardar las ${d.ok} fotos`}</button>`}` : ''}
+      ${d.va && mats(p).some(esVid) ? `<button class="btn quiet" ${a_(ruta(p.id))}>Seguir mientras se editan</button>` : ''}
+      ${d.fin ? `${baja ? `${pub ? `<button class="btn pri" ${a_(ruta(p.id))}>Listo</button>` : `<button class="btn pri" data-a="exPublica" data-id="${p.id}">Publicarlas en Instagram</button>`}<button class="btn quiet" data-a="exFtTodas" data-id="${p.id}">📥 Guardarlas otra vez</button>` : `<button class="btn pri" data-a="exFtTodas" data-id="${p.id}">📥 ${d.ok === 1 ? 'Guardar la foto' : `Guardar las ${d.ok} fotos`}</button>${pub ? '' : `<button class="btn quiet" data-a="exPublica" data-id="${p.id}">Publicarlas en Instagram</button>`}`}` : ''}
       ${d.ok || mal.length ? GU.mas('ex-ft', 'Ajustar la edición', t.tipo === 'negro' ? 'Tinta negra' : 'A color', `<h4 class="x-sec">El tatuaje es</h4><div class="x-chips">${ch('tipo', 'color', 'A color', t.tipo === 'color')}${ch('tipo', 'negro', 'Tinta negra', t.tipo === 'negro')}</div><h4 class="x-sec">Qué tan fuerte</h4><div class="x-chips">${FUERZA.map(([v, n]) => ch('F', v, n, (t.F || 1) === v)).join('')}</div>
         <p class="x-m">Se aplica igual a todas las fotos.</p>`) : ''}`;
   }
@@ -794,14 +805,6 @@
       try { if (v === 'g') { await FOT.guarda(projById(p.id), [x]); toast('✅ Guardada en tu celular'); } else { const f = new File([await FOT.full(projById(p.id), x)], FOT.nombre(p, x), {type: 'image/jpeg'}); await navigator.share({files: [f]}); } } catch (err) { if (err.name !== 'AbortError') toast('⚠ ' + err.message); } });
     (document.getElementById('exito-app') || document.body).appendChild(el); history.pushState({ft: 1}, ''); addEventListener('popstate', quita); addEventListener('resize', mide); document.addEventListener('keydown', tecla); pon(corte); pinta(); $('[data-v="x"]', el).focus();
   }
-  function vePaso(n) { if (n === pasoN) return; pasoDe = pasoN; pasoN = n; paint(); }
-  /* la pantalla se redibuja completa: se pinta un instante como estaba y se suelta la animación (el que cierra se recoge y se sella) */
-  function animaPasos() {
-    const de = pasoDe; if (!de) return; pasoDe = 0; const a = $(`.paso[data-k="${de}"]`, view), b = $(`.paso[data-k="${pasoN}"]`, view); if (!a || !b) return;
-    b.classList.remove('on', 'listo'); b.classList.add('wait'); void b.offsetHeight; b.classList.remove('wait'); b.classList.add('on', 'abre');
-    if (a.classList.contains('ok') && pasoN > de) { a.classList.add('sella'); INK.toque(); } setTimeout(() => b.classList.add('listo'), 520); if (pasoN === 3) setTimeout(() => { const c = view.parentNode; if (pasoN === 3 && c.scrollTo) c.scrollTo({top: 0, behavior: 'smooth'}); }, 620); INK.sube(b, pasoN > de ? a : null);
-  }
-
   /* El video con la música que él eligió (dec.mus). Solo vale para la versión del video a la que se la puso: si se rehace, vuelve sin música. */
   const conMus = (m, d) => d && d.mus && d.mus.url && m && d.mus.de === m.url ? Object.assign({}, m, {url: d.mus.url}) : m;
   function mediaHTML(s, d) {
@@ -917,7 +920,7 @@
     if (GU) return `${rev[0] ? piece(rev[0].id) : ''}
       ${rev.length > 1 ? GU.mas('ex-sig', 'Después sigue', rev.length - 1, `<div class="x-cola">${rev.slice(1).map(x => { const y = info(x.id), m = (y.s.media || [])[0] || {}, im = m.cover || m.thumb || ''; return `<div><span class="x-th">${im ? `<img src="${esc(im)}" alt="" loading="lazy">` : GU.ic('video')}</span><b>${y.title}</b></div>`; }).join('')}</div>`) : ''}
       ${prog.length ? GU.mas('ex-prog', 'Ya programados', prog.length, prog.map(x => piece(x.id)).join(''), 1) : ''}${otras.length ? GU.mas('ex-otras', 'Otras versiones', otras.length, otras.map(x => piece(x.id)).join('')) : ''}${work.length ? GU.mas('ex-work', 'En proceso', work.length, sortP(work).map(x => piece(x.id)).join('')) : ''}
-      ${rev.length ? '' : GU.elige([{ic: 'subir', t: 'Subir otro tatuaje', s: 'Para que el equipo siga trabajando', at: ir('proyectos')}])}`;
+      ${rev.length ? '' : GU.elige([{ic: 'subir', t: 'Subir otro tatuaje', s: 'Fotos y videos, todo junto', at: ir('nuevo')}])}`;
     return `${rev.length ? rev.map(x => piece(x.id)).join('') : empty('✅ No tienes nada por revisar. Te avisamos cuando haya algo listo.')}
       ${prog.length ? `<h3 class="x-h">Ya programados</h3>${prog.map(x => piece(x.id)).join('')}` : ''}
       ${otras.length ? `<div class="x-solo x-otras">${fold('otras', '🗂️', 'Otras versiones', otras.length, otras.map(x => piece(x.id)).join(''))}</div>` : ''}
@@ -969,7 +972,7 @@
     const igOn = (inf.ig && inf.ig.connected) || ig.connected;
     return `${back ? `<p class="x-card">${back === 'ok' ? '✅ Instagram conectado' : '⚠️ No se conectó Instagram: ' + esc(back)}</p>` : ''}
       <div class="x-card">${sw('on', c.on !== false, '<b>Equipo trabajando</b>', 'Apágalo para pausar todo')}</div>
-      ${ENV.noPush ? '' : `<div class="x-card"><div class="x-top"><h3 class="x-t">🔔 Avisos</h3><span class="pill ${pushOk() ? 'ok' : 'tu'}">${pushOk() ? 'Activados' : 'Apagados'}</span></div><p class="x-m">${ENV.cloud ? 'Clientes por cotizar, depósitos, contenido listo y publicaciones.' : 'Tus pendientes, tu agenda, Cripto Nahual y el mercado. Lo del Taller de Éxito te llega en InkBot.'}</p>
+      ${ENV.noPush ? '' : `<div class="x-card"><div class="x-top"><h3 class="x-t">🔔 Avisos</h3><span class="pill ${pushOk() ? 'ok' : 'tu'}">${pushOk() ? 'Activados' : 'Apagados'}</span></div><p class="x-m">${ENV.cloud ? 'Clientes por cotizar, depósitos, contenido listo y publicaciones.' : 'Tus pendientes, tu agenda, Cripto Nahual y el mercado. Lo de tus tatuajes y clientes te llega en InkBot.'}</p>
         <button class="btn ${pushOk() ? '' : 'pri'}" data-a="exPush">${pushOk() ? 'Mandar una prueba' : 'Activar avisos en este celular'}</button></div>`}
       <div class="x-card"><div class="x-top"><h3 class="x-t">📸 Instagram</h3><span class="pill ${igOn ? 'ok' : 'bad'}">${igOn ? 'Conectado' : 'Sin conectar'}</span></div>${igOn ? `<p class="x-m">@${esc((inf.ig && inf.ig.username) || ig.username || 'v.sobrontt')}</p>` : ''}
         ${inf.secret === false ? '<p class="x-bad">El servidor aún no tiene la clave secreta de la app de Instagram.</p>' : ''}
@@ -1000,14 +1003,17 @@
     if (view && view.id === 'pzP') { const c = window.SalaPanel && window.SalaPanel.cuerpo('exito'); if (c !== view) { if (window.SalaPanel) window.SalaPanel.refresca('exito'); return; } setTimeout(() => window.SalaPanel.refresca('exito'), 0); }
     if (!view) return;
     if (!C || !C.user()) { view.innerHTML = dib(shell(needLogin())); return; }
-    const body = sub === 'proyectos' && sub2 ? () => vProyecto(sub2) : {'': vEquipo, subir: vProyectos, proyectos: vProyectos, revisar: vRevisar, semana: vSemana, clientes: vClientes, analista: vAnalista, ajustes: vAjustes}[sub] || vEquipo;
-    const here = sub + '/' + sub2, back = here === paint.at ? keepState() : null; paint.igual = !!back; paint.at = here;
-    view.innerHTML = dib(shell(body())); if (back) back(); const cs = $$('.x-cta', view); if (paint.lleno !== here) cs.forEach(el => el.classList.add('entra')); paint.lleno = cs.length ? here : ''; late(); if (GU && sub === 'ajustes') pliega(); if (INK) { animaPasos(); animaBj(); MIN.llena(); }
+    const body = sub === 'proyectos' && sub2 ? () => vProyecto(sub2) : GU && sub === 'nuevo' ? vNuevo : {'': vEquipo, subir: vProyectos, proyectos: vProyectos, revisar: vRevisar, semana: vSemana, clientes: vClientes, analista: vAnalista, ajustes: vAjustes}[sub] || vEquipo;
+    const here = [sub, sub2, sub3, sub4].join('/'), back = here === paint.at ? keepState() : null; paint.igual = !!back; paint.at = here;
+    view.innerHTML = dib(shell(body())); if (back) back(); const cs = $$('.x-cta', view); if (paint.lleno !== here) cs.forEach(el => el.classList.add('entra')); paint.lleno = cs.length ? here : ''; late(); if (GU && sub === 'ajustes') pliega(); if (INK) { const n = nivel(), c = $('.ex-pan', view); if (c && !paint.igual && paint.niv != null && n !== paint.niv) c.classList.add(n > paint.niv ? 'q-va' : 'q-viene'); paint.niv = n; MIN.llena(); }
   }
+  /* «Volver» regresa de verdad (igual que el «atrás» del celular), sin ir dejando pantallas repetidas detrás */
+  const pila = []; function vuelveA(h) { const i = pila.lastIndexOf(h); if (i >= 0 && i < pila.length - 1) history.go(i - pila.length + 1); else if (h.startsWith('#/exito')) { pila.pop(); location.replace(h); } else location.hash = h; }
   async function render(el, parts) {
-    view = el; sub = ((parts || [])[0] || '').split('?')[0]; sub2 = ((parts || [])[1] || '').split('?')[0]; const aFotos = GU && sub2 && (parts || [])[2] === 'fotos'; if (aFotos && loaded) { pasoP = sub2; pasoN = 3; pasoDe = 0; FOT.anda(sub2); } paint();
+    view = el; sub = ((parts || [])[0] || '').split('?')[0]; sub2 = ((parts || [])[1] || '').split('?')[0]; sub3 = ((parts || [])[2] || '').split('?')[0]; sub4 = sub3 === 'video' ? Math.max(0, Math.min(VQ.length - 1, +(parts || [])[3] || 0)) : 0;
+    { const h = location.hash, i = pila.lastIndexOf(h); if (i >= 0) pila.length = i + 1; else pila.push(h); } if (GU && sub !== 'proyectos') despues = ''; paint();
     clearInterval(timer); timer = setInterval(() => { if (!location.hash.startsWith('#/exito')) return clearInterval(timer); if (upl && (upl.busy || upl.files.some(falta))) return; if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.closest('.ex')) return; if ($$('.ex video').some(v => !v.paused)) return; load(true).then(() => suave(paint)); }, 60e3);
-    if (C) { await C.init(); const ya = loaded; await load(); if (aFotos && !ya) { pasoP = sub2; pasoN = 3; pasoDe = 0; FOT.anda(sub2); } suave(paint); reanuda(); if (C.user()) pushKeep(); }
+    if (C) { await C.init(); await load(); suave(paint); reanuda(); if (C.user()) pushKeep(); }
   }
 
   /* Al decir que sí: la tarjeta se sella, se encoge y queda como un renglón en «Ya programados» */
@@ -1039,19 +1045,35 @@
         if (f.done && f.saved) { const r = savedRec(f); if (r) { r.deleted = Date.now(); await save(); } }
         if (!f.done) COP.borra(upl.pid, f); URL.revokeObjectURL(f.url); upl.files.splice(i, 1); guardaLista(); if (!upl.files.length && !upl.busy) upl = null; paint();
       }
-      else if (a === 'exClr') { if (upl && !upl.busy) { await guardaNotas(); borrSet(upl.pid, null); upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; if (INK) { const q = projById(sub2); return vePaso(GU && q && fotosDe(q).length ? 3 : 4); } } paint(); }
+      else if (a === 'exClr') { if (upl && !upl.busy) { await guardaNotas(); borrSet(upl.pid, null); upl.files.forEach(f => URL.revokeObjectURL(f.url)); upl = null; } paint(); }
       else if (a === 'exPick') pick(b.dataset.pid, b.dataset.t);
-      else if (a === 'exBj') { if (INK) INK.toque(); abreCierra(bjA === b.dataset.t ? '' : b.dataset.t); }
       else if (a === 'exFalta') { const f = b.dataset.i != null && upl && upl.files[+b.dataset.i]; pick(b.dataset.pid, b.dataset.t, f || 'falta'); }
       else if (a === 'exMove') { // cambiar el orden del material: así se cuenta la historia
         const p = projById(b.dataset.pid), vis = p.files.filter(f => !f.deleted), i = vis.findIndex(f => f.driveId === id), o = vis[i + +b.dataset.d]; if (!o) return;
         const x = p.files.indexOf(vis[i]), y = p.files.indexOf(o); [p.files[x], p.files[y]] = [p.files[y], p.files[x]]; await save(); paint();
       }
       else if (a === 'exSend') await send(b.dataset.pid);
-      else if (a === 'exPaso') { const n = +b.dataset.n; if (n !== pasoN) { if (pasoN === 1) await guardaHistoria().catch(() => {}); if (n === 1) pasoQ = 0; vePaso(n); } }
+      else if (a === 'exAtras') { e.preventDefault(); if (histPid) guardaHistoria().catch(() => {}); vuelveA(b.getAttribute('href')); }
+      else if (a === 'exVa') { await Promise.race([guardaHistoria().catch(() => {}), sleep(1500)]); const n = +b.dataset.n, p = projById(id), k = enVideo(p); if (n === 1 && sub4 === 0) { if (!k.some(esVid)) return toast('Deja al menos un video'); if (k.length > MAXV) return toast(`Caben ${MAXV}. Quita ${k.length - MAXV}`); } if (INK) INK.toque(); const h = ruta(id, 'video/' + n); n < sub4 ? vuelveA(h) : location.hash = h; }
+      else if (a === 'exSel') { const f = fuera[id] = fuera[id] || new Set(), k = b.dataset.k; f.has(k) ? f.delete(k) : f.add(k); if (INK) INK.toque(); const E = enVideo(projById(id)).map(x => x.k); $$('.vs-b', view).forEach(x => { const n = E.indexOf(x.dataset.k); x.classList.toggle('on', n >= 0); x.setAttribute('aria-pressed', n >= 0); $(':scope > i:last-child', x).textContent = n >= 0 ? n + 1 : ''; }); }
+      else if (a === 'exCrea') {
+        const ks = enVideo(projById(id)); if (!ks.some(esVid)) return toast('Deja al menos un video'); if (ks.length > MAXV) return toast(`Caben ${MAXV} y elegiste ${ks.length}`); b.disabled = true;
+        try { await guardaNotas(); await guardaMat(); await guardaHistoria(); await pideAlgo(id, 'reel', ks.map(x => x.k)); } catch (err) { b.disabled = false; throw err; } delete fuera[id]; if (INK) INK.toque(); vuelveA(ruta(id)); await sleep(350); doneSheet(projById(id), 'Tu video va en camino');
+      }
+      else if (a === 'exPublica') {
+        const p = projById(id), L = fotosDe(p).filter(x => FOT.st(p, x).st === 'listo').slice(0, 10), n = datoFot(p).ok; if (!L.length) return;
+        if (await pregunta('¿Preparar la publicación?', `El equipo la arma con ${L.length === 1 ? 'tu foto editada' : n > 10 ? 'las primeras 10 fotos editadas' : `tus ${n} fotos editadas`} y escribe el texto. Te la mando para que digas sí o no.`, [['si', 'Sí, prepárala', 1], ['', 'Ahora no']]) !== 'si') return;
+        await pideAlgo(id, 'carrusel', L.map(x => x.k)); vuelveA(ruta(id)); await sleep(350); doneSheet(projById(id), 'Tu publicación va en camino');
+      }
+      else if (a === 'exQuita') {
+        const k = b.dataset.k, pid = b.dataset.pid, u = upl && upl.pid === pid ? upl : null, f = u && u.files.find(x => MIN.k(x.file) === k); if (u && u.busy && f && !f.done && u.cur === f) return toast('Ese archivo se está subiendo, espera a que termine');
+        if (await pregunta('¿Quitarlo de este tatuaje?', 'Ya no sale en tus fotos ni en tus videos. El archivo se queda en tu Drive.', [['si', 'Sí, quitar', 1], ['', 'Volver']]) !== 'si') return;
+        const now = Date.now(); (projById(pid).files || []).filter(x => !x.deleted && MIN.k(x) === k).forEach(x => { x.deleted = now; }); if (f && u.files.includes(f)) { if (!f.done) COP.borra(pid, f); u.files.splice(u.files.indexOf(f), 1); guardaLista(); if (!u.files.length && !u.busy && upl === u) upl = null; } await save(); paint();
+      }
+      else if (a === 'exDespues') { despues = id; paint(); }
+      else if (a === 'exNom') { const n = await pideNombre(projById(id)), p = projById(id); if (!n || !p || n === p.name) return; p.name = n.slice(0, 60); delete p.auto; paint(); await save(); }
       else if (a === 'exIr') location.hash = b.dataset.h;
-      else if (a === 'exQ') { await guardaHistoria().catch(() => {}); const n = +b.dataset.n, de = pasoQ; pasoQ = n; if (INK) INK.toque(); paint(); const q = $('.paso.on .q', view); if (q) q.classList.add(n > de ? 'q-va' : 'q-viene'); }
-      else if (a === 'exFtTipo') { const p = projById(id); if (INK) INK.toque(); $$('.ft-tipo', view).forEach(x => x.classList.toggle('on', x === b)); FOT.cambia(p, {tipo: b.dataset.t}); await sleep(260); if (pasoN === 1) { await guardaHistoria().catch(() => {}); vePaso(2); } else paint(); }
+      else if (a === 'exFtTipo') { const p = projById(id); if (INK) INK.toque(); $$('.ft-tipo', view).forEach(x => x.classList.toggle('on', x === b)); FOT.cambia(p, {tipo: b.dataset.t}); await sleep(260); if (!sub3 && !mats(projById(id)).some(esVid)) location.hash = ruta(id, 'fotos'); else paint(); } // si solo hay fotos, directo a verlas
       else if (a === 'exFtAj') { const p = projById(id), c = b.dataset.c, v = c === 'F' ? +b.dataset.v : b.dataset.v; if (p.foto[c] === v) return; if (INK) INK.toque(); FOT.cambia(p, c === 'tipo' ? {tipo: v, luz: null, luces: {}} : {[c]: v}); paint(); }
       else if (a === 'exFtFoco') { const p = projById(id); if (INK) INK.toque(); FOT.luz(p, b.dataset.k, !conLuz(p.foto, b.dataset.k)); }
       else if (a === 'exFtLuces') { if (INK) INK.toque(); FOT.luz(projById(id), '', b.dataset.v === '1'); }
@@ -1064,10 +1086,10 @@
         const pid = 'p' + uid(); D.projects.push({id: pid, name: n.slice(0, 60), about: ($('[data-a="exPAbout"]').value || '').trim().slice(0, 2000), narra: ($('[data-a="exPNarra"]').value || '').trim().slice(0, 2000), emoji: EMOJIS[D.projects.length % EMOJIS.length], files: [], at: Date.now()});
         await save(); borrSet('nuevo', null); location.hash = '#/exito/proyectos/' + pid;
       }
-      else if (a === 'exSecs') { const p = projById(id), n = +b.dataset.n; await guardaHistoria().catch(() => {}); p.secs = n; await save(); $$('[data-a="exSecs"]').forEach(x => { const on = +x.dataset.n === n; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); toast(n ? 'Tus próximos videos de este proyecto duran ' + (DURA.find(x => x[0] === n) || [])[1] : 'Duración automática'); }
+      else if (a === 'exSecs') { const p = projById(id), n = +b.dataset.n; await guardaHistoria().catch(() => {}); p.secs = n; await save(); $$('[data-a="exSecs"]').forEach(x => { const on = +x.dataset.n === n; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); if (!GU) toast(n ? 'Tus próximos videos de este proyecto duran ' + (DURA.find(x => x[0] === n) || [])[1] : 'Duración automática'); }
       else if (a === 'exPEmoji') { const p = projById(id), k = EMOJIS.indexOf(p.emoji); p.emoji = EMOJIS[(k + 1) % EMOJIS.length]; await save(); paint(); }
       else if (a === 'exMore') { projById(id).more = Date.now(); await save(); toast('✨ Listo: en la siguiente vuelta (máx. 1 hora) el equipo saca más contenido con ángulos nuevos.'); }
-      else if (a === 'exPDel') { if (!confirm('¿Borrar este proyecto y su contenido de la Sala? (Tus archivos se quedan en tu Drive.)')) return; projById(id).deleted = Date.now(); await save(); location.hash = '#/exito/proyectos'; }
+      else if (a === 'exPDel') { if (GU ? await pregunta('¿Borrar este tatuaje?', 'Se quita de aquí con todo lo que se hizo. Tus archivos se quedan en tu Drive.', [['si', 'Sí, borrar', 1], ['', 'Volver']]) !== 'si' : !confirm('¿Borrar este proyecto y su contenido de la Sala? (Tus archivos se quedan en tu Drive.)')) return; projById(id).deleted = Date.now(); await save(); GU ? vuelveA('#/exito/proyectos') : location.hash = '#/exito/proyectos'; }
       else if (a === 'exOk') {
         const x = pieces().find(y => y.id === id), vs = pieces().filter(y => mismo(x, y)), ya = vs.filter(isProg).filter(y => y.s.status !== 'publicando'), visto = ((x.s.media || [])[0] || {}).url || ''; let r = '';
         if (ya.length) { r = await pregunta('Ya hay otra versión programada', `Está programada la versión ${version(ya[0].s)}. Esta es la versión ${version(x.s)}.`, [['cambia', 'Cambiarla por esta', 1], ['dos', 'Publicar las dos'], ['', 'Volver']]); if (!r) return; }
@@ -1125,13 +1147,23 @@
       return;
     }
     if (t.dataset.a === 'exWhen' && t.value) { setDec(t.dataset.id, {when: Date.parse(t.value + ':00-06:00')}); await save(); otraCuenta(t.dataset.id); late(); toast('📅 Fecha cambiada'); }
+    else if (t.dataset.nk) { nota_(t); await Promise.all([guardaNotas(), guardaMat()]).catch(err => toast('⚠ ' + err.message)); }
+    else if (t.dataset.a === 'exRefK') { const f = upl && upl.pid === t.dataset.pid && upl.files.find(x => MIN.k(x.file) === t.dataset.k); if (f) { f.ref = t.checked; guardaLista(); } (projById(t.dataset.pid).files || []).filter(x => !x.deleted && MIN.k(x) === t.dataset.k).forEach(x => { x.ref = t.checked; }); paint(); await save(); }
     else if (t.dataset.mn) await guardaMat().then(ch => ch && toast('Guardado')).catch(err => toast('⚠ ' + err.message));
     else if (t.dataset.pa || t.dataset.pn) { histPid = t.dataset.pa || t.dataset.pn; borrSet((t.dataset.pa ? HK : HN)(histPid), {t: t.value, at: Date.now()}); await guardaHistoria().then(ch => ch && toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
     else if (t.dataset.c) { const k = t.dataset.c; D.cfg[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? +t.value : t.value.trim(); await save().then(() => toast('Guardado')).catch(err => toast('⚠ ' + err.message)); }
   });
+  function nota_(t) {
+    const {nk, pid} = t.dataset, f = upl && upl.pid === pid && upl.files.find(x => MIN.k(x.file) === nk), q = ((projById(pid) || {}).files || []).find(x => !x.deleted && MIN.k(x) === nk); if (f) { f.note = t.value; guardaLista(); }
+    if (q) { borrSet('n:' + q.driveId, {t: t.value, at: Date.now()}); clearTimeout(matT); matT = setTimeout(() => guardaMat().catch(() => {}), 1500); }
+  }
+  /* lo que le pide al equipo: el servidor solo arma esto */
+  async function pideAlgo(id, kind, ks) { const p = projById(id), x = {id: 'v' + uid(), at: Date.now(), kind, ks}; p.pides = (p.pides || []).slice(-30).concat(x); p.flujo = 2; try { await save(); } catch (e) { p.pides = p.pides.filter(y => y !== x); throw e; } despierta(); }
+  const despierta = () => fbAuth().currentUser.getIdToken().then(t => fetch(W + '/hello', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t})})).catch(() => {});
   document.addEventListener('input', e => {
     const t = e.target; if (!t.closest || !t.closest('.ex')) return;
-    if (t.dataset.a === 'exNote') { const f = upl && upl.files[+t.dataset.i]; if (f) { f.note = t.value; anota(f); if (GU) pintaBj(); } }
+    if (t.dataset.nk) nota_(t); // por archivo: sirve igual si ya subió o si apenas va
+    else if (t.dataset.a === 'exNote') { const f = upl && upl.files[+t.dataset.i]; if (f) { f.note = t.value; anota(f); } }
     else if (t.dataset.mn) {
       borrSet('n:' + t.dataset.mn, {t: t.value, at: Date.now()}); clearTimeout(matT); matT = setTimeout(() => guardaMat().catch(() => {}), 1500);
       const f = upl && upl.files.find(x => x.saved && x.saved.driveId === t.dataset.mn); if (f) { f.note = t.value; guardaLista(); }
@@ -1150,11 +1182,16 @@
       picker.addEventListener('change', () => { const fs = [...picker.files]; picker.value = ''; picked(pickPid, fs, pickPara); });
       document.body.appendChild(picker);
     }
-    picker.accept = kind === 'image' ? 'image/*' : 'video/*'; picker.multiple = !para || para === 'falta'; picker.click();
+    picker.accept = kind === 'todo' ? 'image/*,video/*' : kind === 'image' ? 'image/*' : 'video/*'; picker.multiple = !para || para === 'falta'; picker.click();
   }
   function picked(pid, list, para) {
-    if (!list.length) return;
-    if (upl && upl.busy && upl.pid !== pid) return toast('Espera a que termine la subida del otro proyecto');
+    list = list.filter(f => esVid(f) || /^image/.test(f.type || '') || /\.(jpe?g|png|webp|hei[cf]|avif)$/i.test(f.name)); if (!list.length) return;
+    if (upl && upl.busy && upl.pid !== pid) return toast(GU ? 'Espera a que termine de subir el otro tatuaje' : 'Espera a que termine la subida del otro proyecto');
+    if (GU && !pid) { // tatuaje nuevo: se crea al elegir sus archivos, con la fecha de nombre (se cambia con el lápiz)
+      const n0 = 'Tatuaje del ' + new Date().toLocaleDateString('es-MX', {timeZone: TZ, day: 'numeric', month: 'long'}), ya = projs().filter(p => p.name === n0 || p.name.startsWith(n0 + ' (')).length; pid = 'p' + uid();
+      D.projects.push({id: pid, name: n0 + (ya ? ` (${ya + 1})` : ''), auto: true, about: '', narra: '', emoji: EMOJIS[D.projects.length % EMOJIS.length], files: [], flujo: 2, at: Date.now()}); pila.pop(); location.replace(ruta(pid));
+    }
+    { const q = projById(pid); if (q) { if (GU) q.flujo = 2; else delete q.flujo; save().catch(() => {}); } } // desde InkBot solo se arma lo que él pida; desde la Sala, como siempre
     if (!upl || upl.pid !== pid) upl = {files: [], pid};
     let ya = 0, no = 0; const base = x => x.replace(/\.[^.]*$/, '');
     list.forEach(f => { // si la app se cerró a medias y los vuelves a elegir: conserva su descripción y no sube dos veces lo mismo
@@ -1167,7 +1204,6 @@
     });
     if (no) toast(no === 1 ? 'Un video no coincide con los que faltan: usa el botón de cada video' : `${no} no coinciden con los que faltan: usa el botón de cada video`);
     if (ya) toast(ya === 1 ? 'Ese archivo ya está en la lista' : `${ya} archivos ya están en la lista`); upl.err = ''; guardaLista();
-    if (GU) { bjDe = bjA; bjA = tipo(list[list.length - 1]); } // lo que acabas de elegir se abre y lo otro se minimiza, sin dejar de subir
     paint(); const im = list.filter(f => tipo(f) === 'image'); im.forEach(f => { const k = FOT.id(pid, MIN.k(f)); FOT.fs.set(k, f); if (FOT.r[k] && FOT.r[k].st === 'mal') delete FOT.r[k]; }); if (im.length) FOT.anda(pid); // las fotos se editan aquí mientras suben
     // arranca sola: si ya hay permiso de Drive sube de una vez; si no, el botón de permiso queda a la vista
     if (upl.busy) return; if (hasDrive() || fijo()) send(pid); else { const b = $('[data-a="exSend"]'); if (b) b.scrollIntoView({behavior: 'smooth', block: 'center'}); }
@@ -1209,9 +1245,10 @@
         movio = Date.now(); paintUp();
       }
       u.busy = false; paintUp();
-      const p = projById(pid), faltan = u.files.filter(f => f.ghost).length, msg = 'Subido a «' + (p ? p.name : '') + '». ' + (GU && u.files.some(sinD) ? 'Lo que sigue: entra y dime qué se ve en cada uno.' : 'Vamos a crear tu contenido: regresa en unos 30–60 minutos.');
-      if (faltan) { suave(() => { if (GU) { bjDe = bjA; bjA = abreBj(u); } paint(); }); toast(`⚠ ${faltan === 1 ? 'Falta 1 archivo' : `Faltan ${faltan} archivos`}: vuelve a elegirlo${faltan === 1 ? '' : 's'}`); return; }
-      if (escribe()) toast('✅ Ya se subió todo. Sigue escribiendo con calma'); suave(() => { if (GU) { u.finAt = Date.now(); bjDe = bjA; bjA = abreBj(u); } paint(); if (GU && view && view.parentNode.scrollTo) view.parentNode.scrollTo({top: 0, behavior: 'smooth'}); /* que se vea lo que sigue */ if (!GU || !u.files.some(sinD)) doneSheet(p, n); else if (!$('.x-sub', view) || !location.hash.startsWith('#/exito')) toast('✅ Ya subieron tus archivos. Falta decir qué se ve en cada uno'); });
+      const p = projById(pid), faltan = u.files.filter(f => f.ghost).length, msg = 'Subido a «' + (p ? p.name : '') + '». ' + (GU ? 'Entra y dime qué hacemos.' : 'Vamos a crear tu contenido: regresa en unos 30–60 minutos.');
+      if (faltan) { suave(paint); toast(`⚠ ${faltan === 1 ? 'Falta 1 archivo' : `Faltan ${faltan} archivos`}: vuelve a elegirlo${faltan === 1 ? '' : 's'}`); return; }
+      if (GU) { u.finAt = Date.now(); if (!$('.x-sub', view)) toast('✅ Ya subió todo'); suave(paint); setTimeout(() => suelta(u), 1700); }
+      else { if (escribe()) toast('✅ Ya se subió todo. Sigue escribiendo con calma'); suave(() => { paint(); doneSheet(p, n === 1 ? 'Ya se subió tu archivo' : `Ya se subieron tus ${n} archivos`); }); }
       if (document.hidden && n && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification('✅ Material subido', {body: msg, tag: 'exito-up'})).catch(() => {});
     } catch (err) { u.busy = false; u.err = (err && err.message) || String(err); paintUp(); suave(paint); toast('⚠ ' + u.err); }
     finally { clearInterval(reloj); u.cur = null; }
@@ -1310,6 +1347,7 @@
      Tiempos medidos en vueltas reales: 10 min de espera por si subes más + hasta 7 min a la siguiente vuelta + unos 15 a 30 min para ver los clips, escribir la historia y editar. */
   const ETA = 60 * 6e4, clock = t => new Date(t).toLocaleTimeString('es-MX', {timeZone: TZ, hour: 'numeric', minute: '2-digit'});
   function making(p) {
+    if (p.flujo === 2) { const ya = ((SRV.proj || {})[p.id] || {}).pidio || [], pd = (p.pides || []).filter(x => !ya.includes(x.id)), w = pieces().filter(x => x.s.projectId === p.id && !x.s.redoDone && ['nuevo', 'editando'].includes(x.s.status)); if (!pd.length && !w.length) return null; const from = Math.min(...pd.map(x => x.at), ...w.map(x => x.s.created || Date.now())); const ks = pd.map(x => x.kind === 'reel').concat(w.map(x => esReel(x.s))); return {edit: !pd.length, at: from + ETA, late: Date.now() > from + ETA, que: ks.every(x => x) ? ks.length > 1 ? 'tus videos' : 'tu video' : ks.length > 1 ? 'lo que pediste' : 'tu publicación'}; }
     const used = ((SRV.proj || {})[p.id] || {}).used || [], pend = (p.files || []).filter(f => !f.deleted && !f.ref && !used.includes(f.driveId));
     const work = pieces().filter(x => x.s.projectId === p.id && !x.s.redoDone && ['nuevo', 'editando'].includes(x.s.status));
     if (!pend.length && !work.length) return null;
@@ -1317,21 +1355,21 @@
     return {edit: !pend.length, at: from + ETA, late: Date.now() > from + ETA};
   }
   const bellTxt = () => pushOk() ? `🔔 Te llega una notificación ${ENV.cloud ? '' : 'en InkBot '}cuando esté listo.` : pushCan() ? '🔕 Activa los avisos para que te llegue la notificación.' : 'Lo encuentras en la pestaña Revisar.';
-  const etaTxt = m => m.late ? 'Está tardando más de lo normal, pero el equipo sigue en eso.' : m.edit ? `Debe quedar listo hacia las ${clock(m.at)} Si son varias piezas puede tardar más.` : `Regresa en unos 30–60 minutos (como a las ${clock(m.at)}). Si salen varias piezas puede tardar más.`;
+  const etaTxt = m => m.que && !m.late ? `Queda listo en unos 30 a 60 minutos, como a las ${clock(m.at)}` : m.late ? 'Está tardando más de lo normal, pero el equipo sigue en eso.' : m.edit ? `Debe quedar listo hacia las ${clock(m.at)} Si son varias piezas puede tardar más.` : `Regresa en unos 30–60 minutos (como a las ${clock(m.at)}). Si salen varias piezas puede tardar más.`;
   function makingCard(p) {
     const m = making(p); if (!m) return '';
     if (D.cfg.on === false) return '<p class="x-card">⏸️ Tu equipo está en pausa: actívalo en Clientes › Ajustes para que arme tu contenido.</p>';
-    return `<div class="x-card"><div class="ex-redoing"><span class="ex-spin"></span><div><b>${m.edit ? '🎬 Estamos editando tu contenido…' : '🎬 Vamos a crear tu contenido'}</b><small>${etaTxt(m)}<br>${bellTxt()}</small></div></div>${!pushOk() && pushCan() ? '<button class="btn pri" data-a="exPush">🔔 Avisarme cuando esté listo</button>' : ''}</div>`;
+    return `<div class="x-card"><div class="ex-redoing"><span class="ex-spin"></span><div><b>${m.que ? (m.edit ? 'Editando ' : 'En fila: ') + m.que : m.edit ? '🎬 Estamos editando tu contenido…' : '🎬 Vamos a crear tu contenido'}</b><small>${etaTxt(m)}<br>${bellTxt()}</small></div></div>${!pushOk() && pushCan() ? '<button class="btn pri" data-a="exPush">🔔 Avisarme cuando esté listo</button>' : ''}</div>`;
   }
-  function doneSheet(p, n) {
+  function doneSheet(p, tit) {
     const m = p && making(p); if (!m || D.cfg.on === false) return toast('✅ Material subido');
     const old = $('#ex-done'); if (old) old.remove();
     const el = document.createElement('div'); el.id = 'ex-done'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     el.style.cssText = 'position:fixed;inset:0;z-index:99995;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.7)';
     const btn = 'width:100%;padding:13px;border-radius:12px;font:600 15px ' + (INK ? 'var(--f)' : 'system-ui,sans-serif') + ';cursor:pointer;margin-top:10px;', ask = !pushOk() && pushCan(), main = ENV.cloud ? 'var(--naranja,#FF6A13)' : '#c6f432';
     el.innerHTML = dib(`<div style="width:100%;max-width:380px;background:${INK ? 'var(--surf)' : '#161514'};color:${INK ? 'var(--txt)' : '#f4ebdd'};border:${INK ? '0' : '1px solid rgba(255,255,255,.16)'};border-radius:${INK ? 28 : 18}px;padding:22px 18px;text-align:center;font:15px/1.5 ${INK ? 'var(--f)' : 'system-ui,sans-serif'}">
-      ${INK ? `<div class="sello-g">${INK.sello('')}</div>` : '<div style="font-size:40px;line-height:1">✅</div>'}<h3 style="margin:10px 0 6px;font-size:20px;line-height:1.25">${n === 1 ? 'Ya se subió tu archivo' : `Ya se subieron tus ${n} archivos`}</h3>
-      <p style="margin:0 0 8px">Vamos a crear tu contenido de «${esc(p.name)}». ${etaTxt(m)}</p><p style="margin:0;opacity:.8;font-size:14px" data-bell>${bellTxt()} Ya puedes cerrar la app.</p>
+      ${INK ? `<div class="sello-g">${INK.sello('')}</div>` : '<div style="font-size:40px;line-height:1">✅</div>'}<h3 style="margin:10px 0 6px;font-size:20px;line-height:1.25">${esc(tit)}</h3>
+      <p style="margin:0 0 8px">${GU ? 'El equipo ya empezó con' : 'Vamos a crear tu contenido de'} «${esc(p.name)}». ${etaTxt(m)}</p><p style="margin:0;opacity:.8;font-size:14px" data-bell>${bellTxt()} Ya puedes cerrar la app.</p>
       ${ask ? `<button data-x="on" style="${btn}background:${main};color:#111;border:0">🔔 Avisarme cuando esté listo</button>` : ''}
       <button data-x="ok" style="${btn}${ask ? 'background:transparent;color:inherit;border:1px solid rgba(255,255,255,.25)' : `background:${main};color:#111;border:0`}">Entendido</button></div>`);
     el.addEventListener('click', async e => {
