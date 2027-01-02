@@ -42,3 +42,4 @@
 .zd.sub .z-hero{--zs:92px;flex-direction:row;text-align:left;gap:12px}.zd.sub .z-say h1{font-size:16px;font-weight:600}.zd.sub .z-say p,.zd.sub .z-say .btn{display:none}
 .z-sheet{top:auto;bottom:0;left:0;right:0;transform:none;width:100%;max-height:88dvh;border-radius:28px 28px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom))}}
 @media (prefers-reduced-motion:reduce){.z-sheet{animation:none}}
+.z-cada{display:grid;gap:5px;font-size:14px;font-weight:600;max-width:470px}.z-cada select{min-height:44px}

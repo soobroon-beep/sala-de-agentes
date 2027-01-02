@@ -66,7 +66,7 @@
     const st = day().st || {}, c = S.con, cfg = S.cfg, L = (k, on, t, d, act) => `<li class="z-con ${on ? 'on' : ''} ${on && (st[k] === 'old' || st[k] === 'err') ? 'bad' : ''}"><div><b>${t}</b><em>${on ? (st[k] === 'old' ? 'Sin señal ' + ago((day().src || {})[k]) : st[k] === 'err' ? 'No contestó en la última revisión' : 'Conectado') : 'Sin conectar'}</em><p>${d}</p></div>${act}</li>`;
     const btn = (z, t, p) => `<button type="button" class="btn sm ${p ? 'pri' : ''}" data-z="${z}" ${busy === z ? 'disabled' : ''}>${busy === z ? 'Espera…' : t}</button>`, wait = k => c[k + 'Key'] && !c[k];
     return `<ul class="z-cons">
-      ${L('push', S.push > 0, 'Notificaciones de Zelda', 'Para que Zelda te escriba aunque la app esté cerrada.', S.push ? btn('test', 'Mandar prueba') : btn('push', 'Activar', 1))}
+      ${L('push', S.push > 0, 'Notificaciones de Zelda', 'Para que Zelda te escriba aunque la app esté cerrada.' + (S.push && day().ultimo ? ` Último aviso ${ago(day().ultimo)}.` : ''), S.push ? btn('test', 'Mandar prueba') : btn('push', 'Activar', 1))}
       ${L('ig', c.ig, 'Instagram', 'A qué clientes les toca cotización, confirmar depósito o fecha.', c.ig ? '' : '<a class="btn sm pri" href="#/exito/ajustes">Conectar</a>')}
       ${L('cal', c.cal, 'Agenda de tatuajes', 'Citas, choques y diseños por mandar.', c.cal ? '' : '<a class="btn sm pri" href="#/exito/ajustes">Conectar</a>')}
       ${L('hub', c.hub && st.hub !== 'off', 'Nova Hub', 'Recordatorios, proyectos y hábitos, en vivo.', c.hub && st.hub !== 'off' ? btn('hubOff', 'Desconectar') : btn('hub', 'Conectar', 1))}
@@ -74,6 +74,7 @@
       ${L('phone', c.phone > 0, 'WhatsApp y banco', wait('phone') ? 'Falta terminar en la app Zelda Móvil.' : 'Lee los avisos de las apps que tú elijas en tu celular, con una app pequeña para Android.', c.phone ? btn('phoneOff', 'Desconectar') : btn('phone', wait('phone') ? 'Ver pasos otra vez' : 'Conectar', 1))}</ul>
       <section class="z-card z-cfg"><h3>Cuándo te escribe</h3><form data-zf="cfg"><div class="z-slots">${[0, 1, 2].map(i => `<label>${['Mañana', 'Tarde', 'Noche'][i]}<input type="time" name="s${i}" value="${cfg.slots[i] || ''}"></label>`).join('')}</div>
         <label class="z-sw"><input type="checkbox" name="on" ${cfg.on ? 'checked' : ''}><span>Mandarme los resúmenes</span></label><label class="z-sw"><input type="checkbox" name="urgent" ${cfg.urgent ? 'checked' : ''}><span>Avisarme al momento de lo urgente<small>Cita en menos de 2 horas, pago que vence hoy, cargo grande o una app caída</small></span></label><label class="z-sw"><input type="checkbox" name="mailAI" ${cfg.mailAI ? 'checked' : ''}><span>Usar la IA gratis para entender tus correos<small>Lee quién escribe, el asunto y el inicio. Nunca los del banco. Si lo apagas, se usan reglas simples</small></span></label>
+        <label class="z-cada">Entre resúmenes, recordarme un pendiente<select name="cada">${[[1, 'Cada hora'], [2, 'Cada 2 horas'], [3, 'Cada 3 horas'], [0, 'No, solo los resúmenes']].map(([v, t]) => `<option value="${v}" ${+cfg.cada === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <div class="z-slots"><label>No molestar desde<input type="time" name="q0" value="${cfg.quiet[0]}"></label><label>hasta<input type="time" name="q1" value="${cfg.quiet[1]}"></label></div><button class="btn pri" type="submit">Guardar</button></form></section>`;
   }
 
@@ -132,7 +133,7 @@
     if (k === 'tell') { telling = $('#zTell').value; if (!telling.trim()) return $('#zTell').focus(); doing('tell', async () => { const r = await api('add', {text: telling}); telling = ''; $('#zTell').value = ''; toast(r.added === 1 ? 'Anotado' : `Anoté ${r.added} pendientes`); }); }
     if (k === 'pay') doing('pay', async () => { await api('cfg', {cfg: {pays: S.cfg.pays.concat({name: v.name, day: +v.day, amt: +v.amt || 0, at: Date.now()})}}); toast('Pago agregado'); await api('run', {}); });
     if (k === 'lim') doing('lim', async () => { await api('cfg', {cfg: {cargo: +v.cargo || 0}}); toast('Guardado'); });
-    if (k === 'cfg') doing('cfg', async () => { await api('cfg', {cfg: {slots: [v.s0, v.s1, v.s2].filter(Boolean), quiet: [v.q0, v.q1], on: !!v.on, urgent: !!v.urgent, mailAI: !!v.mailAI}}); toast('Guardado'); });
+    if (k === 'cfg') doing('cfg', async () => { await api('cfg', {cfg: {slots: [v.s0, v.s1, v.s2].filter(Boolean), quiet: [v.q0, v.q1], on: !!v.on, urgent: !!v.urgent, cada: +v.cada, mailAI: !!v.mailAI}}); toast('Guardado'); });
   });
   addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) { sheet = null; paint(); } });
   setInterval(() => { const a = document.activeElement; if (!document.hidden && /^#\/zelda/.test(location.hash) && !sheet && !busy && S && S.setup && !(a && /INPUT|TEXTAREA/.test(a.tagName))) load(true); }, 60000);

@@ -43,11 +43,12 @@ const hora = ms => { const l = local(ms), h = l.h % 12 || 12; return `${h}:${Str
 const fecha = day => new Date(day + 'T12:00:00Z').toLocaleDateString('es-MX', {timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short'});
 const cuando = (ms, now) => { const a = local(ms).day, b = local(now).day; return a === b ? 'hoy ' + hora(ms) : a === addDays(b, 1) ? 'mañana ' + hora(ms) : fecha(a) + ' ' + hora(ms); };
 
-export const DEFAULTS = {on: true, slots: ['09:00', '15:00', '20:00'], quiet: ['22:30', '08:00'], cargo: 500, urgent: true, mailAI: true, pays: []};
+export const DEFAULTS = {on: true, slots: ['09:00', '15:00', '20:00'], quiet: ['22:30', '08:00'], cargo: 500, urgent: true, mailAI: true, cada: 2, pays: []};
 export function cleanCfg(c) {
   c = c && typeof c === 'object' ? c : {}; const t = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || '');
   const slots = [...new Set((Array.isArray(c.slots) ? c.slots : DEFAULTS.slots).filter(t))].sort().slice(0, 4);
   return {on: c.on !== false, urgent: c.urgent !== false, mailAI: c.mailAI !== false, slots: slots.length ? slots : DEFAULTS.slots, quiet: Array.isArray(c.quiet) && c.quiet.length === 2 && c.quiet.every(t) ? c.quiet : DEFAULTS.quiet,
+    cada: c.cada == null || ![0, 1, 2, 3].includes(+c.cada) ? DEFAULTS.cada : +c.cada,
     cargo: Math.max(0, Math.min(1e6, c.cargo == null ? DEFAULTS.cargo : num(c.cargo))),
     pays: arr(c.pays).filter(p => String(p.name || '').trim() && p.day >= 1 && p.day <= 31).slice(0, 40).map(p => ({id: safeId(p.id || hash(p.name + p.day)), name: clip(p.name, 60), day: Math.floor(num(p.day)), amt: Math.max(0, num(p.amt)), at: num(p.at)}))};
 }
@@ -138,7 +139,8 @@ export function conIAs(ias, now) {
 export function ernesto({hub, ctx, mine, ias}, now) {
   const out = [], hoy = local(now).day, lh = local(now);
   out.push(...conIAs(ias, now));
-  for (const m of arr(mine)) { const due = num(m.due); out.push({id: safeId(m.id), a: 'ernesto', k: 'mio', t: clip(m.t, 110), n: due ? (due < now ? 'Se pasó: era ' : 'Para ') + cuando(due, now) : 'Se lo contaste a Zelda', p: due ? (due < now ? 70 : due - now < DAY ? 66 : 36) : 38, at: num(m.at), due, src: 'mio', do: 'plan', now: !!due && due <= now && now - due < 2 * H}); }
+  // «now» dura 12 h: si su hora cayó en «No molestar», sale en cuanto termina
+  for (const m of arr(mine)) { const due = num(m.due); out.push({id: safeId(m.id), a: 'ernesto', k: 'mio', t: clip(m.t, 110), n: due ? (due < now ? 'Se pasó: era ' : 'Para ') + cuando(due, now) : 'Se lo contaste a Zelda', p: due ? (due < now ? 70 : due - now < DAY ? 66 : 36) : 38, at: num(m.at), due, src: 'mio', do: 'plan', now: !!due && due <= now && now - due < 12 * H}); }
   if (hub && hub.read) {
     for (const r of arr(hub.rec)) { if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.f || '')) continue; const due = localMs(r.f.slice(0, 10), r.f.slice(11)); if (r.f.slice(0, 10) !== hoy && lh.h < 17) continue;
       out.push({id: safeId(`rec_${hash(r.t)}_${due}`), a: 'ernesto', k: 'rec', t: clip(r.t, 90), n: due < now ? `Era ${cuando(due, now)}` : `Recordatorio, ${cuando(due, now)}`, p: due < now ? 57 : 50, at: due, due, src: 'hub', url: HUB, do: ''}); }
@@ -294,6 +296,18 @@ export function urgente(i) {
 /* ¿Toca resumen? Cada hora elegida tiene 3 h de margen por si algo falló; no se manda dos veces */
 export function dueSlot(cfg, sent, now) { const l = local(now); let r = null; for (const s of cfg.slots) { const m = +s.slice(0, 2) * 60 + +s.slice(3); if (l.min >= m && l.min < m + 180) r = l.day + ' ' + s; } return r && !(sent || {})[r] ? r : null; }
 
+/* Lo que pospusiste: cuando llega su hora se avisa una vez (si cayó en «No molestar», al terminar) */
+const claveVuelve = (i, acts) => 'v_' + hash(i.id + '|' + num(acts[i.id].u));
+export const vuelven = (open, acts, sent, now) => open.filter(i => { const a = acts[i.id]; return a && a.s === 'snooze' && num(a.u) <= now && now - num(a.u) < DAY && !sent[claveVuelve(i, acts)]; });
+export const deVuelta = i => ({title: `⏰ ${clip(mask(i.t), 80)}`, body: 'Me pediste recordártelo ahora.' + (i.n ? ' ' + punto(clip(mask(i.n), 160)) : ''), tag: 'zelda-' + hash(i.id), url: APP});
+/* Entre un resumen y otro, UN pendiente a la vez, cada tantas horas (cfg.cada; 0 = no). Nunca antes del primer resumen del día, en «No molestar»
+   ni a una hora o menos del siguiente resumen. Va rotando: primero lo más importante que no te ha recordado, luego lo que lleva más sin decirte. Lo que ya va a sonar a su hora no se adelanta. */
+export function tocaRepaso(cfg, open, {ultimo, rep, sent}, now) {
+  const m = local(now).min, S = cfg.slots.map(s => +s.slice(0, 2) * 60 + +s.slice(3)); if (!cfg.cada || inQuiet(cfg, now) || m < S[0] || S.some(x => x >= m && x - m <= 60) || now - num(ultimo) < cfg.cada * H - 5 * MIN) return null;
+  const L = open.filter(i => !EN_AGENDA.test(i.id) && !(['mio', 'rec'].includes(i.k) && num(i.due) > now && i.due - now < DAY)), dicho = i => Math.max(num(rep[i.id]), num(sent[i.id])); return L.find(i => !dicho(i)) || L.slice().sort((a, b) => dicho(a) - dicho(b))[0] || null;
+}
+export const repaso = (i, total) => ({title: `📌 ${clip(mask(i.t), 80)}`, body: `${i.n ? punto(clip(mask(i.n), 160)) + ' ' : ''}${total > 1 ? `Tienes ${total} pendientes. ` : ''}Si ya lo hiciste, márcalo como hecho.`, tag: 'zelda-repaso', url: APP});
+
 /* ───────── Firestore: escribe y borra campos sueltos ───────── */
 export async function patch(sa, path, data, drop = [], f = fetch) {
   const keys = Object.keys(data).concat(drop); if (!keys.length) return;
@@ -322,6 +336,7 @@ export async function vuelta(env, deps, {now = Date.now(), quiet = false, prueba
   const got = {}, raw = [], rotas = []; for (const [k, f] of Object.entries(run)) { try { got[k] = f(); raw.push(...got[k]); } catch { got[k] = null; rotas.push(k); } } // si un agente truena, los demás siguen
   const R = bere(raw, sources, acts, now); if (rotas.length) R.checks.unshift({t: 'Los cinco agentes terminaron', ok: false, n: 'Falló: ' + rotas.map(k => ({juan: 'Juan', pedro: 'Pedro', ernesto: 'Ernesto', sofia: 'Sofía', nico: 'Nico'})[k]).join(', ')}); else R.checks.unshift({t: 'Los cinco agentes terminaron', ok: true, n: ''});
   const open = R.items.filter(i => isOpen(i, acts, now)), sent = Object.fromEntries(Object.entries(old.sent || {}).filter(([, t]) => now - num(t) < 4 * DAY)); let digest = old.digest || null, hist = arr(old.hist), push = old.push || {};
+  const rep = Object.fromEntries(Object.entries(old.rep || {}).filter(([id, t]) => now - num(t) < 14 * DAY && open.some(i => i.id === id))); let ultimo = num(old.ultimo) || (push.ok ? num(push.at) : 0); // el último aviso que sí llegó
   const arma = async () => { // lo que te escribe Zelda: el texto de la app y el aviso del celular salen de lo mismo
     const w = await clima(now), leida = (Array.isArray(cal) || sources.gmail.on) && !R.falla.some(k => k === 'cal' || k === 'gmail'), top = pick(open), text = await escribe(env, top, open.length, R.falla, now, undefined, [`es ${diaLargo(local(now).day)}`, cieloHoy(w, now), agenda(evs, now, false).tat].filter(Boolean).map(punto).join(' '));
     return {top, text, msg: resumen({open, events: evs, leida, w, text, falla: R.falla}, now)};
@@ -329,20 +344,26 @@ export async function vuelta(env, deps, {now = Date.now(), quiet = false, prueba
   if (cfg.on && !quiet) {
     if (cfg.urgent && !inQuiet(cfg, now)) { // lo urgente, al momento y una sola vez
       const u = open.filter(i => i.now && !sent[i.id]).slice(0, 3);
-      if (u.length) { const n = await pushAll(env, u.map(urgente)); push = {at: now, ok: n > 0}; if (n) u.forEach(i => { sent[i.id] = now; }); }
+      if (u.length) { const n = await pushAll(env, u.map(urgente)); push = {at: now, ok: n > 0}; if (n) { ultimo = now; u.forEach(i => { sent[i.id] = now; }); } }
+    }
+    if (!inQuiet(cfg, now)) { // lo que pospusiste y ya regresó
+      const v = vuelven(open, acts, sent, now).filter(i => sent[i.id] !== now).slice(0, 3);
+      if (v.length) { const n = await pushAll(env, v.map(deVuelta)); push = {at: now, ok: n > 0}; if (n) { ultimo = now; v.forEach(i => { sent[claveVuelve(i, acts)] = now; }); } }
     }
     const slot = dueSlot(cfg, sent, now);
     if (slot) {
       const {top, text, msg} = await arma(); digest = {at: now, text, ids: top.map(i => i.id), n: open.length};
       const n = await pushAll(env, [msg]);
-      push = {at: now, ok: n > 0}; if (n) { sent[slot] = now; hist = [{at: now, text, n: open.length}].concat(hist).slice(0, 20); }
+      push = {at: now, ok: n > 0}; if (n) { ultimo = now; sent[slot] = now; hist = [{at: now, text, n: open.length}].concat(hist).slice(0, 20); }
+    } else {
+      const i = tocaRepaso(cfg, open, {ultimo, rep, sent}, now); if (i) { const n = await pushAll(env, [repaso(i, open.length)]); push = {at: now, ok: n > 0}; if (n) { ultimo = now; rep[i.id] = now; } }
     }
   }
   /* el saludo automático se rehace en cada vuelta; el que ya te mandó se queda mientras siga siendo cierto */
   if (!digest || digest.auto || local(digest.at).day !== local(now).day || !digest.n !== !open.length || digest.n === 1 && open.length > 1) digest = {auto: true, at: now, text: plantilla(pick(open), open.length, R.falla, now), ids: pick(open).map(i => i.id), n: open.length};
   R.checks.push({t: 'Los avisos llegaron a tu celular', ok: push.ok !== false, n: push.ok === false ? 'Ningún celular los recibió: actívalos en Conexiones' : push.at ? '' : 'Todavía no toca ninguno'});
   const agents = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, {ok: !!v, n: v ? v.filter(i => open.some(o => o.id === i.id)).length : 0}]));
-  const doc = {at: now, items: R.items, digest, hist, checks: R.checks, st: R.st, src: Object.fromEntries(Object.entries(sources).map(([k, s]) => [k, num(s.at)])), agents, money: money.slice(0, 30), tri, sent, push};
+  const doc = {at: now, items: R.items, digest, hist, checks: R.checks, st: R.st, src: Object.fromEntries(Object.entries(sources).map(([k, s]) => [k, num(s.at)])), agents, money: money.slice(0, 30), tri, sent, rep, ultimo, push};
   await patch(sa, D(uid, 'personal_srv'), {s: JSON.stringify(doc), at: now});
   const viejo = Object.entries(inn).filter(([k, v]) => /^w_/.test(k) && now - num(v.at) > 4 * DAY || /^m_/.test(k) && now - num(v.at) > 31 * DAY || /^q_/.test(k) && now - num(v.at) > 2 * DAY || /^mio_/.test(k) && acts[v.id] && acts[v.id].s === 'done' && now - num(acts[v.id].at) > 7 * DAY).map(([k]) => k).slice(0, 60);
   if (viejo.length) await patch(sa, D(uid, 'personal_in'), {}, viejo);
@@ -391,7 +412,7 @@ export async function leeVida(sa, gc, gToken, hub, now = Date.now()) {
 
 /* ───────── rutas /personal/* ───────── */
 const LAST = new Map(); const fast = (k, ms) => { const t = Date.now(); if (t - (LAST.get(k) || 0) < ms) return false; LAST.set(k, t); return true; };
-const pinta = (doc, act, now) => Object.assign({}, doc, {tri: undefined, sent: undefined, items: arr(doc.items).map(i => { const a = act[i.id]; return Object.assign({}, i, {st: !a || a.s === 'open' ? 'open' : a.s === 'done' ? 'done' : num(a.u) > now ? 'snooze' : 'open', until: a && a.s === 'snooze' ? num(a.u) : 0}); })});
+const pinta = (doc, act, now) => Object.assign({}, doc, {tri: undefined, sent: undefined, rep: undefined, items: arr(doc.items).map(i => { const a = act[i.id]; return Object.assign({}, i, {st: !a || a.s === 'open' ? 'open' : a.s === 'done' ? 'done' : num(a.u) > now ? 'snooze' : 'open', until: a && a.s === 'snooze' ? num(a.u) : 0}); })});
 export async function personalRoute(req, env, ctx, path, deps) {
   const now = Date.now(), H0 = Object.assign({'content-type': 'application/json', 'cache-control': 'no-store'}, deps.cors(req)), R = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: H0});
   const sa = saOf(env); if (!sa) return R({error: 'Servidor sin configurar'}, 503); const bearer = (/^Bearer (.+)$/.exec(req.headers.get('authorization') || '') || [])[1] || '', op = path.slice('/personal/'.length);

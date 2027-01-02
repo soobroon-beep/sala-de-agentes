@@ -90,6 +90,25 @@ test('vuelta completa: avisa lo urgente una vez, manda el resumen una vez y resp
     await m.api('act', {id, s: 'snooze', u: NOW + H}); assert.equal((await m.api('state')).j.day.items.find(i => i.id === id).st, 'snooze');
   } finally { m.fin(); }
 });
+test('un día completo: no se calla entre resúmenes, lo pospuesto regresa a su hora y respeta «No molestar»', async t => {
+  const T = h => Date.parse('2027-01-14T' + h + ':00-06:00'); reloj(t, T('07:00')); const m = await mundo({groq: false}), log = []; try {
+    await m.api('start', {}); m.store.set('exito/config', {uid: 'u1'}); const In = m.U + 'personal_in', f = (id, x, due = 0) => ({[id]: {id, t: x, due, at: T('07:00')}});
+    m.store.set(In, Object.assign({}, m.store.get(In), f('mio_a', 'Comprar guantes'), f('mio_b', 'Llamar al banco', T('17:30')), f('mio_c', 'Sacar la basura', T('22:45')), f('mio_d', 'Limpiar máquinas')));
+    const corre = async (a, b) => { for (let x = a; x <= b; x += 6e5) { t.mock.timers.setTime(x); const n = m.pushes.length; await m.Z.vuelta(m.env, m.deps); for (const p of m.pushes.slice(n)) log.push(new Date(x - 6 * H).toISOString().slice(11, 16) + ' ' + p.title); } };
+    await corre(T('07:00'), T('11:40')); await m.api('act', {id: 'mio_d', s: 'snooze', u: T('12:40')}); await corre(T('11:50'), T('12:50'));
+    assert.deepEqual(log.map(x => x.slice(0, 5)), ['09:00', '11:00', '12:40']); assert.equal(log[2], '12:40 ⏰ Limpiar máquinas');
+    await m.api('act', {id: 'mio_d', s: 'done'}); await corre(T('13:00'), T('23:50')); assert.ok(log.includes('17:30 📌 Llamar al banco')); assert.ok(!log.some(x => x > '22:30'), 'de noche no suena');
+    await corre(T('23:50') + 6e5, T('08:10') + DAY); assert.deepEqual(log.slice(-1), ['08:00 📌 Sacar la basura']); assert.ok(log.filter(x => /Limpiar/.test(x)).length <= 2, 'lo hecho ya no suena');
+    const h = log.slice(0, -1).map(x => +x.slice(0, 2) * 60 + +x.slice(3, 5)); assert.ok(h.every((x, i) => !i || x - h[i - 1] <= 180), 'nunca más de 3 h en silencio durante el día: ' + log.join(' | '));
+  } finally { m.fin(); }
+});
+test('recordar entre resúmenes se puede apagar y si el celular no lo recibe no cuenta como dicho', async t => {
+  const Z = await load(), it = [{id: 'mio_x', k: 'mio', t: 'X'}], a = Date.parse('2027-01-14T11:30:00-06:00'), z = {ultimo: a - 3 * H, rep: {}, sent: {}};
+  assert.equal(Z.cleanCfg({}).cada, 2); assert.equal(Z.cleanCfg({cada: 0}).cada, 0); assert.equal(Z.cleanCfg({cada: 9}).cada, 2);
+  assert.ok(Z.tocaRepaso(Z.cleanCfg({}), it, z, a)); assert.equal(Z.tocaRepaso(Z.cleanCfg({cada: 0}), it, z, a), null); assert.equal(Z.tocaRepaso(Z.cleanCfg({}), it, Object.assign({}, z, {ultimo: a - H}), a), null);
+  assert.equal(Z.tocaRepaso(Z.cleanCfg({}), [Object.assign({due: a + H}, it[0])], z, a), null, 'lo que suena a su hora no se adelanta');
+  reloj(t, a); const m = await mundo({push: false}); try { await m.api('start', {}); await m.api('add', {text: 'Comprar guantes'}); t.mock.timers.setTime(a + 3 * H - 6e5 * 3); const d = await m.Z.vuelta(m.env, m.deps); assert.deepEqual(d.rep, {}); assert.equal(d.ultimo, 0); } finally { m.fin(); }
+});
 test('el saludo no se queda viejo cuando cambian los pendientes', async t => {
   reloj(t, Date.parse('2027-01-13T13:00:00Z')); const m = await mundo({groq: false}); try {
     await m.api('start', {}); assert.equal((await m.api('state')).j.day.digest.n, 1); await m.api('add', {text: 'Comprar guantes'}); const d = (await m.api('state')).j.day; assert.equal(d.digest.n, d.items.filter(i => i.st === 'open').length); assert.match(d.digest.text, /Empieza por lo primero/);

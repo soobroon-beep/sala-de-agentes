@@ -25,7 +25,7 @@ Salas de agentes de IA que trabajan solos 24/7. Solo la usa él: no es pública 
 - Aspecto actual: noche azul con las 20 criaturas espaciales en 3D como protagonistas; verde lima solo para lo que se toca o está encendido. Todo muy fácil de entender: poco texto, resultados claros. En el celular el inicio enseña todas las salas de un vistazo, en cuadritos de dos en dos.
 - Los agentes hacen trabajo real; no agregar salas de adorno. La revisión de apps nunca ataca ni cambia nada: solo reporta.
 - Ojos de Dios: BTC, cripto, S&P y Nasdaq en 4 h, solo fuentes gratis y pocas alertas, solo cuando hay confluencia fuerte.
-- Tareas y Pendientes: máximo 5 cosas por aviso; el dinero se procesa con reglas, nunca con IA; nada se envía solo (solo borradores); si una fuente no contestó, se dice.
+- Tareas y Pendientes: avisa en los resúmenes, lo urgente al momento, lo pospuesto a su hora y, entre resúmenes, un pendiente a la vez cada 2 horas (él lo cambia en Conexiones, `cada`); los recordatorios con hora de Nova Hub los manda Nova Hub, aquí no se repiten. Máximo 5 cosas por aviso; el dinero se procesa con reglas, nunca con IA; nada se envía solo (solo borradores); si una fuente no contestó, se dice.
 - Su agente personal se llama Zelda (antes Arqui), el mismo personaje 3D de Nova Hub, Mi IA y Neural Brain. No cambiar personaje ni nombre.
 
 ## Crear y editar salas
