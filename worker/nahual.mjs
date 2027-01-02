@@ -33,11 +33,11 @@ export async function turno(sa, uid, now = Date.now(), ms = 4 * MIN, path = D(ui
 }
 
 /* ───────── ajustes ───────── */
-export const DEFAULTS = {on: true, modo: 'aprobar', posts: 2, videos: 1, horasPost: ['09:00', '20:30'], horasVideo: ['13:30', '19:00'], graficos: 2, horasGrafico: ['08:00', '21:30'], dc: 'solo', yt: 'aprobar', avisar: true};
+export const DEFAULTS = {on: true, modo: 'aprobar', posts: 2, videos: 1, horasPost: ['09:00', '20:30'], horasVideo: ['13:30', '19:00'], graficos: 2, horasGrafico: ['08:00', '21:30'], liq: true, horaLiq: '17:00', dc: 'solo', yt: 'aprobar', avisar: true};
 export function cleanCfg(c) {
   c = obj(c); const t = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || ''), hs = (a, d) => { const r = [...new Set((Array.isArray(a) ? a : d).filter(t))].sort().slice(0, 4); return r.length ? r : d; }, modo = (v, d) => ['solo', 'aprobar', 'no'].includes(v) ? v : d;
   return {on: c.on !== false, avisar: c.avisar !== false, modo: c.modo === 'auto' ? 'auto' : 'aprobar', posts: Math.max(0, Math.min(4, c.posts == null ? 2 : Math.round(num(c.posts)))), videos: Math.max(0, Math.min(2, c.videos == null ? 1 : Math.round(num(c.videos)))),
-    horasPost: hs(c.horasPost, DEFAULTS.horasPost), horasVideo: hs(c.horasVideo, DEFAULTS.horasVideo), graficos: Math.max(0, Math.min(2, c.graficos == null ? 2 : Math.round(num(c.graficos)))), horasGrafico: (h => h.length > 1 ? h.slice(0, 2) : DEFAULTS.horasGrafico)(hs(c.horasGrafico, DEFAULTS.horasGrafico)), dc: modo(c.dc, 'solo'), yt: modo(c.yt, 'aprobar')};
+    horasPost: hs(c.horasPost, DEFAULTS.horasPost), horasVideo: hs(c.horasVideo, DEFAULTS.horasVideo), graficos: Math.max(0, Math.min(2, c.graficos == null ? 2 : Math.round(num(c.graficos)))), horasGrafico: (h => h.length > 1 ? h.slice(0, 2) : DEFAULTS.horasGrafico)(hs(c.horasGrafico, DEFAULTS.horasGrafico)), liq: c.liq !== false, horaLiq: t(c.horaLiq) ? c.horaLiq : DEFAULTS.horaLiq, dc: modo(c.dc, 'solo'), yt: modo(c.yt, 'aprobar')};
 }
 
 /* ───────── textos ───────── */
@@ -69,7 +69,7 @@ export function estado(p, a, pub, cfg, now) { // qué pasa con una pieza: revisa
   if (a.s === 'no') return 'descartado'; if (p.exp && now > p.exp && !st.some(Boolean)) return 'vencido'; if (a.s === 'cambio') return 'cambio';
   if (st.length && st.every(s => s === 'ok' || s === 'paso')) return st.includes('ok') ? 'publicado' : 'vencido'; if (st.some(Boolean)) return 'parte';
   if (p.pide && !p.media) return 'preparando'; /* una sala pidió el gráfico y todavía no tiene su foto */ if (p.auto === true && p.ok !== false && a.s !== '') return 'programado'; /* de una sala donde él eligió que salga sola; si la cancela, regresa a Aprobar */
-  if (p.kind === 'grafico' && p.ok !== false && cfg.graficos !== 0) return 'programado'; /* el gráfico del día sale solo: él lo pidió así y a la hora ya no serviría */
+  if (p.kind === 'grafico' && p.ok !== false && (p.momento === 'liq' ? cfg.liq !== false : cfg.graficos !== 0)) return 'programado'; /* el gráfico del día sale solo: él lo pidió así y a la hora ya no serviría */
   if (a.s === 'si' || (cfg.modo === 'auto' && p.ok !== false && now - num(p.at) > 2 * H)) return 'programado'; return 'revisar';
 }
 export const redesDe = (p, a) => { const n = Array.isArray(obj(a).nets) ? a.nets : p.nets || []; return REDES.filter(r => n.includes(r) && (p.nets || []).includes(r)); };

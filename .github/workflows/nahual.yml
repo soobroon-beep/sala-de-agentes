@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       ensayo: {description: 'Ensayo: escribe y filma de prueba, sin mandar nada a la terminal', type: boolean, default: false}
-      grafico: {description: 'Ensayo del gráfico del día: solo la foto y su texto, sin publicar', type: boolean, default: false}
+      grafico: {description: 'Ensayo del gráfico del día y del mapa de liquidaciones: solo las fotos y sus textos, sin publicar', type: boolean, default: false}
       textos: {description: 'Ensayo corto: solo textos y guiones, sin filmar', type: boolean, default: false}
 permissions:
   contents: read
