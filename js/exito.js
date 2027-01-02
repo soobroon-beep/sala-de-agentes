@@ -1236,5 +1236,5 @@
       <h2>Agentes del Éxito</h2><p>Tu equipo de Instagram y TikTok: edita y publica tus tatuajes, contesta a tus clientes hasta cotizar y audita qué funciona.</p>
       <div class="chips"><span class="on247">Funciona solo · 24/7</span><span>${TEAM.length} agentes</span><span>Instagram · TikTok</span></div><span class="btn pri">Entrar</span></a>`;
   }
-  window.SalaExito = {subeLargo, hasDrive, driveFijo: fijo, driveYa: () => calienta(fijo()), pushOn, pushKeep, team: TEAM, render, card, load, busy: () => !!(upl && upl.busy) || cloudBusy, signedIn: () => !!(C && C.user()), cloudAuth, cloudReel, cloudList, cloudDel, cloudRetry};
+  window.SalaExito = {refugio: () => !C || !C.user() ? {nota: 'Inicia sesión para verlos trabajar'} : D.cfg.on === false ? {nota: 'El equipo está en pausa'} : {at: SRV.at || 0, nota: 'Listos'}, subeLargo, hasDrive, driveFijo: fijo, driveYa: () => calienta(fijo()), pushOn, pushKeep, team: TEAM, render, card, load, busy: () => !!(upl && upl.busy) || cloudBusy, signedIn: () => !!(C && C.user()), cloudAuth, cloudReel, cloudList, cloudDel, cloudRetry};
 })();

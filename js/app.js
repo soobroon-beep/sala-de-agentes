@@ -394,13 +394,14 @@
       view.innerHTML = `<section class="hist"><div class="room-bar"><a class="ib" href="#/" aria-label="Volver">${ic('back')}</a><div><h1>${esc(room.name)}</h1><small>Corre sola en el servidor cada 2 horas</small></div></div><p class="empty glass">${C.user() ? (SRV.at ? 'Todavía no hay una sesión de revisión para ver. Vuelve en un rato.' : 'Cargando la última sesión…') : 'Inicia sesión para ver a los agentes de la revisión. <a href="#" data-a="login">Iniciar sesión</a>'}</p></section>`; if (C.user()) pullServer(true); return; }
     if (live && live.running && live.room.id !== id) { toast('Hay una sesión trabajando en «' + live.room.name + '»'); location.hash = '#/sala/' + live.room.id; return; }
     view.innerHTML = `<section class="room" data-tab="${replay && !replay.auto ? 'chat' : 'team'}" style="--c:${room.color}">
-      <div class="room-bar"><a class="ib" href="#/" aria-label="Volver">${ic('back')}</a><div><h1>${esc(room.name)}</h1><small>${room.agents.length} agentes · ${replay && replay.auto ? 'sesión automática del servidor · ' + when(replay.at) : esc(AI.label())}</small></div><div class="sp"></div><span class="live-dot" hidden>En vivo</span><button class="btn ghost sm" data-a="stop" hidden>${ic('stop', 14)}Detener</button>${room.server ? '' : `${room.id === 'taller-bots' ? `<a class="btn sm" href="#/liga">${ic('chart', 14)}La Liga</a>` : ''}<button class="btn sm" data-a="roomSet">${ic('wrench', 14)}Ajustes de la sala</button><button class="btn pri sm" data-a="newSess">${ic('play', 14)}Nueva sesión</button>`}</div>
+      <div class="room-bar"><a class="ib" href="#/" aria-label="Volver">${ic('back')}</a><div><h1>${esc(room.name)}</h1><small>${room.agents.length} agentes · ${replay && replay.auto ? 'sesión automática del servidor · ' + when(replay.at) : esc(AI.label())}</small></div><div class="sp"></div><span class="live-dot" hidden>En vivo</span><button class="btn ghost sm" data-a="stop" hidden>${ic('stop', 14)}Detener</button>${room.server ? '' : `${room.id === 'taller-bots' ? `<a class="btn sm" href="#/liga" aria-label="La Liga" title="La Liga">${ic('chart', 14)}La Liga</a>` : ''}<button class="btn sm" data-a="roomSet" aria-label="Ajustes de la sala" title="Ajustes de la sala">${ic('wrench', 14)}Ajustes de la sala</button><button class="btn pri sm" data-a="newSess">${ic('play', 14)}Nueva sesión</button>`}</div>
       <div class="rtabs" role="tablist"><button type="button" role="tab" data-a="rtab" data-t="team" aria-selected="true">Equipo</button><button type="button" role="tab" data-a="rtab" data-t="chat" aria-selected="false">Conversación<em id="chatN" hidden></em></button></div>
       <div class="room-body"><div class="stage" id="stage"></div><aside class="panel" id="panel"></aside></div></section>`;
-    roomTab($('.room').dataset.tab); const scene = SC.Scene($('#stage'), room, {what: whatOf, tap: true});
+    roomTab($('.room').dataset.tab); const ult = !replay && !(live && live.room.id === id && !live.replay && live.events.length) && lastRunOf(id), scene = window.SalaRefugio ? window.SalaRefugio.Scene($('#stage'), room, {what: whatOf, ficha: a => agentCard(a.id), sub: 'Esperando tu pedido'}) : SC.Scene($('#stage'), room, {what: whatOf, tap: true});
     if (live && live.room.id === id && !replay && !live.replay) { live.scene = scene; replayInto(scene, live.events, true); paintPanel(); syncBar(); return; }
     if (replay) { live = {room, events: replay.events, inputs: replay.inputs, ctx: null, scene, running: false, replay}; replayInto(scene, replay.events, false); paintPanel(); syncBar(); return; }
     live = {room, events: [], inputs: null, ctx: null, scene, running: false}; paintPanel(); syncBar();
+    if (ult && scene.cuenta) { const P = window.SalaEnRefugio.pasosDe(ult.events); if (P.length > 1) { scene.estado('', 'Última sesión', window.SalaEnRefugio.ago(ult.at)); scene.cuenta({pasos: P}); } } // sin trabajo ahora: cuentan lo último que hicieron
   }
   const roomTab = t => { const r = $('.room'); if (!r) return; r.dataset.tab = t; $$('.rtabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === t))); };
   async function replayInto(scene, events, instant) {
@@ -655,6 +656,7 @@
     else if (h[0] === 'exito' && window.SalaExito) { curRoom = null; paintNav(); window.SalaExito.render(view, h.slice(1)); }
     else if (h[0] === 'editor') { curRoom = null; paintNav(); ED.abrir(h[1] || 'nueva', h[2]); }
     else { home(); pullServer(); }
+    if (window.SalaEnRefugio) window.SalaEnRefugio.ruta(h);
   }
   addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
   if ($('#sky')) SC.sky($('#sky')); paintAcct(); route(); AI.boot().then(() => { if (!$('.room')) route(); }).catch(() => {});

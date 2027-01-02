@@ -106,5 +106,7 @@
       <h2>Ojos de Dios</h2><p>Radar de mercado: noticias, ballenas, sentimiento, calendario y estructura de 4 h. Te avisa al celular cuando se juntan señales de un posible cambio de tendencia.</p>
       <div class="chips"><span class="on247">Funciona solo · cada 30 min</span><span>7 agentes</span><span>${esc(vt)}</span></div><span class="btn pri">Abrir radar</span></a>`;
   }
-  window.SalaRadar = {agents: AG.map(a => Object.assign({color: a.c}, a)), render: show, card, load};
+  /* lo que vio cada uno en la última revisión, para verlos trabajar en el refugio */
+  const refugio = () => { const n = data && data.now; if (!C.user() || !n) return {nota: C.user() ? 'Esperando la primera revisión' : 'Inicia sesión para verlos trabajar'}; const ag = {}; for (const a of AG) { const r = n.read && n.read[a.id], ev = r && a.id === 'cronos' && (r.events || []).filter(e => e.t > Date.now())[0]; if (r) ag[a.id] = r.ok === false && !(r.notes || []).length && !ev ? {txt: 'No pudo leer sus fuentes', mal: true} : {txt: ev ? 'Sigue: ' + ev.title : a.id === 'cronos' ? 'Sin eventos fuertes cerca' : r.score > .3 ? 'Lo ve alcista' : r.score < -.3 ? 'Lo ve bajista' : 'Lo ve neutral'}; } ag.oraculo = {txt: verdictText(n.verdict)[0]}; return {at: n.at, ag}; };
+  window.SalaRadar = {refugio, agents: AG.map(a => Object.assign({color: a.c}, a)), render: show, card, load};
 })();

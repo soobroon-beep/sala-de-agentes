@@ -137,5 +137,7 @@
   });
   addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) { sheet = null; paint(); } });
   setInterval(() => { const a = document.activeElement; if (!document.hidden && /^#\/zelda/.test(location.hash) && !sheet && !busy && S && S.setup && !(a && /INPUT|TEXTAREA/.test(a.tagName))) load(true); }, 60000);
-  window.SalaDia = {team: AG, render, resumen: () => S && S.setup ? (open().length ? `${open().length} ${open().length === 1 ? 'cosa pendiente' : 'cosas pendientes'} ahora` : 'Estás al corriente') : ''};
+  /* lo que hizo cada uno en la última vuelta, para verlos trabajar en el refugio */
+  const refugio = () => { if (!C.user() || !S || !S.setup) return {nota: C.user() ? 'Esperando su primera vuelta' : 'Inicia sesión para verlos trabajar'}; const d = day(), ag = {}, bad = (d.checks || []).filter(c => !c.ok).length; for (const a of AG.slice(0, 5)) { const r = (d.agents || {})[a.id]; if (r) ag[a.id] = {txt: !r.ok ? 'Falló en esta vuelta' : r.n ? `Encontró ${r.n} ${r.n === 1 ? 'pendiente' : 'pendientes'}` : a.reads.every(k => (d.st || {})[k] === 'off') ? 'No tiene nada conectado' : a.none, mal: !r.ok}; } if ((d.checks || []).length) ag.bere = {txt: bad ? `Encontró ${bad} ${bad === 1 ? 'detalle' : 'detalles'}` : 'Todo salió bien'}; return {at: d.at, ag}; };
+  window.SalaDia = {team: AG, render, refugio, resumen: () => S && S.setup ? (open().length ? `${open().length} ${open().length === 1 ? 'cosa pendiente' : 'cosas pendientes'} ahora` : 'Estás al corriente') : ''};
 })();
