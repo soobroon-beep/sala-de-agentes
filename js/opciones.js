@@ -153,7 +153,7 @@
   /* De qué temas quiere noticias: «noticias de IA y del mundo» → ['inteligencia artificial', 'noticias internacionales'] */
   function temas(texto) {
     const t = plano(texto), L = [], nt = NOTICIA.exec(t); if (!nt) return L; const hay = rx => { const m = rx.exec(t); return m && !noQuiere(t, m.index); };
-    for (const [rx, n] of TEMAS) if (hay(rx)) L.push(n); const ia = L.includes('inteligencia artificial'), pais = hay(/\b(nacional(es)?|mexico|del pais)\b/), mundo = hay(/\b(internacional(es)?|mundial(es)?|mundo|globales)\b/);
+    for (const [rx, n] of TEMAS) if (hay(rx)) { const x = n === 'tatuajes' && /tatuajes?\s+([\p{L}-]{5,})/iu.exec(texto); L.push(x && !/^(para|cada|todos|todas|sobre|desde|hasta|porque|cuando|nuevos?|recientes?)$/i.test(x[1]) ? `tatuajes ${x[1].toLowerCase()}` : n); } // «tatuajes japoneses», no cualquier tatuaje const ia = L.includes('inteligencia artificial'), pais = hay(/\b(nacional(es)?|mexico|del pais)\b/), mundo = hay(/\b(internacional(es)?|mundial(es)?|mundo|globales)\b/);
     if (ia && pais && /\b(ia|inteligencia artificial)\b.{0,45}\b(nacional|mexico)/.test(t)) L.push('inteligencia artificial en México'); else if (pais) L.push('noticias de México');
     if (mundo && !/\b(ia|inteligencia artificial)\b.{0,45}\b(internacional|mundial|mundo)/.test(t)) L.push('noticias internacionales');
     for (const m of String(texto).matchAll(/\b(?:noticias?|novedades|avances|tendencias)\s+(?:recientes\s+|diarias\s+|importantes\s+)?(?:de|del|sobre|en|acerca de)\s+(?:la\s+|el\s+|los\s+|las\s+)?([^,.;:\n]{3,60})/gi)) { const x = m[1].split(/\s+(?:y|e|para|que|con|a nivel|cada|todos|todas|en)\s+/i)[0].trim(), p = plano(x); if (x.length > 3 && x.split(' ').length < 6 && !noQuiere(t, m.index) && !TEMAS.some(([r]) => r.test(p)) && !/^(mi|cada|hoy|ayer|todo|eventos?|clima|nacional|internacional|mexico|mundo|local)/.test(p) && !/\b(orizaba|veracruz|mercado)\b/.test(p)) L.push(x); }
@@ -161,11 +161,13 @@
   }
   const SEGURAS = ['clima', 'eventos', 'web', 'noticias', 'radar', 'calendario', 'agenda']; // las que se agregan solas; las demás se confunden fácil («precio», «nube»)
   function pideLeer(texto) { const t = plano(texto), L = RX_F.filter(([k, r]) => { if (!SEGURAS.includes(k) || !r.test(t)) return false; const m = r.exec && r.exec(t); return !m || !noQuiere(t, m.index); }).map(x => x[0]); return L.includes('web') && (L.includes('noticias') || L.includes('eventos')) && !temas(texto).length && !/internet|investig|busca/.test(t) ? L.filter(k => k !== 'web') : L; }
+  /* ¿La pidió? Con las tuyas (agenda, notas…) la IA a veces las pone de más, y la sala acababa pidiéndote conectar algo que no usa. Guardar en Nova Hub no es leerlo */
+  const pidio = (f, texto) => { const t = plano(texto).replace(/(guard|anot|apunt|mand|dej|envi)\w*.{0,30}(nova hub|bandeja|notas?)/g, ' '), mas = {agenda: /\bmi dia\b|calendario|\bcitas?\b/, pendientes: /tareas|por hacer|recordatorios/, novahub: /\b(notas|proyectos)\b/, ias: /neural brain/}[f], r = RX_F.find(x => x[0] === f); return !!(r && r[1].test(t)) || !!(mas && mas.test(t)); };
   const ciudadDe = texto => { const m = /\b(orizaba|veracruz|xalapa|cordoba|boca del rio|puebla|monterrey|guadalajara|queretaro|ciudad de mexico|cdmx|merida|oaxaca|cancun|tijuana)\b/.exec(plano(texto)); return !m ? 'Orizaba' : {xalapa: 'Xalapa', cordoba: 'Córdoba', cdmx: 'Ciudad de México', queretaro: 'Querétaro', merida: 'Mérida', cancun: 'Cancún'}[m[1]] || m[1].replace(/(^| )(?!del? )(.)/g, (x, a, b) => a + b.toUpperCase()); };
   /* Cambia los agentes de la sala: quita fuentes que nunca podrían leerse, reparte las que faltan y llena ciudad y temas. → lo que agregó */
   function completa(A, texto) {
     const puso = [], da = (a, L) => { a.tools = L; a.tool = L[0] || ''; }, cfg = (a, x) => { a.cfg = Object.assign({}, a.cfg, x); };
-    for (const a of A) { const c = a.cfg || {}; da(a, fuentesDe(a).filter(f => f !== 'paginas' || urls(c.urls).length).filter(f => f !== 'sala' || c.sala)); }
+    for (const a of A) { const c = a.cfg || {}; da(a, fuentesDe(a).filter(f => f !== 'paginas' || urls(c.urls).length).filter(f => f !== 'sala' || c.sala).filter(f => !texto || !['agenda', 'pendientes', 'novahub', 'ias'].includes(f) || pidio(f, texto))); }
     for (const f of pideLeer(texto)) {
       if (A.some(a => a.tools.includes(f))) continue; const rx = RX_F.find(x => x[0] === f)[1], sirve = (a, i) => (rx.test(plano(`${a.role} ${a.prompt}`)) ? 3 : 0) + (i < A.length - 1 ? 2 : 0) - a.tools.length * .6;
       const a = A.map((x, i) => [x, sirve(x, i)]).filter(([x]) => x.tools.length < MAX_FUENTES).sort((x, y) => y[1] - x[1])[0]; if (a) { da(a[0], a[0].tools.concat(f)); puso.push(f); }
@@ -176,7 +178,7 @@
     return puso;
   }
 
-  const api = {temas, limpiaTemas, pideLeer, completa, ciudadDe, FUENTES, GRUPOS, MAX_FUENTES, TONOS, LARGOS, FORMATOS, CREA, SALIDAS, PIEZAS, TF, TIPOS, CADA, DIAS, DIAN, estilo, limpiaSalidas, limpiaPreguntas, campos, limpiaAuto, toca, proxima, horarioTxt, diasTxt, t12, motorDe, fuentesDe, extras, urls, moneda, hora, interpreta, lista};
+  const api = {pidio, temas, limpiaTemas, pideLeer, completa, ciudadDe, FUENTES, GRUPOS, MAX_FUENTES, TONOS, LARGOS, FORMATOS, CREA, SALIDAS, PIEZAS, TF, TIPOS, CADA, DIAS, DIAN, estilo, limpiaSalidas, limpiaPreguntas, campos, limpiaAuto, toca, proxima, horarioTxt, diasTxt, t12, motorDe, fuentesDe, extras, urls, moneda, hora, interpreta, lista};
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.SalaOpciones = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -116,3 +116,36 @@ test('encender: «nunca hagas X» no cuenta como pedirlo, y al cambiar sus instr
 test('publicar sin preguntarle solo si lo pide con todas sus letras', () => {
   const m = t => O.interpreta(t).salidas.find(s => s.tipo === 'redes').modo; assert.equal(m('Publícalo en X solo si es importante'), undefined); assert.equal(m('Crea la sala automáticamente y sube un post a X'), undefined); assert.equal(m('Publícalo en X sin preguntarme'), 'solo'); assert.equal(m('Publica en X automáticamente'), 'solo');
 });
+
+/* ── que una sala se cree sola y sin avisos de más ── */
+test('briefing diario: se completan solas las fuentes, los temas y la ciudad que pidió', () => {
+  const p = 'Un briefing diario con mi clima, noticias de IA y eventos locales', A = [{name: 'Orion', role: 'Noticias', prompt: 'Junta las noticias', tools: ['web', 'paginas']}, {name: 'Nova', role: 'Clima', prompt: 'Da el clima', tools: []}, {name: 'Sirius', role: 'Jefe', prompt: 'Revisa todo', tools: ['sala']}];
+  assert.deepEqual(O.pideLeer(p), ['clima', 'eventos', 'web']); assert.deepEqual(O.completa(A, p).sort(), ['clima', 'eventos']);
+  assert.deepEqual(A[0].tools.includes('paginas'), false, 'sin enlaces no hay páginas que leer'); assert.deepEqual(A[0].cfg.temas, ['inteligencia artificial']); assert.ok(A[1].tools.includes('clima')); assert.equal(A[1].cfg.ciudad, 'Orizaba'); assert.deepEqual(A[2].tools, [], 'sin sala elegida no hay nada que leer'); assert.deepEqual(O.completa(A, p), [], 'la segunda vez no agrega nada');
+  assert.deepEqual(O.temas('noticias de IA a nivel nacional e internacional'), ['inteligencia artificial', 'inteligencia artificial en México']); assert.deepEqual(O.pideLeer('Dime el clima, sin noticias de cripto'), ['clima']); assert.deepEqual(O.temas('sin noticias'), []); assert.equal(O.ciudadDe('el clima de Xalapa'), 'Xalapa');
+  const r = R.normalizeCustom({id: 'x', name: 'n', agents: A}); assert.deepEqual(r.agents[0].cfg.temas, ['inteligencia artificial'], 'se guarda');
+});
+test('internet: cada tema tiene su búsqueda, y un tema sin novedades no es una falla', async () => {
+  const pide = [], real = global.SalaServidor; global.SalaServidor = {pide: async (op, b) => { pide.push([op, b.temas]); return {temas: b.temas.map(tema => ({tema, items: /nada/.test(tema) ? [] : [{title: 'Nota de ' + tema, date: Date.now() - H, source: 'Diario'}]}))}; }}; const f = global.fetch; global.fetch = async () => { throw new Error('x'); };
+  try { const w = await T.fuentes.web({inputs: {goal: 'resumen'}, room: {auto: {goal: 'resumen'}}}, {cfg: {temas: ['ia', 'nada']}}); assert.deepEqual(pide[0], ['noticias', ['ia', 'nada']]); assert.match(w.text, /TEMA «ia»:\n- Nota de ia \(Diario\)[\s\S]*TEMA «nada»:\nHoy no hay noticias nuevas/); const e = await T.fuentes.eventos({inputs: {}}, {cfg: {ciudad: 'Orizaba'}}); assert.match(e.text, /EVENTOS:[\s\S]*Orizaba/); } finally { global.SalaServidor = real; global.fetch = f; }
+});
+test('servidor: junta Google y Bing sin repetir, y si uno no contesta sirve el otro', async () => {
+  const S = await W(), it = (t, s, d) => `<item><title>${t}</title><link>https://a</link><pubDate>Sat, 02 Jan 2027 08:00:00 GMT</pubDate><source url="u">${s}</source><description>${d}</description></item>`, g = it('Sale un modelo nuevo - El País', 'El País', '&lt;a&gt;x&lt;/a&gt;'), b = it('Sale un modelo nuevo', 'Bing', 'd') + it('Otra &amp; más', 'B', 'detalle');
+  let r = await S.noticias(['ia', 'ia', ''], async u => new Response(/google/.test(u) ? g : b)); assert.equal(r.length, 1); assert.deepEqual(r[0].items.map(i => i.title), ['Sale un modelo nuevo', 'Otra & más']); assert.equal(r[0].items[1].d, 'detalle');
+  r = await S.noticias(['ia'], async u => { if (/google/.test(u)) throw new Error('no'); return new Response(b); }); assert.equal(r[0].items.length, 2);
+});
+test('encender: que falte un dato o no poder comprobarlo no es una falla; lo imposible y lo suyo sí', () => {
+  for (const m of ['No hay noticias de IA a nivel nacional e internacional; no se proporcionaron fuentes de IA', 'Faltan datos de eventos locales y avances recientes en IA; no se incluyeron en la información recibida', 'No puede verificar datos externos de clima o noticias en tiempo real, solo lo que le pasen.', 'No puede guardar en Nova Hub']) assert.equal(EC.deVerdad(m), false, m);
+  for (const m of ['No puede enviar la información por correo', 'No puede leer los movimientos de tu banco', 'No puede comprar boletos de los eventos', 'No puede manejar un dron']) assert.equal(EC.deVerdad(m), true, m);
+});
+test('encender a un equipo: se corrige solo, usa lo que leyeron los demás y solo deja lo que te toca', async () => {
+  const a = {id: 'a', name: 'Orion', prompt: 'Lee las noticias, mándalas por correo electrónico y resúmelas', tools: ['web']}, j = {id: 'j', name: 'Sirius', prompt: 'Revisa todo y entrega el resumen final'}, sala = {name: 'S', salidas: [{tipo: 'aviso'}, {tipo: 'novahub'}], auto: {}, agents: [a, j]}, leido = [], vio = []; let fallas = 1;
+  const pon = x => EC.arranca({agente: x, sala, pedido: 'resumen de noticias', leido, espera: async () => {}, tools: {web: async () => { if (fallas-- > 0) throw new Error('HTTP 503'); return {text: 'Nota uno', summary: '1'}; }}, falta: () => '', ajusta: async (y, m) => { y.prompt = 'Lee las noticias y resúmelas'; vio.push(m); return true; }, ai: async m => { vio.push(m[1].content); return {text: '{"puede":"parte","falta":["No puede verificar los datos externos"],"dice":"ok"}'}; }});
+  const r = await pon(a); assert.equal(r.st, 'ok'); assert.ok(vio.some(x => /No manda correos/.test(x) && x.length < 120)); assert.doesNotMatch(a.prompt, /correo/); const r2 = await pon(j); assert.equal(r2.st, 'ok'); assert.match(vio.at(-1), /LO QUE LEYERON SUS COMPAÑEROS:[\s\S]*Nota uno/);
+  const t = EC.pasos({sala, resultados: [r, r2], falta: k => k === 'aviso' ? ['Activa los avisos en tu celular', '#/n'] : ['Inicia sesión para usarlo', ''], pedido: 'Mándame un correo con las noticias'}); assert.deepEqual(t.pasos.map(p => p.hace), ['push', 'login']); assert.match(t.no[0].m, /No manda correos/);
+});
+test('una sala tuya siempre entrega: si el jefe no queda conforme, da lo que hay y nada público sale', async () => {
+  const room = R.normalizeCustom({id: 'u', name: 'S', maxRounds: 2, agents: [{id: 'a', name: 'A', prompt: 'p', tools: ['clima']}, {id: 'b', name: 'B', prompt: 'p', back: 'a'}]}), vio = [], c = await E.runRoom(room, {goal: 'x'}, {tools: {clima: async () => ({text: 'hoy 20 grados'})}, ai: async m => { vio.push(m); return {text: m.length > 2 ? 'Buenos días, hoy 20 grados y ya.' : 'Falta algo\nVEREDICTO: CAMBIOS', model: 'f'}; }}, {});
+  assert.equal(c.outcome, 'informe'); assert.equal(c.sinAprobar, true); assert.match(c.report, /^Buenos días/); assert.match(vio[1][1].content, /AHORA ES[\s\S]*DATOS REALES QUE LEYÓ EL EQUIPO[\s\S]*20 grados/, 'el jefe revisa contra los datos');
+  const van = []; await EN.entrega({room: sala([{tipo: 'redes'}, {tipo: 'novahub'}]), run: {id: 'r', sinAprobar: true}, texto: c.report, ai: async () => ({text: '{"redes":{"x":"a","dc":"b"}}'}), manda: async a => { van.push(a.tipo); return {ok: true}; }}); assert.deepEqual(van, ['novahub']);
+});

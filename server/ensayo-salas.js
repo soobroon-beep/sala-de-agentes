@@ -11,7 +11,7 @@ const PEDIDOS = process.env.PEDIDO ? [process.env.PEDIDO] : [
   'Una sala que revise el clima de Xalapa y me avise si va a llover'];
 async function una(pedido) {
   const O = globalThis.SalaOpciones, EC = globalThis.SalaEncender, R = globalThis.SalaRooms, leido = [], res = []; let sala = null; log('\n════ ' + pedido);
-  const x = await globalThis.SalaArqui.disena(pedido, null, {equipo: d => { sala = d; log(`SALA «${d.name}» · ${O.horarioTxt(d.auto)} · entrega: ${d.salidas.map(s => s.tipo).join(', ') || 'nada'}`); },
+  const x = await globalThis.SalaArqui.disena(pedido, null, {equipo: d => { sala = d; log(`SALA «${d.name}» · ${O.horarioTxt(d.auto)} · entrega: ${d.salidas.map(s => s.tipo + (s.cuando === 'importante' ? ` (solo si: ${s.criterio})` : '')).join(', ') || 'nada'}`); },
     agente: async a => { const r = await EC.arranca({agente: a, sala, pedido, tools: globalThis.SalaTools.fuentes, ai: (m, o) => L.ai(m, o), falta: () => '', ajusta: globalThis.SalaArqui.ajusta, leido, avisa: (t, d) => log(`   … ${t}: ${d}`)}); res.push(r); EC.prende(a, r);
       log(` ${r.st.toUpperCase()} ${a.name}, ${a.role} · lee: ${O.fuentesDe(a).join(', ') || 'lo de sus compañeros'}${a.cfg ? ' ' + JSON.stringify(a.cfg) : ''}`); for (const p of r.pasos) if (p.d || p.m) log(`     ${p.st} ${p.t}: ${p.m || p.d}`); for (const m of r.descarto || []) log(`     (no era falla: ${m})`); }});
   const t = EC.pasos({sala, resultados: res, falta: () => '', pedido}); log(`DISEÑO: ${x.used} · te toca: ${t.pasos.map(p => p.m).join(' · ') || 'nada'} · no se puede: ${t.no.map(p => p.m).join(' · ') || 'nada'}`);

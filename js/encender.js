@@ -33,8 +33,8 @@
   /* La IA que revisa a veces llama «falla» a que un dato no venga en lo que leyó, o a no poder comprobarlo por su cuenta. Eso no lo es: los datos los lee la app.
      Solo cuenta lo que de verdad es una acción que una sala no hace, o algo tuyo que no puede abrir */
   const ACCION = /(no (se )?(puede|podra|podria|puedo|es posible|tiene (como|forma|permiso))|imposible|incapaz)\W+(?:\w+\W+){0,3}?(public|poste|envi|mand|contest|respond|pag|transfer|compr|vend|llam|borr|elimin|modific|instal|descarg|imprim|control|reserv|grab|edit|manej|mov)\w*/, TUYO = /\b(banc\w*|whatsapp|camaras?|galeria|contactos|gps|spotify|netflix|trafico)\b/, LA_SALA = /nova hub|drive|\bavis|notific|celular|pendientes|discord|\ben x\b/,
-    DATO = /\b(datos?|informacion|fuentes?|noticias?|avances|tiempo real|verific\w*|confirm\w*|comprob\w*|actualiz\w*|recientes?|internet|web|clima|pronostico|temperatura|eventos?|proporcion\w*|inclu\w*|recib\w*|reporte\w*|detalles?|contexto|fechas?|enlaces?|acceso|acceder|especific\w*)\b/;
-  const deVerdad = m => { const t = plano(m); return TUYO.test(t) || (ACCION.test(t) ? !LA_SALA.test(t) : !DATO.test(t) && !LA_SALA.test(t)); };
+    NIEGA = /no (se )?(puede|podra|podria|es posible)|imposible|no tiene (forma|acceso|permiso|como)/, DATO = /\b(datos?|informacion|fuentes?|noticias?|avances|tiempo real|verific\w*|confirm\w*|comprob\w*|actualiz\w*|recientes?|internet|web|clima|pronostico|temperatura|eventos?|proporcion\w*|inclu\w*|recib\w*|reporte\w*|detalles?|contexto|fechas?|enlaces?|acceso|acceder|especific\w*)\b/;
+  const deVerdad = m => { const t = plano(m); return TUYO.test(t) || (ACCION.test(t) ? !LA_SALA.test(t) : NIEGA.test(t) && !DATO.test(t) && !LA_SALA.test(t)); };
 
   /* agente y sala: como están en el editor · tools: SalaTools.fuentes · ai(mensajes, {purpose}) · falta(tipo) → [motivo, liga] o '' · paso(p): avisa cada avance */
   async function revisa({agente: a, sala, tools, ai, falta, paso, pedido, equipo}) {
@@ -42,7 +42,7 @@
     const p1 = pon({t: 'Entiende su tarea', st: 'va'}); if (tx.length < 12) { cambia(p1, {st: 'mal', m: 'Sus instrucciones son muy cortas. Cuéntale qué hace y qué te entrega.', tab: 'tarea'}); return {st: 'mal', pasos: P, dice: ''}; }
     const F = op.fuentesDe(a), ctx = {room: sala, inputs: {goal: clip((sala.auto && sala.auto.goal) || tx, 300), coins: (sala.monedas && sala.monedas.length ? sala.monedas : ['BTC']).map(op.moneda), interval: sala.tf || '4h'}, msgs: [], tools: {}}; let bien = 0;
     for (const f of F) {
-      const n = op.FUENTES[f].n, p = pon({t: n, st: 'va'});
+      const n = op.FUENTES[f].n, p = pon({t: n, st: 'va', f});
       try { if (!tools[f]) throw new Error('no existe'); const r = await tools[f](ctx, a); leyo.push({n, text: clip(r.text, 1800), de: a.name}); datos.push(`${n.toUpperCase()}:\n${clip(r.text, 2200)}`); bien++; cambia(p, {st: 'ok', d: clip(r.summary, 60)}); } catch (e) { cambia(p, Object.assign({st: 'mal'}, porque(e, n))); }
     }
     const x = op.interpreta(tx), preset = ((root.SalaRooms || {}).ROLES || []).some(r => r.prompt === tx); // un papel listo no pide nada especial
@@ -67,6 +67,8 @@ LO QUE NO PUEDE: ninguna otra acción fuera de la app, ni leer otras cuentas, si
   async function arranca({agente: a, sala, pedido, tools, ai, falta, ajusta, leido, avisa, sigue = () => true, espera = ms => new Promise(r => setTimeout(r, ms))}) {
     const una = () => revisa({agente: a, sala, tools, ai, falta, pedido: pedido || '', equipo: leido}); let r = await una(), ajustes = 0, otras = 0; const quito = new Set(), dijo = m => { const t = plano(pedido); return plano(m).split(/[^a-z0-9ñ]+/).some(w => w.length > 5 && !/^(puede|podra|agente|usuario|directamente|mensaje)/.test(w) && t.includes(w.slice(0, 7))); };
     while (sigue()) {
+      const ajenas = pedido ? r.pasos.filter(p => p.f && p.st === 'mal' && !p.otra && !O().pidio(p.f, pedido)).map(p => p.f) : []; // no la pediste y pide conectar algo: se quita en vez de molestarte
+      if (ajenas.length) { a.tools = O().fuentesDe(a).filter(f => !ajenas.includes(f)); a.tool = a.tools[0] || ''; r = await una(); continue; }
       const mal1 = r.st === 'mal' && r.pasos[0].st === 'mal' ? [r.pasos[0].m] : [], X = [...new Set((r.sobra || []).concat(mal1))], pasajera = r.ia === false || r.pasos.some(p => p.otra);
       if (X.length && ajustes < 2 && r.ia !== false) { ajustes++; for (const m of X) if (!NO.some(n => n[1] === m) && dijo(m)) quito.add(m); if (avisa) avisa(`Ajustando a ${a.name}`, 'Le quito lo que no se puede hacer'); if (!await ajusta(a, X.join(' · '))) { if (ajustes > 1) break; await espera(2500); continue; } r = await una(); continue; }
       if (pasajera && otras < 2) { otras++; if (avisa && otras > 1) avisa(`Probando a ${a.name}`, 'Algo no contestó, lo intento otra vez'); await espera(otras * 3500); r = await una(); continue; }
