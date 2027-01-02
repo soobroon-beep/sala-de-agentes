@@ -287,6 +287,17 @@ async function director(project, files, recentIdeas, angle) {
   return out.length ? out : fallbackPieces(files);
 }
 
+/* Lo que pidió en «Edita y Publica» (p.pides) y todavía no se arma. Los archivos se buscan por nombre y tamaño: si alguno sigue subiendo se
+   espera; a las 6 horas se arma con los que sí llegaron. */
+function pedidos(pr, sp, now = Date.now()) {
+  const ya = sp.pidio || [], listos = [], hechos = [];
+  for (const x of (pr.pides || [])) {
+    if (!x || !x.id || ya.includes(x.id) || !Array.isArray(x.ks)) continue; const fs_ = (pr.files || []).filter(f => f && f.driveId && !f.deleted && !f.ref), v = new Set(), files = fs_.filter(f => { const k = f.name + '|' + f.size; if (!x.ks.includes(k) || v.has(k)) return false; v.add(k); return x.kind === 'reel' || isImg(f); }).slice(0, x.kind === 'reel' ? 16 : 10);
+    const quitados = x.ks.filter(k => (pr.files || []).some(f => f && f.deleted && f.name + '|' + f.size === k) && !v.has(k)).length; if (v.size + quitados < x.ks.length && now - x.at < 6 * 36e5) continue;
+    hechos.push(x.id); if (files.length && (x.kind !== 'reel' || files.some(isVid))) listos.push({id: x.id, kind: x.kind === 'reel' ? 'reel' : 'carrusel', files});
+  } return {listos, hechos};
+}
+
 async function main() {
   if (process.env.CALENDARIO) { await W('/srv/config', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({calendarId: process.env.CALENDARIO.trim()})}); log('calendario de citas guardado'); }
   const st0 = await (await W('/srv/state')).json();
@@ -319,6 +330,14 @@ async function main() {
   const projects = app.projects.filter(p => p && p.id && !p.deleted);
   for (const pr of projects) {
     const sp = srv.proj[pr.id] = srv.proj[pr.id] || {used: [], ideas: [], moreDone: 0};
+    if (pr.flujo === 2) { // desde InkBot («Edita y Publica»): solo se arma lo que él pidió, con lo que él eligió
+      const nuevas = pedidos(pr, sp); for (const x of nuevas.listos) {
+        const otras = sp.ideas.filter(Boolean).slice(-8), id = pr.id + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), antes = x.kind === 'reel' && Object.values(srv.items).some(i => i.projectId === pr.id && i.kind === 'reel');
+        srv.items[id] = {status: 'nuevo', created: Date.now(), projectId: pr.id, files: x.files, kind: x.kind === 'reel' ? 'reel' : 'post', carrusel: x.kind !== 'reel' && x.files.length > 1, idea: antes ? 'Otra historia con el mismo material, con un ángulo distinto a: ' + (otras.join(' | ') || 'la anterior') : x.kind === 'reel' ? '' : 'Detalles del tatuaje', pide: x.id};
+        sp.used = [...new Set(sp.used.concat(x.files.map(f => f.driveId)))].slice(-500); log(`Proyecto ${pr.id.slice(-4)}: pidió ${x.kind} con ${x.files.length} archivo(s)`);
+      }
+      if (nuevas.hechos.length) { sp.pidio = (sp.pidio || []).concat(nuevas.hechos).slice(-60); await save(); } continue;
+    }
     const files = (pr.files || []).filter(f => f && f.driveId && !f.deleted && !f.ref), fresh = files.filter(f => !sp.used.includes(f.driveId));
     const busy = Object.values(srv.items).some(x => x.projectId === pr.id && ['nuevo', 'editando'].includes(x.status));
     const more = pr.more && pr.more !== sp.moreDone;
@@ -560,4 +579,4 @@ JSON: {"modo": "foto" | "disenada" | "igual", "toma": "final" | "proceso" | "otr
 }
 
 if (require.main === module) main().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
-module.exports = {vale, nextSlot, DEF_SLOTS, wrap, mxParts, fallbackEdit, conMusica, igVideo, igPhoto, thumb, fallbackPieces};
+module.exports = {pedidos, vale, nextSlot, DEF_SLOTS, wrap, mxParts, fallbackEdit, conMusica, igVideo, igPhoto, thumb, fallbackPieces};
