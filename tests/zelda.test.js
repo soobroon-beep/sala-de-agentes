@@ -88,6 +88,7 @@ test('vuelta completa: avisa lo urgente una vez, manda el resumen una vez y resp
     await m.Z.vuelta(m.env, m.deps); assert.equal(m.pushes.length, 2, 'no repite');
     const id = (await m.api('state')).j.day.items.find(i => i.k === 'ig').id; await m.api('act', {id, s: 'done'}); assert.equal((await m.api('state')).j.day.items.find(i => i.id === id).st, 'done');
     await m.api('act', {id, s: 'snooze', u: NOW + H}); assert.equal((await m.api('state')).j.day.items.find(i => i.id === id).st, 'snooze');
+    const c = {id: 'mov_cargo_1', a: 'sofia', k: 'mov', t: '¿Reconoces este cargo de $500 en Tienda?', n: 'Banco, hoy', p: 80}, no = m.Z.noFui(c, {mov_cargo_1: {s: 'no'}}); assert.equal(no.t, 'Reporta a tu banco el cargo de $500 en Tienda'); assert.ok(no.p > 90 && m.Z.isOpen(c, {mov_cargo_1: {s: 'no'}}, NOW), '«No fui yo» no lo cierra: lo pone hasta arriba'); assert.equal(m.Z.noFui(c, {mov_cargo_1: {s: 'open'}}).t, c.t, 'se puede deshacer'); assert.equal((await m.api('act', {id, s: 'no'})).s, 200);
   } finally { m.fin(); }
 });
 test('un día completo: no se calla entre resúmenes, lo pospuesto regresa a su hora y respeta «No molestar»', async t => {

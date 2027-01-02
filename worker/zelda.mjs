@@ -222,7 +222,9 @@ export function bere(items, sources, acts, now) {
   const olvid = L.filter(i => (acts[i.id] || {}).s === 'snooze' && num(acts[i.id].u) <= now); checks.push({t: 'Lo pospuesto regresó a su hora', ok: true, n: olvid.length ? `Regresaron ${olvid.length}` : ''}); olvid.forEach(i => { i.p += 6; i.back = true; });
   return {items: L.sort((a, b) => b.p - a.p || b.at - a.at).slice(0, 60), checks, st, falla, off};
 }
-export const isOpen = (i, acts, now) => { const a = acts[i.id]; return !a || a.s === 'snooze' && num(a.u) <= now || a.s === 'open'; };
+export const isOpen = (i, acts, now) => { const a = acts[i.id]; return !a || a.s === 'snooze' && num(a.u) <= now || a.s === 'open' || a.s === 'no'; };
+/* «No fui yo»: el cargo no se cierra, se vuelve lo más urgente hasta que diga que ya lo reportó */
+export const noFui = (i, acts) => (acts[i.id] || {}).s === 'no' && i.k === 'mov' ? Object.assign({}, i, {t: i.t.replace(/^¿Reconoces este cargo de (.*)\?$/, 'Reporta a tu banco el cargo de $1'), n: 'Dijiste que no fuiste tú. Bloquea tu tarjeta y repórtalo.' + (i.n ? ' ' + i.n : ''), p: 96, no: true}) : i;
 /* Zelda escoge: máximo 5 y no más de 3 del mismo agente, para que nada tape a lo demás */
 export function pick(items, n = 5) { const by = {}, out = []; for (const i of items) { if (out.length >= n) break; if ((by[i.a] = (by[i.a] || 0) + 1) > 3) continue; out.push(i); } return out; }
 
@@ -335,7 +337,7 @@ export async function vuelta(env, deps, {now = Date.now(), quiet = false, prueba
   const evs = mergeEvents(cal, GC.items), run = {juan: () => juan({dm, mails, tri, notis}, now), pedro: () => pedro(evs, now), ernesto: () => ernesto({hub, ctx: ctx && ctx.novahub, mine, ias}, now), sofia: () => sofia({money, pays: cfg.pays, dm}, cfg, now), nico: () => nico({rev, radar}, now)};
   const got = {}, raw = [], rotas = []; for (const [k, f] of Object.entries(run)) { try { got[k] = f(); raw.push(...got[k]); } catch { got[k] = null; rotas.push(k); } } // si un agente truena, los demás siguen
   const R = bere(raw, sources, acts, now); if (rotas.length) R.checks.unshift({t: 'Los cinco agentes terminaron', ok: false, n: 'Falló: ' + rotas.map(k => ({juan: 'Juan', pedro: 'Pedro', ernesto: 'Ernesto', sofia: 'Sofía', nico: 'Nico'})[k]).join(', ')}); else R.checks.unshift({t: 'Los cinco agentes terminaron', ok: true, n: ''});
-  const open = R.items.filter(i => isOpen(i, acts, now)), sent = Object.fromEntries(Object.entries(old.sent || {}).filter(([, t]) => now - num(t) < 4 * DAY)); let digest = old.digest || null, hist = arr(old.hist), push = old.push || {};
+  const open = R.items.filter(i => isOpen(i, acts, now)).map(i => noFui(i, acts)).sort((a, b) => b.p - a.p), sent = Object.fromEntries(Object.entries(old.sent || {}).filter(([, t]) => now - num(t) < 4 * DAY)); let digest = old.digest || null, hist = arr(old.hist), push = old.push || {};
   const rep = Object.fromEntries(Object.entries(old.rep || {}).filter(([id, t]) => now - num(t) < 14 * DAY && open.some(i => i.id === id))); let ultimo = num(old.ultimo) || (push.ok ? num(push.at) : 0); // el último aviso que sí llegó
   const arma = async () => { // lo que te escribe Zelda: el texto de la app y el aviso del celular salen de lo mismo
     const w = await clima(now), leida = (Array.isArray(cal) || sources.gmail.on) && !R.falla.some(k => k === 'cal' || k === 'gmail'), top = pick(open), text = await escribe(env, top, open.length, R.falla, now, undefined, [`es ${diaLargo(local(now).day)}`, cieloHoy(w, now), agenda(evs, now, false).tat].filter(Boolean).map(punto).join(' '));
@@ -412,7 +414,7 @@ export async function leeVida(sa, gc, gToken, hub, now = Date.now()) {
 
 /* ───────── rutas /personal/* ───────── */
 const LAST = new Map(); const fast = (k, ms) => { const t = Date.now(); if (t - (LAST.get(k) || 0) < ms) return false; LAST.set(k, t); return true; };
-const pinta = (doc, act, now) => Object.assign({}, doc, {tri: undefined, sent: undefined, rep: undefined, items: arr(doc.items).map(i => { const a = act[i.id]; return Object.assign({}, i, {st: !a || a.s === 'open' ? 'open' : a.s === 'done' ? 'done' : num(a.u) > now ? 'snooze' : 'open', until: a && a.s === 'snooze' ? num(a.u) : 0}); })});
+const pinta = (doc, act, now) => Object.assign({}, doc, {tri: undefined, sent: undefined, rep: undefined, items: arr(doc.items).map(x => { const a = act[x.id], i = noFui(x, act); return Object.assign({}, i, {st: !a || a.s === 'open' || a.s === 'no' ? 'open' : a.s === 'done' ? 'done' : num(a.u) > now ? 'snooze' : 'open', until: a && a.s === 'snooze' ? num(a.u) : 0}); })});
 export async function personalRoute(req, env, ctx, path, deps) {
   const now = Date.now(), H0 = Object.assign({'content-type': 'application/json', 'cache-control': 'no-store'}, deps.cors(req)), R = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: H0});
   const sa = saOf(env); if (!sa) return R({error: 'Servidor sin configurar'}, 503); const bearer = (/^Bearer (.+)$/.exec(req.headers.get('authorization') || '') || [])[1] || '', op = path.slice('/personal/'.length);
@@ -437,7 +439,7 @@ export async function personalRoute(req, env, ctx, path, deps) {
   if (op === 'run') { if (fast('run', 20e3)) await vuelta(env, deps, {quiet: true}); return R(await state()); }
   if (op === 'cfg') { const old = await read('personal_cfg'); await patch(sa, D(uid, 'personal_cfg'), Object.assign(cleanCfg(Object.assign({}, old, b.cfg)), {at: old.at || now})); return R(await state()); }
   if (op === 'act') {
-    const id = safeId(b.id || ''); if (!/^[A-Za-z]\w{2,}$/.test(id) || !['done', 'snooze', 'open'].includes(b.s)) return R({error: 'Acción no válida'}, 400);
+    const id = safeId(b.id || ''); if (!/^[A-Za-z]\w{2,}$/.test(id) || !['done', 'snooze', 'open', 'no'].includes(b.s)) return R({error: 'Acción no válida'}, 400);
     const u = num(b.u); if (b.s === 'snooze' && !(u > now && u < now + 60 * DAY)) return R({error: 'Hora no válida'}, 400);
     await patch(sa, D(uid, 'personal_act'), {[id]: {s: b.s, u: b.s === 'snooze' ? u : 0, at: now}}); return R({ok: true});
   }
