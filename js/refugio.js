@@ -29,9 +29,9 @@
     for (const k of (alta ? [-1.15, .75] : [-1.5, .55])) pon('pizarron', zx + fr[0] * 1.7 + ta[0] * k, zy + fr[1] * 1.7 + ta[1] * k, {d: [zx + fr[0] * 1.7 + ta[0] * k - 1.5, zy + fr[1] * 1.7 + ta[1] * k - .5]});
     F.asientos.forEach(q => pon('sillon', q[0], q[1], {z: q[2], baja: [sx + 2.75 * ks, sy - 1.15 * ks], d: [sx + 4.1 * ks, sy - 1.3 * ks]}));
     pon('fuego', hx + 2.9 * kc, hy - 1.3 * kc, {d: [hx + 4.4 * kc, hy - 1.4 * kc]}); pon('libros', bx - (alta ? .5 : .7), by + 1.25, {d: [bx - (alta ? 2 : 2.3), by + 1.35]});
-    pon('tapete', rx - (alta ? .95 : 1.1), ry + (alta ? .2 : .5), {d: [rx - 2.4, ry + .5]}); if (!alta) pon('tapete', rx - 2.9, ry - .5, {d: [rx - 4.3, ry - .3]});
-    for (const q of (alta ? [[.9, 2.2], [2.2, -1.2], [.9, -3.6], [-1.9, -7.9], [.1, .4], [-3.4, -5.6]] : [[1.2, .6], [3.3, -2], [.6, -3.4], [-1.9, -6.6], [-.5, 2.1], [4.6, -.6]])) pon('centro', q[0], q[1], {d: [q[0] + (q[0] > 1 ? -1.5 : 1.5), q[1] - .1]});
-    return {lim, choca, L, frente: alta ? [-.2, -6.6] : [0, -5.9]};
+    pon('tapete', rx - (alta ? .95 : 1.1), ry + (alta ? .2 : .7), {d: [rx - 2.4, ry + .7]}); if (!alta) pon('tapete', rx - 2.9, ry + .5, {d: [rx - 4.3, ry + .6]});
+    for (const q of (alta ? [[.9, 2.2], [2.2, -1.2], [.9, -3.6], [-1.9, -7.9], [.1, .4], [-3.4, -5.6]] : [[1.2, .6], [3.3, -2], [.6, -3.4], [-1.3, -5.2], [-.5, 2.1], [4.6, -.6]])) pon('centro', q[0], q[1], {d: [q[0] + (q[0] > 1 ? -1.5 : 1.5), q[1] - .1]});
+    return {lim, choca, L, frente: alta ? [-.2, -6.6] : [0, -5]};
   }
   /* ruta por el piso: cuadrícula con A* y luego se estira en línea recta donde se puede */
   function ruta(M, a, b) {
