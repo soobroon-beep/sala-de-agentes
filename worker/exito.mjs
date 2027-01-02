@@ -696,6 +696,13 @@ export async function musSube(req, env, rest, check = verifyIdToken, conf = conf
   const k = +new URL(req.url).searchParams.get('part'), buf = await req.arrayBuffer(); if (!(k >= 0 && k < 15 && Number.isInteger(k)) || !buf.byteLength || buf.byteLength > CHUNK) return J({ok: false, err: 'pedazo'}, 400);
   await env.KV.put(`exm:${id}:${k}`, buf, {expirationTtl: 40 * 86400}); return J({ok: true});
 }
+/* Una foto de su Drive para volver a editarla desde la app (/foto/<id>), si ya no está en el celular. Solo su cuenta y solo imágenes. */
+export async function fotoBaja(req, env, id, check = verifyIdToken, conf = config, tok = gToken, trae = fetch) {
+  const no = st => new Response('', {status: st, headers: cors(req)}); if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) return no(400);
+  const who = await check((req.headers.get('authorization') || '').replace(/^Bearer /, '')), sa = saOf(env), cfg = sa ? await conf(sa) : {}; if (!who || !cfg.uid || cfg.uid !== who.uid) return no(401);
+  const r = await trae(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {headers: {authorization: 'Bearer ' + await tok(sa, 'https://www.googleapis.com/auth/drive.readonly')}}), t = r.headers.get('content-type') || ''; if (!r.ok) return no(r.status === 404 ? 404 : 502); if (!/^image\//.test(t)) return no(415);
+  return new Response(r.body, {headers: Object.assign({'content-type': t, 'cache-control': 'private, max-age=600'}, cors(req))});
+}
 /* Lo que se publica: el video con su música, si se la puso a ESTA versión */
 export const vale = (st, d) => d.ok === true && !(d.okDe && st.media && st.media[0] && d.okDe !== st.media[0].url && !((d.redoAt || 0) > (d.okAt || 0))); // su Sí es para el video que vio (igual que en server/exito.js)
 export const conMusica = (m, d) => m && d && d.mus && d.mus.url && d.mus.de === m.url ? Object.assign({}, m, {url: d.mus.url}) : m;
@@ -731,6 +738,7 @@ export default {
       if (path === '/up/open' && req.method === 'POST') return upOpen(req, env);
       if (path.startsWith('/up/') && req.method === 'POST') return upPart(req, env, path.slice(4), ctx);
       if (path.startsWith('/mus/') && req.method === 'POST') return musSube(req, env, path.slice(5));
+      if (path.startsWith('/foto/') && req.method === 'GET') return fotoBaja(req, env, path.slice(6));
       if (path === '/hello' && req.method === 'POST') { // la Sala avisa quién es el dueño (la primera vez que abres Agentes del Éxito)
         const b = await req.json().catch(() => ({})), who = await verifyIdToken(b.t || ''), sa = saOf(env), cfg = sa ? await config(sa) : {};
         if (!who || (cfg.uid && cfg.uid !== who.uid)) return new Response(JSON.stringify({ok: false}), {status: 401, headers: cors(req)});
